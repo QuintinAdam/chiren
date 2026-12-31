@@ -1,8 +1,9 @@
 // ChiRen (血練) — Local-First PWA Host Bridge for Blood `ui.web`
 //
 // Wires Blood's zero-import WebAssembly UI (`surface.wasm`) to:
-//   - Local Web Speech API Japanese TTS (`ja-JP`, preferring Google / Apple natural voices)
-//   - Synthesized Instrument-style Web Audio tactile SFX (zero external audio files)
+//   - Pre-generated 2-voice VOICEVOX neural MP3 audio pack (`./audio/{v0,v1}/<fnv1a64>.mp3`)
+//     with automatic voice shuffling and seamless Web Speech API (`ja-JP`) fallback
+//   - Synthesized Instrument-style Web Audio tactile SFX (zero external SFX files)
 //   - `localStorage` state persistence (`chiren.state.v1`)
 //   - Optional progressive SpeechRecognition (`listen_start` / `listen_stop`)
 //   - Dynamic `<meta name="theme-color">` syncing (`theme:light` / `theme:dark`)
@@ -113,17 +114,63 @@ class InstrumentSfx {
 const sfx = new InstrumentSfx()
 
 // ---------------------------------------------------------------------------
-// 2. Local Japanese TTS (Web Speech API — Google / Apple / System ja-JP)
+// 2. Pre-Generated VOICEVOX Audio Pack + Local Web Speech API Fallback
 // ---------------------------------------------------------------------------
+
+const FNV1A_64_OFFSET = 0xcbf29ce484222325n
+const FNV1A_64_PRIME = 0x100000001b3n
+const FNV1A_64_MASK = 0xffffffffffffffffn
+const utf8Encoder = new TextEncoder()
+
+function fnv1a64Hex(str) {
+  const bytes = utf8Encoder.encode(String(str))
+  let h = FNV1A_64_OFFSET
+  for (let i = 0; i < bytes.length; i++) {
+    h ^= BigInt(bytes[i])
+    h = (h * FNV1A_64_PRIME) & FNV1A_64_MASK
+  }
+  return h.toString(16).padStart(16, '0')
+}
 
 class JapaneseTts {
   constructor() {
     this.voices = []
     this.selectedUri = safeGetStorage(VOICE_KEY) || ''
     this.warnedMissing = false
+    this.clipSet = new Set()
+    this.packVoices = ['v0', 'v1']
+    this.packExt = 'mp3'
+    this.packReady = false
+    this.voiceCursor = Math.floor(Math.random() * 2)
+    this.currentAudio = null
+    this.playSeq = 0
+
+    this.loadAudioManifest()
     this.refreshVoices()
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.addEventListener?.('voiceschanged', () => this.refreshVoices())
+    }
+  }
+
+  async loadAudioManifest() {
+    if (typeof fetch !== 'function') return
+    try {
+      const resp = await fetch('./audio/manifest.json')
+      if (!resp.ok) return
+      const data = await resp.json()
+      if (Array.isArray(data?.clips)) {
+        this.clipSet = new Set(data.clips)
+      }
+      if (Array.isArray(data?.voices) && data.voices.length > 0) {
+        this.packVoices = data.voices.map(v => v.id).filter(Boolean)
+        if (!this.packVoices.length) this.packVoices = ['v0', 'v1']
+      }
+      if (typeof data?.ext === 'string' && data.ext) {
+        this.packExt = data.ext
+      }
+      this.packReady = this.clipSet.size > 0
+    } catch {
+      // Manifest absent or offline before first cache — fall back silently to Web Speech API.
     }
   }
 
@@ -160,21 +207,40 @@ class JapaneseTts {
     return scored[0]?.v || list[0]
   }
 
+  pickPackVoice() {
+    const list = this.packVoices.length ? this.packVoices : ['v0', 'v1']
+    const idx = this.voiceCursor % list.length
+    this.voiceCursor = (this.voiceCursor + 1) % list.length
+    return list[idx]
+  }
+
   setVoice(uri) {
     this.selectedUri = uri || ''
     safeSetStorage(VOICE_KEY, this.selectedUri)
   }
 
+  stopAudioElement() {
+    if (!this.currentAudio) return
+    const prev = this.currentAudio
+    this.currentAudio = null
+    prev.onerror = null
+    prev.onended = null
+    prev.onloadedmetadata = null
+    try {
+      prev.pause()
+      prev.currentTime = 0
+    } catch {}
+  }
+
   stop() {
+    this.playSeq += 1
+    this.stopAudioElement()
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try { window.speechSynthesis.cancel() } catch {}
     }
   }
 
-  speak(kana, rate = 0.95) {
-    const text = String(kana || '').trim()
-    if (!text) return false
-    sfx.ensure()
+  speakSystemTts(text, clampedRate) {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
       this.showMissingVoiceNotice()
       sfx.play('tts_fallback')
@@ -185,7 +251,7 @@ class JapaneseTts {
       window.speechSynthesis.cancel()
       const utt = new SpeechSynthesisUtterance(text)
       utt.lang = 'ja-JP'
-      utt.rate = Math.min(1.5, Math.max(0.5, Number.isFinite(rate) ? rate : 0.95))
+      utt.rate = clampedRate
       utt.pitch = 1.0
       if (voice) {
         utt.voice = voice
@@ -202,6 +268,64 @@ class JapaneseTts {
       sfx.play('tts_fallback')
       return false
     }
+  }
+
+  speak(kana, rate = 0.95) {
+    const text = String(kana || '').trim()
+    if (!text) return false
+    sfx.ensure()
+    const clampedRate = Math.min(1.5, Math.max(0.5, Number.isFinite(rate) ? rate : 0.95))
+    const hash = fnv1a64Hex(text)
+
+    if (this.clipSet.has(hash) && typeof Audio !== 'undefined') {
+      const seq = ++this.playSeq
+      this.stopAudioElement()
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        try { window.speechSynthesis.cancel() } catch {}
+      }
+
+      const voiceId = this.pickPackVoice()
+      const src = `./audio/${voiceId}/${hash}.${this.packExt}`
+      const audio = new Audio(src)
+      audio.preload = 'auto'
+      audio.playbackRate = clampedRate
+      audio.preservesPitch = true
+      if ('mozPreservesPitch' in audio) audio.mozPreservesPitch = true
+      if ('webkitPreservesPitch' in audio) audio.webkitPreservesPitch = true
+      this.currentAudio = audio
+
+      let fellBack = false
+      const triggerFallback = () => {
+        if (fellBack || seq !== this.playSeq) return
+        fellBack = true
+        if (this.currentAudio === audio) this.currentAudio = null
+        this.speakSystemTts(text, clampedRate)
+      }
+
+      audio.onloadedmetadata = () => {
+        if (seq !== this.playSeq) return
+        try { audio.playbackRate = clampedRate } catch {}
+      }
+      audio.onerror = triggerFallback
+      audio.onended = () => {
+        if (this.currentAudio === audio) this.currentAudio = null
+      }
+
+      try {
+        const playPromise = audio.play()
+        if (playPromise && typeof playPromise.catch === 'function') {
+          playPromise.catch(triggerFallback)
+        }
+        return true
+      } catch {
+        triggerFallback()
+        return false
+      }
+    }
+
+    this.playSeq += 1
+    this.stopAudioElement()
+    return this.speakSystemTts(text, clampedRate)
   }
 
   showMissingVoiceNotice() {
@@ -423,6 +547,8 @@ async function boot() {
           rendererKind: bridge.kind,
           ui: bridge.ui,
           voices: () => tts.refreshVoices().map(v => ({ name: v.name, lang: v.lang, uri: v.voiceURI, local: v.localService })),
+          audioPack: () => ({ ready: tts.packReady, clips: tts.clipSet.size, voices: [...tts.packVoices], ext: tts.packExt }),
+          fnv1a64Hex,
           speak: (kana, rate = 0.95) => tts.speak(kana, rate),
           sfx: kind => sfx.play(kind),
           state: () => safeGetStorage(STATE_KEY),

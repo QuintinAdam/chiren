@@ -14,10 +14,12 @@ ChiRen enforces five non-negotiable learning principles — verified automatical
 2. **Never build a single-kana quiz.** A lone kana appears *only* in a brief `KanaMeet` warm-up right after unlocking it, immediately paired with 3 real words showing it in initial, medial, and final positions.
 3. **Real words from Lesson 1.** You start with a 5-kana non-gojūon Hiragana seed (`あ・い・か・し・た`) that immediately unlocks **23 real Japanese words**. Every subsequent kana is chosen by **unlock yield** (how many newly readable real words it unlocks, minus row/confusable clashes) across a clean-room **916-word** Hiragana (643) + Katakana (273) curriculum.
 4. **Defeat guessing.** Every multiple-choice distractor is a **real readable word sharing the target's starting kana**, differing in the middle or end. Option order rotates, Japanese fonts rotate across 5 styles (`Noto Sans JP`, `Noto Serif JP`, `Klee One`, `Zen Maru Gothic`, `Yomogi`) so prompt and options use different typefaces, and `"None of these"` appears once your readable pool grows.
-5. **100% local-first audio & speaking loop.** No cloud API keys or backend required:
-   - **Listen (`AudioPick`)**: Hear local Japanese TTS → pick the written word.
+5. **100% local-first neural audio & speaking loop.** No cloud API keys or backend required:
+   - **Pre-generated 2-voice VOICEVOX audio pack**: Every one of the 916 words and 185 kana units ships with crisp, compact neural MP3 clips in **two distinct voices** (`VOICEVOX:春日部つむぎ` female and `VOICEVOX:玄野武宏` male), automatically alternating/shuffling voices on playback and cached on-demand for offline use.
+   - **Automatic TTS fallback**: If an audio clip is unavailable or fails to play, the PWA falls back seamlessly to the browser's local Web Speech API (`ja-JP`), and the macOS desktop app falls back to built-in `say -v Kyoko`.
+   - **Listen (`AudioPick`)**: Hear native-like Japanese audio → pick the written word.
    - **Read & Meaning (`ReadingPick`, `MeaningPick`)**: Read real words in rotated kana fonts.
-   - **Speak Aloud (`SpeakCheck`)**: Read the word aloud → tap **"I spoke it — Check audio"** (or optional browser mic) → hear local Japanese TTS → self-grade **Missed / Almost / Got it**, feeding directly into **FSRS-6**.
+   - **Speak Aloud (`SpeakCheck`)**: Read the word aloud → tap **"I spoke it — Check audio"** (or optional browser mic) → hear the word → self-grade **Missed / Almost / Got it**, feeding directly into **FSRS-6**.
 
 ---
 
@@ -48,10 +50,10 @@ One pure-Blood learning engine and one shared Blood UI drive **two native target
          │  chiren_web (`ui.web`)  │      │ chiren_desktop (`ui.app`)   │
          │  • 0-import WASM32      │      │ • Native macOS arm64 binary │
          │    (~397 KB gzipped)    │      │   (AppKit/Metal/CoreText)   │
-         │  • WebGPU / Canvas 2D   │      │ • Native macOS `say` TTS    │
-         │  • Web Speech ja-JP TTS │      │ • Local JSON state file     │
-         │  • Web Audio SFX        │      └─────────────────────────────┘
-         │  • Offline PWA + SW     │
+         │  • WebGPU / Canvas 2D   │      │ • VOICEVOX MP3 (`afplay`)   │
+         │  • VOICEVOX 2-voice MP3 │      │   + macOS `say` fallback    │
+         │    + Web Speech fallback│      │ • Local JSON state file     │
+         │  • Web Audio SFX + SW   │      └─────────────────────────────┘
          └─────────────────────────┘
 ```
 
@@ -67,14 +69,16 @@ chiren/
 │   ├── package.blood        # WASM cdylib manifest (0 imports)
 │   ├── frame.blood          # ui.web.Surface + host action/state exports
 │   ├── index.html           # Mobile-first PWA shell
-│   ├── app.js               # Local ja-JP TTS, Web Audio SFX, localStorage
+│   ├── app.js               # VOICEVOX MP3 player + Web Speech fallback, SFX, localStorage
+│   ├── audio/               # Pre-generated 2-voice VOICEVOX MP3 pack + manifest.json
 │   ├── manifest.json        # Android/Chrome standalone PWA manifest
-│   ├── sw.js                # Cache-first offline Service Worker
+│   ├── sw.js                # Cache-first offline Service Worker + runtime audio cache
 │   ├── host/                # Vendored & CJK-enhanced Blood ui.web JS host
 │   └── icons/               # Vermilion hanko seal SVG + PNG (192/512/maskable)
 └── scripts/
     ├── build-web.sh         # Builds web/surface.wasm (auto release LTO / dev)
     ├── build-desktop.sh     # Builds dist/chiren (macOS arm64)
+    ├── gen-audio.py         # Regenerates 2-voice VOICEVOX MP3 audio pack via local engine
     └── serve-web.py         # Local static server (127.0.0.1:4173)
 ```
 
@@ -113,7 +117,7 @@ Override the port with `PORT=8080 python3 scripts/serve-web.py`.
 Because ChiRen is a **100% static, zero-backend PWA**:
 - Serve `web/` over **HTTPS** (e.g., **GitHub Pages**, Cloudflare Pages, or Tailscale Serve on your local network).
 - Open it in **Android Chrome** (e.g., Pixel 10 Pro XL) and tap **Install** (or Chrome's *Add to Home screen*).
-- ChiRen caches `surface.wasm`, JS host modules, and icons via `web/sw.js` and runs **fully offline** using your phone's local Google `ja-JP` text-to-speech engine and `localStorage` persistence.
+- ChiRen caches `surface.wasm`, JS host modules, `audio/manifest.json`, and icons upfront via `web/sw.js`, and lazily caches each VOICEVOX MP3 clip into `chiren-audio-v1` on first playback — keeping initial install fast while every word you hear works **fully offline** (with automatic fallback to your phone's local Google `ja-JP` Web Speech API if an uncached clip is played offline).
 
 ### 4. Deploy to GitHub Pages
 
@@ -126,7 +130,17 @@ Build `web/surface.wasm` via `./scripts/build-web.sh` and publish the `web/` dir
 ./dist/chiren
 ```
 
-Progress is persisted locally at `~/.local/share/chiren/state.json`, and spoken audio uses macOS's built-in `say -v Kyoko` voice.
+Progress is persisted locally at `~/.local/share/chiren/state.json`. Spoken audio plays the pre-generated VOICEVOX MP3 pack via macOS `afplay` (alternating voices; override location with `CHIREN_AUDIO_DIR`), automatically falling back to macOS's built-in `say -v Kyoko` if the pack is absent.
+
+### 6. Regenerating the Pre-Generated VOICEVOX Audio Pack
+
+The repository ships with pre-generated 32 kbps mono 24 kHz MP3 clips under `web/audio/{v0,v1}/<fnv1a64>.mp3` plus `web/audio/manifest.json`, indexed by 64-bit FNV-1a hex over UTF-8 kana bytes.
+
+To regenerate or extend the pack after editing `core/lexicon.blood` (requires a local [VOICEVOX Engine](https://github.com/VOICEVOX/voicevox_engine) on `http://127.0.0.1:50021` and `ffmpeg`):
+
+```sh
+python3 scripts/gen-audio.py --resume
+```
 
 ---
 
@@ -148,4 +162,5 @@ Notes for engineers exploring Blood:
 
 - **Code & Curriculum**: [MIT License](./LICENSE).
 - **Clean-room Lexicon**: All 916 Hiragana & Katakana words and English glosses in `core/lexicon.blood` are original, standard everyday Japanese vocabulary created specifically for ChiRen with zero proprietary dictionary data.
+- **Pre-generated Audio Credits**: Synthesized offline with [VOICEVOX](https://voicevox.hiroshiba.jp/) using **VOICEVOX:春日部つむぎ** (`v0`, speaker 8) and **VOICEVOX:玄野武宏** (`v1`, speaker 11). Please retain these VOICEVOX speaker credits in any redistribution or deployment using the audio pack.
 - **Vendored Web Host**: `web/host/*` is adapted from [`anomalyco/blood`](https://github.com/anomalyco/blood) (`v0.0.28`, `pkg/ui/web/js/`, MIT License) with CJK rendering, high-DPR mobile support, touch scrolling, and host-bridge extensions.

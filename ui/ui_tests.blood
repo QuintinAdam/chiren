@@ -288,3 +288,190 @@ test "home meet demo button opens Screen.Meet with real words and TTS without mu
     assert m.state.attempts.len() == attempts_before
     assert m.state.pending_meets.len() == meets_before
 }
+
+priv fn find_shown_rect(w: ui.Scene<Msg>, target_id: ui.Id) -> Option<ui.Rect> {
+    let n = w.slab.shown.id.len()
+    for i in 0u64..n {
+        if w.slab.shown.id[i] == target_id {
+            return .Some(w.slab.shown.presented[i])
+        }
+    }
+    .None
+}
+
+priv fn run_text_matches(w: ui.Scene<Msg>, r: ui.engine.Run, expected: str) -> bool {
+    if r.text_len.to_u64() != expected.len() {
+        return false
+    }
+    let start = r.text_at.to_u64()
+    let end = start + r.text_len.to_u64()
+    if end > w.slab.v.decl.bytes.items.len() {
+        return false
+    }
+    let buf = std.bytes.Bytes.with_capacity(expected.len())
+    for i in start..end {
+        buf.push_byte(w.slab.v.decl.bytes.items[i])
+    }
+    let got = buf.to_str() catch {
+        std.Malformed { .. } => return false,
+    }
+    got == expected
+}
+
+priv fn rect_eq(a: ui.Rect, b: ui.Rect) -> bool {
+    let dx = if a.x > b.x { a.x - b.x } else { b.x - a.x }
+    let dy = if a.y > b.y { a.y - b.y } else { b.y - a.y }
+    let dw = if a.w > b.w { a.w - b.w } else { b.w - a.w }
+    let dh = if a.h > b.h { a.h - b.h } else { b.h - a.h }
+    dx < 0.05 && dy < 0.05 && dw < 0.05 && dh < 0.05
+}
+
+priv fn assert_button_vertically_centered(
+    w: ui.Scene<Msg>,
+    btn_id: ui.Id,
+    lbl_id: ui.Id,
+    expected_label: str,
+    expected_h: f32,
+) {
+    let .Some(btn_r) = find_shown_rect(w, btn_id) else {
+        assert false
+        return
+    }
+    let .Some(lbl_r) = find_shown_rect(w, lbl_id) else {
+        assert false
+        return
+    }
+
+    // Button box matches expected fixed height
+    let h_err = if btn_r.h > expected_h { btn_r.h - expected_h } else { expected_h - btn_r.h }
+    assert h_err < 0.5
+
+    // Verify clickable hit target exists for the button
+    let hit_ok = false
+    for h in w.slab.out.hits {
+        if h.id == btn_id && h.kind is .Button {
+            hit_ok = true
+            break
+        }
+    }
+    assert hit_ok
+
+    // Verify projected quad matches the button box
+    let quad_ok = false
+    for q in w.slab.out.quads {
+        if rect_eq(q.at, btn_r) {
+            quad_ok = true
+            break
+        }
+    }
+    assert quad_ok
+
+    // Verify projected text run matches the inner label rect & text
+    let run_ok = false
+    for r in w.slab.out.runs {
+        if rect_eq(r.at, lbl_r) && run_text_matches(w, r, expected_label) {
+            run_ok = true
+            break
+        }
+    }
+    assert run_ok
+
+    // Text run must sit strictly inside the button (never shoved to the top edge)
+    assert lbl_r.h > 0.0
+    assert lbl_r.h < btn_r.h
+    assert lbl_r.y > btn_r.y + 1.0
+    assert lbl_r.y + lbl_r.h < btn_r.y + btn_r.h - 1.0
+
+    // Text run vertical midpoint must align within +-3pt of button vertical midpoint
+    let btn_cy = btn_r.y + btn_r.h * 0.5
+    let lbl_cy = lbl_r.y + lbl_r.h * 0.5
+    let cy_err = if btn_cy > lbl_cy { btn_cy - lbl_cy } else { lbl_cy - btn_cy }
+    assert cy_err <= 3.0
+}
+
+test "fixed-height buttons vertically center their text runs inside button quads" {
+    let m = AppModel.new(1_767_139_200i64)
+    let _ = m.drain_actions()
+    let w = ui.Scene.open<Msg>(256, 412.0, 915.0)
+    let sh = ui.FakeShell {}
+    step_frame(m, mut w, mut sh)
+
+    // 1. Home: Start Session (60pt) & Preview Meet (40pt)
+    let shell_id = ui.key("app_scroll").child("center_wrap").child("shell")
+    let start_id = shell_id.child("home_body").child("start_session_btn")
+    assert_button_vertically_centered(w, start_id, start_id.child("start_session_btn_lbl"), "Start Session", 60.0)
+
+    let meet_btn_id = shell_id.child("home_body").child("meet_demo_row").child("meet_demo_btn")
+    assert_button_vertically_centered(w, meet_btn_id, meet_btn_id.child("meet_demo_btn_lbl"), "Preview Meet", 40.0)
+
+    // 2. Meet Preview: Done · Back to Home (56pt) & Start Drill Session (48pt)
+    click_id(mut m, mut w, mut sh, meet_btn_id)
+    assert m.screen == .Meet
+    let done_id = shell_id.child("meet_screen_body").child("meet_body").child("meet_continue")
+    assert_button_vertically_centered(w, done_id, done_id.child("meet_continue_lbl"), "Done  ·  Back to Home", 56.0)
+    let drill_id = shell_id.child("meet_screen_body").child("meet_body").child("meet_start_session")
+    assert_button_vertically_centered(w, drill_id, drill_id.child("meet_start_session_lbl"), "Start Drill Session", 48.0)
+
+    // 3. Session: click Start Drill Session and step through to an AudioPick item
+    //    to verify the 88x88 ▶ 聴く circle button AND Continue → (56pt)
+    click_id(mut m, mut w, mut sh, drill_id)
+    assert m.screen == .Session
+
+    let checked_play = false
+    let checked_continue = false
+    let safety: u64 = 0
+    while m.screen == .Session && safety < 24 && (!checked_play || !checked_continue) {
+        safety += 1
+        let .Some(sess) = m.session else { break }
+        if sess.cursor >= sess.items.len() { break }
+        let item = sess.items[sess.cursor].clone()
+
+        if item.exercise == .AudioPick && !checked_play {
+            let play_id = shell_id
+                .child("session_body")
+                .child("audio_stage")
+                .child("audio_stage_inner")
+                .child("play_ring_stack")
+                .child("play_btn_center")
+                .child("play_audio_btn")
+            assert_button_vertically_centered(w, play_id, play_id.child("play_audio_btn_lbl"), "▶ 聴く", 88.0)
+            checked_play = true
+
+            // Click the correct option card and verify Continue → (56pt)
+            let opt_id = shell_id
+                .child("session_body")
+                .child("options_list")
+                .child("opt_${item.correct_option_idx}")
+            click_id(mut m, mut w, mut sh, opt_id)
+            assert m.feedback.is_some()
+            let cont_id = shell_id.child("session_body").child("feedback_wrap").child("continue_btn")
+            assert_button_vertically_centered(w, cont_id, cont_id.child("continue_btn_lbl"), "Continue  →", 56.0)
+            checked_continue = true
+            break
+        }
+
+        match item.exercise {
+            .KanaMeet => {
+                let meet_go = shell_id.child("session_body").child("meet_body").child("meet_continue")
+                click_id(mut m, mut w, mut sh, meet_go)
+            }
+            .SpeakCheck => {
+                let rev_id = shell_id.child("session_body").child("speak_stage1").child("sp_reveal_btn")
+                click_id(mut m, mut w, mut sh, rev_id)
+                let good_id = shell_id.child("session_body").child("speak_stage2").child("sp_grade_row").child("grade_gotit")
+                click_id(mut m, mut w, mut sh, good_id)
+                let cont_id = shell_id.child("session_body").child("feedback_wrap").child("continue_btn")
+                click_id(mut m, mut w, mut sh, cont_id)
+            }
+            .AudioPick | .ReadingPick | .MeaningPick => {
+                let opt_id = shell_id.child("session_body").child("options_list").child("opt_${item.correct_option_idx}")
+                click_id(mut m, mut w, mut sh, opt_id)
+                let cont_id = shell_id.child("session_body").child("feedback_wrap").child("continue_btn")
+                click_id(mut m, mut w, mut sh, cont_id)
+            }
+        }
+    }
+
+    assert checked_play
+    assert checked_continue
+}

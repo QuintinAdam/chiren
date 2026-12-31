@@ -2,6 +2,42 @@ namespace chiren_desktop
 
 // Native macOS desktop host for ChiRen (血練) using Blood's Metal + CoreText UI (`ui.app.run`)
 // over the exact same `chiren_ui.draw` / `chiren_ui.on_mut` used by the WebAssembly PWA.
+//
+// Audio playback prioritizes the pre-generated 2-voice VOICEVOX MP3 library
+// (`web/audio/{v0,v1}/<fnv1a64_hex>.mp3`) via `afplay` with voice shuffling,
+// falling back seamlessly to macOS `say -v Kyoko` if a clip is missing.
+
+priv struct DesktopState {
+    model: chiren_ui.AppModel
+    voice_idx: u64
+}
+
+@overflow(wrap)
+priv fn fnv1a64(text: str) -> u64 {
+    let h: u64 = 0xcbf29ce484222325u64
+    let prime: u64 = 0x100000001b3u64
+    let buf = std.bytes.Bytes.with_capacity(text.len())
+    buf.push_bytes(text)
+    let raw = buf.view_of()
+    for i in 0u64..raw.len {
+        h = (h ^ raw[i].to_u64()) * prime
+    }
+    h
+}
+
+priv fn fnv1a64_hex(text: str) -> str {
+    let h = fnv1a64(text)
+    let out = std.bytes.Bytes.with_capacity(16)
+    for i in 0u64..16u64 {
+        let shift = (15u64 - i) * 4u64
+        let nib = ((h >> shift) & 0xfu64).to_u8()
+        let ch: u8 = if nib < 10u8 { 48u8 + nib } else { 87u8 + nib }
+        out.push_byte(ch)
+    }
+    out.to_str() catch {
+        std.Malformed { .. } => "0000000000000000",
+    }
+}
 
 priv fn state_dir() -> Option<str> needs { std.sys.Env } {
     let .Some(home) = std.sys.Env.var("HOME") else { return .None }
@@ -43,6 +79,54 @@ priv fn persist_json(json: str) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio }
     }
 }
 
+priv fn audio_dir_candidates() -> Vec<str> needs { std.sys.Env, std.sys.Process } {
+    let dirs: Vec<str> = []
+    if std.sys.Env.var("CHIREN_AUDIO_DIR") is .Some(env_dir) {
+        let trimmed = env_dir.trim()
+        if !trimmed.is_empty() {
+            dirs.push(trimmed)
+        }
+    }
+    dirs.push("./web/audio")
+    dirs.push("../web/audio")
+
+    let exe_path = std.sys.Process.self_path() ?? ""
+    if !exe_path.is_empty() {
+        let exe_dir = std.path.parent(exe_path) ?? ""
+        if !exe_dir.is_empty() {
+            let parent_dir = std.path.parent(exe_dir) ?? ""
+            if !parent_dir.is_empty() {
+                let web_dir = std.path.join(parent_dir, "web")
+                dirs.push(std.path.join(web_dir, "audio"))
+            }
+            let same_web = std.path.join(exe_dir, "web")
+            dirs.push(std.path.join(same_web, "audio"))
+        }
+    }
+    dirs
+}
+
+priv fn find_voice_clip(dirs: [str], voice: str, hash: str) -> Option<str> needs { std.sys.Fs } {
+    let file_name = "${hash}.mp3"
+    for dir in dirs {
+        let voice_dir = std.path.join(dir, voice)
+        let candidate = std.path.join(voice_dir, file_name)
+        let exists = std.sys.Fs.exists(candidate) ?? false
+        if exists {
+            return .Some(candidate)
+        }
+    }
+    .None
+}
+
+priv fn resolve_audio_clip(primary_voice: str, alt_voice: str, hash: str) -> Option<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let dirs = audio_dir_candidates()
+    if find_voice_clip(dirs, primary_voice, hash) is .Some(found) {
+        return .Some(found)
+    }
+    find_voice_clip(dirs, alt_voice, hash)
+}
+
 priv fn spawn_detached(program: str, move args: Vec<str>) needs { std.sys.Process } {
     let cmd = std.sys.command(program)
     cmd.args = move args
@@ -64,10 +148,23 @@ priv fn spawn_detached(program: str, move args: Vec<str>) needs { std.sys.Proces
     }
 }
 
-priv fn speak_macos(rate_tenths: u64, text: str) needs { std.sys.Process } {
-    if text.is_empty() { return }
+priv fn afplay_rate_str(rate_tenths: u64) -> str {
+    if rate_tenths <= 7 {
+        "0.70"
+    } else if rate_tenths == 8 {
+        "0.85"
+    } else if rate_tenths == 9 {
+        "0.95"
+    } else if rate_tenths == 10 {
+        "1.00"
+    } else {
+        "1.10"
+    }
+}
+
+priv fn say_wpm_str(rate_tenths: u64) -> str {
     // Convert rate_tenths (7..11) to macOS `say` words-per-minute (130..205 WPM).
-    let wpm = if rate_tenths <= 7 {
+    if rate_tenths <= 7 {
         "130"
     } else if rate_tenths == 8 {
         "155"
@@ -78,10 +175,36 @@ priv fn speak_macos(rate_tenths: u64, text: str) needs { std.sys.Process } {
     } else {
         "205"
     }
+}
+
+priv fn speak_macos(rate_tenths: u64, text: str, voice_idx: u64) needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    if text.is_empty() { return }
+    let wpm = say_wpm_str(rate_tenths)
+    let primary_voice = if voice_idx % 2u64 == 0u64 { "v0" } else { "v1" }
+    let alt_voice = if voice_idx % 2u64 == 0u64 { "v1" } else { "v0" }
+    let hash = fnv1a64_hex(text)
+
+    if resolve_audio_clip(primary_voice, alt_voice, hash) is .Some(mp3_path) {
+        let rate = afplay_rate_str(rate_tenths)
+        // Stop any previous playback before starting afplay; only fall back to `say`
+        // on non-signal failure (exit 1..127), never when interrupted by a newer clip.
+        let args: Vec<str> = [
+            "-c",
+            "killall afplay say 2>/dev/null; /usr/bin/afplay -q 1 -r \"$1\" \"$2\" 2>/dev/null; rc=$?; if [ \"$$rc\" -ne 0 ] && [ \"$$rc\" -lt 128 ]; then exec /usr/bin/say -v Kyoko -r \"$3\" \"$4\" 2>/dev/null || exec /usr/bin/say -r \"$3\" \"$4\"; fi",
+            "_",
+            rate,
+            mp3_path,
+            wpm,
+            text.clone(),
+        ]
+        spawn_detached("/bin/sh", move args)
+        return
+    }
+
     // Pass rate and Japanese text as positional args ($1, $2) — zero shell interpolation.
     let args: Vec<str> = [
         "-c",
-        "say -v Kyoko -r \"$1\" \"$2\" 2>/dev/null || say -r \"$1\" \"$2\"",
+        "killall afplay say 2>/dev/null; exec /usr/bin/say -v Kyoko -r \"$1\" \"$2\" 2>/dev/null || exec /usr/bin/say -r \"$1\" \"$2\"",
         "_",
         wpm,
         text.clone(),
@@ -89,16 +212,18 @@ priv fn speak_macos(rate_tenths: u64, text: str) needs { std.sys.Process } {
     spawn_detached("/bin/sh", move args)
 }
 
-priv fn handle_host_action(act: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+priv fn handle_host_action(act: str, mut voice_idx: u64) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
     if act.starts_with("save:") {
         let rest: view str = act[5..]
         persist_json(rest.to_owned())
     } else if act.starts_with("speak:") {
         let rest: view str = act[6..]
         let s = rest.to_owned()
+        let current_voice = voice_idx
+        voice_idx = voice_idx.wrapping_add(1u64)
         let colon = s.find(":") catch {
             std.NotFound => {
-                speak_macos(9, s)
+                speak_macos(9, s, current_voice)
                 return
             }
         }
@@ -108,10 +233,13 @@ priv fn handle_host_action(act: str) needs { std.sys.Env, std.sys.Fs, std.sys.Pr
             std.Overflow { .. } => 9u64,
         }
         let t_view: view str = s[colon + 1..]
-        speak_macos(tenths, t_view.to_owned())
+        speak_macos(tenths, t_view.to_owned(), current_voice)
     } else if act == "speak_stop" {
-        let args: Vec<str> = ["say"]
-        spawn_detached("/usr/bin/killall", move args)
+        let args: Vec<str> = [
+            "-c",
+            "killall afplay say 2>/dev/null || true",
+        ]
+        spawn_detached("/bin/sh", move args)
     }
 }
 
@@ -124,21 +252,45 @@ pub fn main() -> u8 {
         }
         let _ = model.drain_actions()
 
+        let app_state = DesktopState {
+            model: move model,
+            voice_idx: 0u64,
+        }
+
         ui.app.run(
             "ChiRen — 血練",
             460.0,
             860.0,
-            move model,
-            chiren_ui.draw,
-            { mut m, move msg, mut cmds =>
+            move app_state,
+            { s, mut v => chiren_ui.draw(s.model, mut v) },
+            { mut s, move msg, mut cmds =>
                 let ts: i64 = std.sys.Clock.wall().ns / 1_000_000_000i64
-                if ts > 0 { m.now_ts = ts }
-                chiren_ui.on_mut(mut m, move msg, mut cmds)
-                let actions = m.drain_actions()
+                if ts > 0 { s.model.now_ts = ts }
+                chiren_ui.on_mut(mut s.model, move msg, mut cmds)
+                let actions = s.model.drain_actions()
                 for act in actions {
-                    handle_host_action(act)
+                    handle_host_action(act, mut s.voice_idx)
                 }
             },
         )
     }
+}
+
+test "fnv1a64_hex matches Python and JS UTF-8 audio pack hashes" {
+    assert fnv1a64_hex("あめ") == "d63d1d4d77af3bc7"
+    assert fnv1a64_hex("あたたかい") == "66c0bab547525278"
+    assert fnv1a64_hex("トースト") == "ac917773e897ebbf"
+    assert fnv1a64_hex("か") == "4d994c1b8369eb86"
+    assert fnv1a64_hex("") == "cbf29ce484222325"
+}
+
+test "afplay and say rate mappings stay in valid range" {
+    assert afplay_rate_str(7) == "0.70"
+    assert afplay_rate_str(8) == "0.85"
+    assert afplay_rate_str(9) == "0.95"
+    assert afplay_rate_str(10) == "1.00"
+    assert afplay_rate_str(11) == "1.10"
+    assert say_wpm_str(7) == "130"
+    assert say_wpm_str(9) == "175"
+    assert say_wpm_str(11) == "205"
 }

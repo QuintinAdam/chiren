@@ -194,26 +194,26 @@ pub fn draw_constellation_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
             radius: 10.0,
             pad: ui.Insets.all(4.0),
         })
-        let active_pill = v.style(ui.Style {
+        let active_pill = ui.Style {
             bg: .Some(p.press),
             color: .Some(p.press_ink),
             radius: 7.0,
-            pad: ui.Insets.xy(12.0, 10.0),
+            pad: ui.Insets.xy(12.0, 0.0),
             font: ui.Font.aligned(13.0, FACE_UI_SEMI, .Center),
-        })
-        let inactive_pill = v.style(ui.Style {
+        }
+        let inactive_pill = ui.Style {
             bg: .Some(ui.Color.clear()),
             hover_bg: .Some(p.surface_hover),
             color: .Some(p.muted),
             radius: 7.0,
-            pad: ui.Insets.xy(12.0, 10.0),
+            pad: ui.Insets.xy(12.0, 0.0),
             font: ui.Font.aligned(13.0, FACE_UI_MED, .Center),
-        })
+        }
         v.row("script_switch", ui.Box { style: pill_bg, gap: 4.0 }) { mut v =>
             let h_st = if s.constellation_script == .Hira { active_pill } else { inactive_pill }
             let k_st = if s.constellation_script == .Kata { active_pill } else { inactive_pill }
-            v.button_box("tab_hira", "Hiragana", .Fill, .Fixed { pt: 40.0 }, h_st, .SelectConstellationScript { script: .Hira })
-            v.button_box("tab_kata", "Katakana", .Fill, .Fixed { pt: 40.0 }, k_st, .SelectConstellationScript { script: .Kata })
+            draw_centered_button(mut v, "tab_hira", "Hiragana", .Fill, .Fixed { pt: 40.0 }, h_st, .SelectConstellationScript { script: .Hira })
+            draw_centered_button(mut v, "tab_kata", "Katakana", .Fill, .Fixed { pt: 40.0 }, k_st, .SelectConstellationScript { script: .Kata })
         }
 
         // Summary line
@@ -238,21 +238,21 @@ pub fn draw_constellation_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
                 color: .Some(p.muted),
                 font: ui.Font.sized(14.0, FACE_UI_REG),
             })
-            let cta_st = v.style(ui.Style {
+            let cta_st = ui.Style {
                 bg: .Some(p.accent),
                 hover_bg: .Some(p.accent_hover),
                 pressed_bg: .Some(p.accent_pressed),
                 color: .Some(p.accent_ink),
                 radius: 10.0,
                 font: ui.Font.aligned(15.0, FACE_UI_SEMI, .Center),
-            })
+            }
             v.col("kata_empty", ui.Box { style: empty_st, gap: 10.0 }) { mut v =>
                 v.col("ke_lines", ui.Box { gap: 4.0 }) { mut v =>
                     v.text_box("ke_l1", "Katakana unlocks after Hiragana fluency,", .Fill, .Hug, body_st)
                     v.text_box("ke_l2", "or start the non-gojuon seed right now:", .Fill, .Hug, body_st)
                     v.text_box("ke_l3", "イ カ ス ト ー  (+13 real loanwords)", .Fill, .Hug, body_st)
                 }
-                v.button_box("ke_btn", "Start Katakana Seed (+13 words)", .Fill, .Fixed { pt: 48.0 }, cta_st, .ToggleKatakana)
+                draw_centered_button(mut v, "ke_btn", "Start Katakana Seed (+13 words)", .Fill, .Fixed { pt: 48.0 }, cta_st, .ToggleKatakana)
             }
         } else {
             draw_constellation_canvas(mut v, cmap.clone(), s.selected_node_idx, p)
@@ -330,17 +330,17 @@ pub fn draw_constellation_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
                     color: .Some(p.ink),
                     font: ui.Font.sized(14.0, FACE_UI_SEMI),
                 })
-                let unlock_btn = v.style(ui.Style {
+                let unlock_btn = ui.Style {
                     bg: .Some(p.accent),
                     hover_bg: .Some(p.accent_hover),
                     pressed_bg: .Some(p.accent_pressed),
                     color: .Some(p.accent_ink),
                     radius: 8.0,
                     font: ui.Font.aligned(13.0, FACE_UI_SEMI, .Center),
-                })
+                }
                 v.row("next_rim", ui.Box { style: next_card, gap: 10.0, align: .Center, justify: .SpaceBetween }) { mut v =>
                     v.text_box("next_lbl", "Rim: ${nsym}  (+${cmap.next_gain} words)", .Fill, .Hug, next_txt)
-                    v.button_box("next_unlock_btn", "Unlock", .Fixed { pt: 84.0 }, .Fixed { pt: 38.0 }, unlock_btn, .UnlockNextKana)
+                    draw_centered_button(mut v, "next_unlock_btn", "Unlock", .Fixed { pt: 84.0 }, .Fixed { pt: 38.0 }, unlock_btn, .UnlockNextKana)
                 }
             }
 
@@ -362,7 +362,7 @@ pub fn draw_constellation_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
                             } else {
                                 cost_color(p, nd.cost_tier).with_alpha(0.7)
                             }
-                            let chip_st = v.style(ui.Style {
+                            let chip_st = ui.Style {
                                 bg: .Some(if is_sel { p.surface_hover } else { p.card }),
                                 hover_bg: .Some(p.surface_hover),
                                 pressed_bg: .Some(p.surface_pressed),
@@ -371,8 +371,9 @@ pub fn draw_constellation_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
                                 radius: 10.0,
                                 color: .Some(p.ink),
                                 font: ui.Font.aligned(20.0, kana_face(0), .Center),
-                            })
-                            v.button_box(
+                            }
+                            draw_centered_button(
+                                mut v,
                                 "chip_${idx}",
                                 nd.symbol,
                                 .Fill,
