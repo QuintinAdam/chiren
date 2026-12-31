@@ -69,6 +69,10 @@ test "session handles pick drills, miss diff, speak check self-grade, and persis
         if sess.cursor >= sess.items.len() { break }
         let item = sess.items[sess.cursor].clone()
 
+        assert item.exercise != .MeaningPick
+        assert item.exercise != .ReadingPick
+        assert item.exercise == .KanaMeet || item.exercise == .AudioPick || item.exercise == .SpeakCheck
+
         match item.exercise {
             .KanaMeet => {
                 apply_msg(mut m, .CompleteMeet)
@@ -93,7 +97,7 @@ test "session handles pick drills, miss diff, speak check self-grade, and persis
                 apply_msg(mut m, .NextItem)
                 step_frame(m, mut w, mut sh)
             }
-            .AudioPick | .ReadingPick | .MeaningPick => {
+            .AudioPick => {
                 saw_pick = true
                 // Intentionally pick a wrong option once to exercise calm DiffWord miss UI!
                 let pick_idx: u64 = if !saw_miss_diff && item.options.len() > 1 {
@@ -111,6 +115,9 @@ test "session handles pick drills, miss diff, speak check self-grade, and persis
                 step_frame(m, mut w, mut sh)
                 apply_msg(mut m, .NextItem)
                 step_frame(m, mut w, mut sh)
+            }
+            .ReadingPick | .MeaningPick => {
+                assert false
             }
         }
     }
@@ -450,6 +457,8 @@ test "fixed-height buttons vertically center their text runs inside button quads
             break
         }
 
+        assert item.exercise != .MeaningPick
+        assert item.exercise != .ReadingPick
         match item.exercise {
             .KanaMeet => {
                 let meet_go = shell_id.child("session_body").child("meet_body").child("meet_continue")
@@ -463,11 +472,14 @@ test "fixed-height buttons vertically center their text runs inside button quads
                 let cont_id = shell_id.child("session_body").child("feedback_wrap").child("continue_btn")
                 click_id(mut m, mut w, mut sh, cont_id)
             }
-            .AudioPick | .ReadingPick | .MeaningPick => {
+            .AudioPick => {
                 let opt_id = shell_id.child("session_body").child("options_list").child("opt_${item.correct_option_idx}")
                 click_id(mut m, mut w, mut sh, opt_id)
                 let cont_id = shell_id.child("session_body").child("feedback_wrap").child("continue_btn")
                 click_id(mut m, mut w, mut sh, cont_id)
+            }
+            .ReadingPick | .MeaningPick => {
+                assert false
             }
         }
     }

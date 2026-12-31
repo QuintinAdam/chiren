@@ -433,13 +433,10 @@ pub fn start_session(lex: Lexicon, mut state: LearnerState, now_ts: i64, seed: u
         let .Some(w) = lex.find_word(card.word_id) else { continue }
         if !is_word_readable(w, state) { continue }
         let ex: Exercise = match card.skill {
-            .Listen => .AudioPick,
-            .Read => .ReadingPick,
-            .Meaning => .MeaningPick,
-            .Speak => .SpeakCheck,
+            .Listen | .Meaning => .AudioPick,
+            .Read | .Speak => .SpeakCheck,
         }
-        let need_gloss = ex == .MeaningPick || ex == .ReadingPick
-        if ex != .SpeakCheck && !is_pickable(pool, w, need_gloss) {
+        if ex == .AudioPick && !is_pickable(pool, w, false) {
             let item = make_drill_item(next_id, w, .SpeakCheck, pool, state, true, mut rng)
             drill_items.push(move item)
         } else {
@@ -450,7 +447,7 @@ pub fn start_session(lex: Lexicon, mut state: LearnerState, now_ts: i64, seed: u
         next_id += 1
     }
 
-    // 3. Fill remaining session slots with real-word drills across AudioPick, MeaningPick, SpeakCheck, ReadingPick
+    // 3. Fill remaining session slots with real-word kana drills (~2/3 AudioPick, ~1/3 SpeakCheck)
     // Prefer words containing learning units and unseen/low-exposure words
     let cand_words: Vec<Word> = []
     for w in pool {
@@ -484,7 +481,7 @@ pub fn start_session(lex: Lexicon, mut state: LearnerState, now_ts: i64, seed: u
         }
     }
 
-    let exercise_cycle: [Exercise; 4] = [.AudioPick, .SpeakCheck, .MeaningPick, .ReadingPick]
+    let exercise_cycle: [Exercise; 3] = [.AudioPick, .SpeakCheck, .AudioPick]
     let cycle_pos: u64 = 0
     let word_cursor: u64 = 0
     let safety: u64 = 0
@@ -493,11 +490,10 @@ pub fn start_session(lex: Lexicon, mut state: LearnerState, now_ts: i64, seed: u
         safety += 1
         let w = cand_words[scored_words[word_cursor % scored_words.len()].2].clone()
         word_cursor += 1
-        let ex = exercise_cycle[cycle_pos % 4]
+        let ex = exercise_cycle[cycle_pos % 3]
         cycle_pos += 1
-        let need_gloss = ex == .MeaningPick || ex == .ReadingPick
-        let actual_ex: Exercise = if ex != .SpeakCheck && !is_pickable(pool, w, need_gloss) {
-            if is_pickable(pool, w, false) { .AudioPick } else { .SpeakCheck }
+        let actual_ex: Exercise = if ex == .AudioPick && !is_pickable(pool, w, false) {
+            .SpeakCheck
         } else {
             ex
         }

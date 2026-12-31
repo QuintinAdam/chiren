@@ -17,9 +17,10 @@ ChiRen enforces five non-negotiable learning principles — verified automatical
 5. **100% local-first neural audio & speaking loop.** No cloud API keys or backend required:
    - **Pre-generated 2-voice VOICEVOX audio pack**: Every one of the 916 words and 185 kana units ships with crisp, compact neural MP3 clips in **two distinct voices** (`VOICEVOX:春日部つむぎ` female and `VOICEVOX:玄野武宏` male), automatically alternating/shuffling voices on playback and cached on-demand for offline use.
    - **Automatic TTS fallback**: If an audio clip is unavailable or fails to play, the PWA falls back seamlessly to the browser's local Web Speech API (`ja-JP`), and the macOS desktop app falls back to built-in `say -v Kyoko`.
-   - **Listen (`AudioPick`)**: Hear native-like Japanese audio → pick the written word.
-   - **Read & Meaning (`ReadingPick`, `MeaningPick`)**: Read real words in rotated kana fonts.
-   - **Speak Aloud (`SpeakCheck`)**: Read the word aloud → tap **"I spoke it — Check audio"** (or optional browser mic) → hear the word → self-grade **Missed / Almost / Got it**, feeding directly into **FSRS-6**.
+   - **Focused Kana-Reading Drill Loop** (no English-meaning or vocabulary-translation quizzes; English glosses appear only as non-tested context after answering or on `KanaMeet` examples):
+     - **Meet (`KanaMeet`)**: Brief, ungraded warm-up when a new kana unlocks, immediately paired with 3 real words showing it at the start, middle, and end.
+     - **Listen (`AudioPick`, ~2/3 of drills)**: Hear native-like Japanese audio → pick the written kana word from real same-start distractors in rotated fonts.
+     - **Speak Aloud (`SpeakCheck`, ~1/3 of drills)**: Read the written kana word in a rotated font → speak it aloud → tap **"I spoke it — Check audio"** (or optional browser mic) → hear VOICEVOX audio and self-grade **Missed / Almost / Got it**, feeding directly into **FSRS-6**.
 
 ---
 

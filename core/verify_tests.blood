@@ -170,11 +170,16 @@ test "session composes real-word drills and handles speak_check self-grading and
     assert meet_fb.correct
     assert !meet_fb.counted_as_review
 
-    // Answer every drill item, exercising SpeakCheck self-grading and pick grading
+    // Answer every drill item, exercising SpeakCheck self-grading and AudioPick grading
+    // Every session item must be strictly KanaMeet, AudioPick, or SpeakCheck (never MeaningPick or ReadingPick)
+    let saw_audio: bool = false
     let saw_speak: bool = false
     for i in 1u64..sess.items.len() {
         let item = sess.items[i].clone()
         assert item.exercise != .KanaMeet
+        assert item.exercise != .MeaningPick
+        assert item.exercise != .ReadingPick
+        assert item.exercise == .AudioPick || item.exercise == .SpeakCheck
         assert item.units.len() >= 2
         if item.exercise == .SpeakCheck {
             saw_speak = true
@@ -182,16 +187,74 @@ test "session composes real-word drills and handles speak_check self-grading and
             assert fb.correct
             assert fb.rating == .Good
         } else {
+            saw_audio = true
             let fb = submit_answer(lex, mut state, item, item.correct_option_idx, .None, 1800, BASE_TS + DAY_SECS)
             assert fb.correct
         }
     }
+    assert saw_audio
     assert saw_speak
     assert state.streak_days == 1
     assert state.total_reviews >= 10
     let summary = stats_summary(lex, state, BASE_TS + DAY_SECS)
     assert summary.readable_words > 23
     assert summary.accuracy_pct == 100
+}
+
+test "start_session routes legacy due cards to AudioPick or SpeakCheck and never emits MeaningPick or ReadingPick" {
+    let lex = build_lexicon()
+    let state = LearnerState.new(BASE_TS, 17)
+    let pool = readable_words(lex, state)
+    assert pool.len() >= 4
+
+    // Seed overdue FSRS cards across all 4 Skill variants (including legacy Meaning & Read)
+    let w_listen = pool[0].id
+    let w_meaning = pool[1].id
+    let w_read = pool[2].id
+    let w_speak = pool[3].id
+    let due_past = BASE_TS - DAY_SECS
+
+    let c0 = fresh_card(w_listen, .Listen, due_past)
+    let c1 = fresh_card(w_meaning, .Meaning, due_past)
+    let c2 = fresh_card(w_read, .Read, due_past)
+    let c3 = fresh_card(w_speak, .Speak, due_past)
+    state.cards.push(move c0)
+    state.cards.push(move c1)
+    state.cards.push(move c2)
+    state.cards.push(move c3)
+
+    let sess = start_session(lex, mut state, BASE_TS + DAY_SECS, 123)
+    assert !sess.items.is_empty()
+
+    let saw_listen_routed = false
+    let saw_meaning_routed = false
+    let saw_read_routed = false
+    let saw_speak_routed = false
+
+    for item in sess.items {
+        assert item.exercise != .MeaningPick
+        assert item.exercise != .ReadingPick
+        assert item.exercise == .KanaMeet || item.exercise == .AudioPick || item.exercise == .SpeakCheck
+        if item.is_graded {
+            if item.word_id == w_listen {
+                assert item.exercise == .AudioPick
+                saw_listen_routed = true
+            } else if item.word_id == w_meaning {
+                assert item.exercise == .AudioPick
+                saw_meaning_routed = true
+            } else if item.word_id == w_read {
+                assert item.exercise == .SpeakCheck
+                saw_read_routed = true
+            } else if item.word_id == w_speak {
+                assert item.exercise == .SpeakCheck
+                saw_speak_routed = true
+            }
+        }
+    }
+    assert saw_listen_routed
+    assert saw_meaning_routed
+    assert saw_read_routed
+    assert saw_speak_routed
 }
 
 test "json codec round-trips full learner state and recovers safely from corrupt input" {
@@ -453,10 +516,12 @@ test "property: sessions never build single-kana quizzes and always rotate optio
         let sess = start_session(lex, mut state, BASE_TS + 10 * DAY_SECS, seed)
         if sess.items.is_empty() { return false }
         for item in sess.items {
+            if item.exercise == .MeaningPick || item.exercise == .ReadingPick { return false }
             if item.exercise == .KanaMeet {
                 // Single kana allowed ONLY in KanaMeet, and must show real words
                 if item.is_graded || item.meet_words.is_empty() { return false }
             } else {
+                if item.exercise != .AudioPick && item.exercise != .SpeakCheck { return false }
                 // Every quiz/drill item MUST be a real word (>= 2 mora)
                 if item.units.len() < 2 { return false }
                 // Pick options must use a different font than the prompt
