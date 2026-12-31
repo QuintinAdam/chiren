@@ -1,0 +1,11 @@
+Package {
+    name: "chiren_desktop"
+    entry: "chiren_desktop.main"
+    deps: [
+        Dep { name: "chiren_core" }
+        Dep { name: "chiren_ui" }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+        Dep { name: "ui.app", source: .Blood, allow_ffi: true }
+        Dep { name: "ui.desktop", source: .Blood, allow_ffi: true }
+    ]
+}

@@ -1,0 +1,290 @@
+namespace chiren_core
+
+// Exact FSRS-6 21-parameter spaced repetition scheduler (py-fsrs 6.x default weights).
+// No intraday steps: cards move New(0) -> Review(2) on their first graded review.
+// Review-vs-exposure invariant: at most 1 graded review per card per learner day.
+
+pub const FSRS_PARAMS: [f64; 21] = [
+    0.212, 1.2931, 2.3065, 8.2956, 6.4133, 0.8334, 3.0194, 0.001, 1.8722, 0.1666, 0.796,
+    1.4835, 0.0614, 0.2629, 1.6483, 0.6014, 1.8729, 0.5425, 0.0912, 0.0658, 0.1542
+]
+
+pub const STABILITY_MIN: f64 = 0.001
+pub const MAX_INTERVAL_DAYS: u64 = 36_500
+pub const DAY_SECS: i64 = 86_400
+pub const DEFAULT_RETENTION: f64 = 0.90
+
+pub const CARD_STATE_NEW: u8 = 0
+pub const CARD_STATE_REVIEW: u8 = 2
+
+pub const DEFAULT_MS_PER_MORA: f64 = 900.0
+pub const SLOW_RATIO: f64 = 1.4
+pub const FAST_RATIO: f64 = 0.7
+
+pub fn day_index(ts: i64) -> i64 {
+    if ts >= 0 {
+        ts / DAY_SECS
+    } else {
+        (ts - DAY_SECS + 1) / DAY_SECS
+    }
+}
+
+pub fn same_day(a: i64, b: i64) -> bool {
+    day_index(a) == day_index(b)
+}
+
+pub fn day_end_ts(ts: i64) -> i64 {
+    (day_index(ts) + 1) * DAY_SECS
+}
+
+pub fn rating_num(r: Rating) -> u64 {
+    match r {
+        .Again => 1,
+        .Hard => 2,
+        .Good => 3,
+        .Easy => 4,
+    }
+}
+
+pub fn fresh_card(word_id: u64, skill: Skill, now_ts: i64) -> Card {
+    Card {
+        word_id,
+        skill,
+        state: CARD_STATE_NEW,
+        stability: 0.0,
+        difficulty: 0.0,
+        due_ts: now_ts,
+        last_review_ts: .None,
+        reps: 0,
+        lapses: 0,
+        last_exercise: .None,
+    }
+}
+
+priv fn fsrs_decay() -> f64 {
+    -FSRS_PARAMS[20]
+}
+
+priv fn fsrs_factor() -> f64 {
+    std.f64.pow(0.9, 1.0 / fsrs_decay()) - 1.0
+}
+
+priv fn whole_days_elapsed(now_ts: i64, last_ts: i64) -> i64 {
+    if now_ts <= last_ts {
+        0
+    } else {
+        (now_ts - last_ts) / DAY_SECS
+    }
+}
+
+priv fn forgetting_curve(elapsed_days: f64, stability: f64) -> f64 {
+    let s = std.f64.max(stability, STABILITY_MIN)
+    let base = 1.0 + (fsrs_factor() * elapsed_days / s)
+    std.f64.clamp(std.f64.pow(base, fsrs_decay()), 0.0, 1.0)
+}
+
+priv fn initial_stability(r: Rating) -> f64 {
+    let idx = rating_num(r) - 1
+    std.f64.max(FSRS_PARAMS[idx], STABILITY_MIN)
+}
+
+priv fn initial_difficulty(r: Rating, clamp_range: bool) -> f64 {
+    let rf = (rating_num(r) - 1).to_f64()
+    let d = FSRS_PARAMS[4] - std.f64.exp(FSRS_PARAMS[5] * rf) + 1.0
+    if clamp_range {
+        std.f64.clamp(d, 1.0, 10.0)
+    } else {
+        d
+    }
+}
+
+priv fn next_difficulty(d: f64, r: Rating) -> f64 {
+    let rf = rating_num(r).to_f64()
+    let delta = -(FSRS_PARAMS[6] * (rf - 3.0))
+    let damped = d + ((10.0 - d) * delta / 9.0)
+    let reverted = (FSRS_PARAMS[7] * initial_difficulty(.Easy, false)) + ((1.0 - FSRS_PARAMS[7]) * damped)
+    std.f64.clamp(reverted, 1.0, 10.0)
+}
+
+priv fn short_term_stability(s: f64, r: Rating) -> f64 {
+    let rf = rating_num(r).to_f64()
+    let raw_inc = std.f64.exp(FSRS_PARAMS[17] * (rf - 3.0 + FSRS_PARAMS[18])) * std.f64.pow(s, -FSRS_PARAMS[19])
+    let inc = if rating_num(r) >= 3 { std.f64.max(raw_inc, 1.0) } else { raw_inc }
+    s * inc
+}
+
+priv fn forget_stability(d: f64, s: f64, r_val: f64) -> f64 {
+    let long_term = FSRS_PARAMS[11]
+        * std.f64.pow(d, -FSRS_PARAMS[12])
+        * (std.f64.pow(s + 1.0, FSRS_PARAMS[13]) - 1.0)
+        * std.f64.exp((1.0 - r_val) * FSRS_PARAMS[14])
+    let short_term = s / std.f64.exp(FSRS_PARAMS[17] * FSRS_PARAMS[18])
+    std.f64.min(long_term, short_term)
+}
+
+priv fn recall_stability(d: f64, s: f64, r_val: f64, rating: Rating) -> f64 {
+    let hard_penalty = if rating == .Hard { FSRS_PARAMS[15] } else { 1.0 }
+    let easy_bonus = if rating == .Easy { FSRS_PARAMS[16] } else { 1.0 }
+    let gain = std.f64.exp(FSRS_PARAMS[8])
+        * (11.0 - d)
+        * std.f64.pow(s, -FSRS_PARAMS[9])
+        * (std.f64.exp((1.0 - r_val) * FSRS_PARAMS[10]) - 1.0)
+        * hard_penalty
+        * easy_bonus
+    s * (1.0 + gain)
+}
+
+pub fn retrievability(card: Card, now_ts: i64) -> f64 {
+    if card.state == CARD_STATE_NEW || card.stability <= 0.0 {
+        return 0.0
+    }
+    let last_ts = match card.last_review_ts {
+        .Some(t) => t,
+        .None => return 0.0,
+    }
+    let elapsed = whole_days_elapsed(now_ts, last_ts).to_f64()
+    forgetting_curve(elapsed, card.stability)
+}
+
+pub fn next_interval(stability: f64, desired_retention: f64) -> u64 {
+    let s = std.f64.max(stability, STABILITY_MIN)
+    let ret = std.f64.clamp(desired_retention, 0.5, 0.99)
+    let raw = (s / fsrs_factor()) * (std.f64.pow(ret, 1.0 / fsrs_decay()) - 1.0)
+    let rounded = std.f64.round(raw)
+    if rounded < 1.0 {
+        1
+    } else if rounded > MAX_INTERVAL_DAYS.to_f64() {
+        MAX_INTERVAL_DAYS
+    } else {
+        rounded.to_u64()
+    }
+}
+
+/// Applies one FSRS-6 review to a card and returns the updated card and scheduled interval (days).
+pub fn review_card(card: Card, rating: Rating, now_ts: i64, desired_retention: f64) -> (Card, u64) {
+    let is_first = card.state == CARD_STATE_NEW || card.stability <= 0.0
+    let elapsed_days: i64 = if is_first {
+        0
+    } else {
+        match card.last_review_ts {
+            .Some(last_ts) => whole_days_elapsed(now_ts, last_ts),
+            .None => 0,
+        }
+    }
+    let new_s: f64 = if is_first {
+        initial_stability(rating)
+    } else {
+        let s = std.f64.max(card.stability, STABILITY_MIN)
+        let raw = if elapsed_days < 1 {
+            short_term_stability(s, rating)
+        } else if rating == .Again {
+            let r_val = forgetting_curve(elapsed_days.to_f64(), s)
+            forget_stability(card.difficulty, s, r_val)
+        } else {
+            let r_val = forgetting_curve(elapsed_days.to_f64(), s)
+            recall_stability(card.difficulty, s, r_val, rating)
+        }
+        std.f64.max(raw, STABILITY_MIN)
+    }
+    let new_d: f64 = if is_first {
+        initial_difficulty(rating, true)
+    } else {
+        next_difficulty(card.difficulty, rating)
+    }
+    let interval_days = next_interval(new_s, desired_retention)
+    let new_lapses = if !is_first && rating == .Again { card.lapses + 1 } else { card.lapses }
+    let updated = Card {
+        word_id: card.word_id,
+        skill: card.skill,
+        state: CARD_STATE_REVIEW,
+        stability: new_s,
+        difficulty: new_d,
+        due_ts: now_ts + (interval_days.to_i64() * DAY_SECS),
+        last_review_ts: .Some(now_ts),
+        reps: card.reps + 1,
+        lapses: new_lapses,
+        last_exercise: card.last_exercise,
+    }
+    (updated, interval_days)
+}
+
+/// Checks the review-vs-exposure invariant: due by end of learner day AND not already reviewed today.
+pub fn can_review_today(card: Card, now_ts: i64) -> bool {
+    if card.last_review_ts is .Some(last_ts) && same_day(last_ts, now_ts) {
+        return false
+    }
+    card.state == CARD_STATE_NEW || card.due_ts < day_end_ts(now_ts)
+}
+
+pub fn onset_base_ms(exercise: Exercise) -> u64 {
+    match exercise {
+        .SpeakCheck => 400,
+        .ReadingPick => 600,
+        .AudioPick => 900,
+        .MeaningPick => 1000,
+        .KanaMeet => 600,
+    }
+}
+
+pub fn expected_ms(exercise: Exercise, mora: u64, ms_per_mora: f64) -> u64 {
+    let m = if mora == 0 { 1 } else { mora }
+    let base = onset_base_ms(exercise).to_f64()
+    let raw = base + (ms_per_mora * m.to_f64())
+    let floor_ms = base + (100.0 * m.to_f64())
+    std.f64.round(std.f64.max(raw, floor_ms)).to_u64()
+}
+
+pub fn grade_response(correct: bool, hint_level: u8, actual_ms: u64, expected: u64) -> Rating {
+    if !correct || hint_level >= 3 {
+        return .Again
+    }
+    if hint_level > 0 {
+        return .Hard
+    }
+    if actual_ms == 0 || expected == 0 {
+        return .Good
+    }
+    let ratio = actual_ms.to_f64() / expected.to_f64()
+    if ratio > SLOW_RATIO {
+        .Hard
+    } else if ratio < FAST_RATIO {
+        .Easy
+    } else {
+        .Good
+    }
+}
+
+/// Deterministic FSRS replay over an attempt log (proves replay invariance).
+pub fn replay_attempts(attempts: [Attempt]) -> Vec<Card> {
+    let cards: Vec<Card> = []
+    for att in attempts {
+        if att.is_exposure || att.exercise == .KanaMeet {
+            continue
+        }
+        let idx_opt = find_card_index(cards, att.word_id, att.skill)
+        let idx = match idx_opt {
+            .Some(i) => i,
+            .None => {
+                let pos = cards.len()
+                cards.push(fresh_card(att.word_id, att.skill, att.ts))
+                pos
+            },
+        }
+        let cur = cards[idx].clone()
+        if can_review_today(cur, att.ts) {
+            let (next, _) = review_card(cur, att.rating, att.ts, DEFAULT_RETENTION)
+            next.last_exercise = .Some(att.exercise)
+            let _ = std.mem.replace(mut cards[idx], move next)
+        }
+    }
+    cards
+}
+
+pub fn find_card_index(cards: [Card], word_id: u64, skill: Skill) -> Option<u64> {
+    for i in 0u64..cards.len() {
+        if cards[i].word_id == word_id && cards[i].skill == skill {
+            return .Some(i)
+        }
+    }
+    .None
+}

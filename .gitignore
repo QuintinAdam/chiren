@@ -1,0 +1,38 @@
+# Blood build artifacts & stores
+.blood/
+.b2-link-*/
+target/
+build/
+dist/
+*.o
+*.dylib
+*.so
+*.a
+
+# Generated native binaries
+chiren-desktop
+chiren_desktop
+
+# Keep web/surface.wasm ignored unless explicitly force-added for static deploys
+web/surface.wasm
+web/surface.wasm.map
+
+# OS & editor clutter
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/
+.idea/
+
+# Logs & temporary files
+*.log
+tmp/
+.env
+.env.*
+node_modules/
+playwright-report/
+test-results/
+__pycache__/
+*.pyc
+*.pyo

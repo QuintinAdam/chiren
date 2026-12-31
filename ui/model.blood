@@ -1,0 +1,630 @@
+namespace chiren_ui
+
+// Platform-neutral UI state model, messages, and host action protocol.
+// Used identically by chiren_web (WASM PWA) and chiren_desktop (macOS Metal/CoreText).
+
+@derive(Copy, Eq, Show)
+pub enum Screen {
+    Home
+    Meet
+    Session
+    Summary
+    Constellation
+    Settings
+}
+
+@derive(Copy, Eq)
+pub enum Msg {
+    GoHome
+    GoConstellation
+    GoSettings
+    OpenMeetPreview
+    StartSession
+    ExitSession
+    ReplayAudio
+    SpeakMeetWord { idx: u64 }
+    ReplayChosen
+    ReplayTarget
+    CompleteMeet
+    ChooseOption { idx: u64 }
+    RevealSpeak
+    ToggleMic
+    SelfGrade { rating: chiren_core.Rating }
+    NextItem
+    SelectConstellationScript { script: chiren_core.Script }
+    SelectConstellationNode { idx: u64 }
+    ToggleTheme
+    SetTtsRate { tenths: u64 }
+    ToggleSoundEffects
+    SetSessionLength { len: u64 }
+    ToggleKatakana
+    UnlockNextKana
+    RequestReset
+    CancelReset
+    ConfirmReset
+    DismissToast
+    Noop
+}
+
+pub struct AppModel {
+    pub lex: chiren_core.Lexicon
+    pub state: chiren_core.LearnerState
+    pub session: Option<chiren_core.Session>
+    pub meet_preview: Option<chiren_core.SessionItem>
+    pub screen: Screen
+    pub speak_revealed: bool
+    pub feedback: Option<chiren_core.AnswerFeedback>
+    pub chosen_option_idx: Option<u64>
+    pub constellation_script: chiren_core.Script
+    pub selected_node_idx: Option<u64>
+    pub now_ts: i64
+    pub item_started_ts: i64
+    pub rng_seed: u64
+    pub pending_actions: Vec<str>
+    pub heard_transcript: Option<str>
+    pub mic_listening: bool
+    pub show_reset_confirm: bool
+    pub status_toast: Option<str>
+    pub session_unlocks: Vec<str>
+}
+
+priv fn tts_rate_tenths(rate: f64) -> u64 {
+    if rate <= 0.72 {
+        7
+    } else if rate <= 0.88 {
+        8
+    } else if rate <= 0.97 {
+        9
+    } else if rate <= 1.04 {
+        10
+    } else {
+        11
+    }
+}
+
+priv fn rate_from_tenths(tenths: u64) -> f64 {
+    match tenths {
+        7 => 0.70,
+        8 => 0.85,
+        9 => 0.95,
+        10 => 1.00,
+        _ => 1.10,
+    }
+}
+
+priv fn push_theme_action(mut s: AppModel) {
+    if s.state.settings.dark_mode {
+        s.pending_actions.push("theme:dark")
+    } else {
+        s.pending_actions.push("theme:light")
+    }
+}
+
+priv fn push_speak_action(mut s: AppModel, text: str) {
+    if text.is_empty() { return }
+    let tenths = tts_rate_tenths(s.state.settings.tts_rate)
+    s.pending_actions.push("speak:${tenths}:${text}")
+}
+
+priv fn push_sfx_action(mut s: AppModel, kind: str) {
+    if s.state.settings.sound_effects {
+        s.pending_actions.push("sfx:${kind}")
+    }
+}
+
+priv fn push_save_action(mut s: AppModel) {
+    let encoded = chiren_core.encode_state(s.state)
+    s.pending_actions.push("save:${encoded}")
+}
+
+priv fn speak_for_item_entry(mut s: AppModel, item: chiren_core.SessionItem) {
+    match item.exercise {
+        .AudioPick => push_speak_action(mut s, item.kana),
+        .MeaningPick => push_speak_action(mut s, item.kana),
+        .KanaMeet => {
+            if chiren_core.is_sokuon(item.meet_symbol) || chiren_core.is_chouon(item.meet_symbol) {
+                if item.meet_words.get_view(0) is .Some(mw) {
+                    push_speak_action(mut s, mw.kana)
+                }
+            } else {
+                push_speak_action(mut s, item.meet_symbol)
+            }
+        }
+        .ReadingPick => {}
+        .SpeakCheck => {}
+    }
+}
+
+priv fn current_item_clone(s: AppModel) -> Option<chiren_core.SessionItem> {
+    if s.session is .Some(sess) {
+        if sess.cursor < sess.items.len() {
+            return .Some(sess.items[sess.cursor].clone())
+        }
+    }
+    .None
+}
+
+priv fn active_item_clone(s: AppModel) -> Option<chiren_core.SessionItem> {
+    if s.screen == .Meet {
+        if s.meet_preview is .Some(item) {
+            return .Some(item.clone())
+        }
+        return .None
+    }
+    current_item_clone(s)
+}
+
+priv fn calc_response_ms(s: AppModel) -> u64 {
+    let dt = s.now_ts - s.item_started_ts
+    if dt <= 0 {
+        1600u64
+    } else if dt > 30 {
+        30000u64
+    } else {
+        dt.to_u64() * 1000u64
+    }
+}
+
+/// Creates a fresh AppModel ready for Lesson 1 immediately.
+pub fn AppModel.new(now_ts: i64) -> AppModel {
+    let ts = if now_ts > 0 { now_ts } else { 1_767_139_200i64 }
+    let seed = (ts.to_u64() ^ 0x517cc1b727220a95u64) | 1u64
+    let lex = chiren_core.build_lexicon()
+    let state = chiren_core.LearnerState.new(ts, seed)
+    let m = AppModel {
+        lex: move lex,
+        state: move state,
+        session: .None,
+        meet_preview: .None,
+        screen: .Home,
+        speak_revealed: false,
+        feedback: .None,
+        chosen_option_idx: .None,
+        constellation_script: .Hira,
+        selected_node_idx: .None,
+        now_ts: ts,
+        item_started_ts: ts,
+        rng_seed: seed,
+        pending_actions: [],
+        heard_transcript: .None,
+        mic_listening: false,
+        show_reset_confirm: false,
+        status_toast: .None,
+        session_unlocks: [],
+    }
+    push_theme_action(mut m)
+    m
+}
+
+/// Hydrates persisted LearnerState JSON (resilient fallback on empty/corrupt JSON).
+pub fn AppModel.hydrate(mut m: AppModel, json: str) {
+    let restored = chiren_core.decode_state(json, m.now_ts, m.rng_seed)
+    m.state = move restored
+    m.session = .None
+    m.meet_preview = .None
+    m.feedback = .None
+    m.chosen_option_idx = .None
+    m.speak_revealed = false
+    m.screen = .Home
+    m.show_reset_confirm = false
+    push_theme_action(mut m)
+}
+
+/// Drains queued host actions (speak, sfx, save, theme, listen_start/stop).
+pub fn AppModel.drain_actions(mut m: AppModel) -> Vec<str> {
+    std.mem.replace(mut m.pending_actions, [])
+}
+
+/// Handles asynchronous host events delivered from browser or desktop shell.
+pub fn AppModel.apply_host_event(mut m: AppModel, ev: str) {
+    let trimmed = ev.trim()
+    if trimmed.starts_with("clock:") {
+        let rest: view str = trimmed[6..]
+        let parsed = std.num.parse_i64(rest.to_owned()) catch {
+            std.Malformed { .. } => return,
+            std.Overflow { .. } => return,
+        }
+        if parsed > 0 {
+            m.now_ts = parsed
+        }
+    } else if trimmed.starts_with("heard:") {
+        let rest: view str = trimmed[6..]
+        let transcript = rest.to_owned().trim()
+        m.mic_listening = false
+        if !transcript.is_empty() {
+            m.heard_transcript = .Some(transcript)
+        }
+        if m.screen == .Session && !m.speak_revealed {
+            if current_item_clone(m) is .Some(item) && item.exercise == .SpeakCheck {
+                m.speak_revealed = true
+                push_speak_action(mut m, item.kana)
+            }
+        }
+    } else if trimmed.starts_with("listen_err:") {
+        m.mic_listening = false
+        m.status_toast = .Some("Mic unavailable — speak aloud, then tap Check audio.")
+    }
+}
+
+priv fn enter_session(mut s: AppModel) {
+    s.rng_seed = s.rng_seed.wrapping_add(0x9e3779b97f4a7c15u64)
+    let sess = chiren_core.start_session(s.lex, mut s.state, s.now_ts, s.rng_seed)
+    let first_opt: Option<chiren_core.SessionItem> = if sess.items.len() > 0 {
+        .Some(sess.items[0].clone())
+    } else {
+        .None
+    }
+    s.session = .Some(move sess)
+    s.meet_preview = .None
+    s.screen = .Session
+    s.feedback = .None
+    s.chosen_option_idx = .None
+    s.speak_revealed = false
+    s.heard_transcript = .None
+    s.mic_listening = false
+    s.session_unlocks = []
+    s.item_started_ts = s.now_ts
+    s.status_toast = .None
+    push_sfx_action(mut s, "tap")
+    if first_opt is .Some(item) {
+        speak_for_item_entry(mut s, item)
+    }
+}
+
+priv fn advance_session(mut s: AppModel) {
+    if s.mic_listening {
+        s.mic_listening = false
+        s.pending_actions.push("listen_stop")
+    }
+    s.feedback = .None
+    s.chosen_option_idx = .None
+    s.speak_revealed = false
+    s.heard_transcript = .None
+    s.item_started_ts = s.now_ts
+    let next_opt: Option<chiren_core.SessionItem> = .None
+    let finished = false
+    if std.mem.replace(mut s.session, .None) is .Some(sess) {
+        sess.cursor += 1
+        if sess.cursor >= sess.items.len() {
+            finished = true
+        } else {
+            next_opt = .Some(sess.items[sess.cursor].clone())
+        }
+        s.session = .Some(move sess)
+    } else {
+        finished = true
+    }
+    if finished {
+        s.screen = .Summary
+        push_sfx_action(mut s, "complete")
+        push_save_action(mut s)
+    } else if next_opt is .Some(item) {
+        speak_for_item_entry(mut s, item)
+    }
+}
+
+priv fn handle_answer(
+    mut s: AppModel,
+    item: chiren_core.SessionItem,
+    chosen_idx: u64,
+    self_rating: Option<chiren_core.Rating>,
+) {
+    let resp_ms = calc_response_ms(s)
+    let fb = chiren_core.submit_answer(
+        s.lex,
+        mut s.state,
+        item,
+        chosen_idx,
+        self_rating,
+        resp_ms,
+        s.now_ts,
+    )
+    if std.mem.replace(mut s.session, .None) is .Some(sess) {
+        if item.exercise != .KanaMeet {
+            sess.total_answered += 1
+            if fb.correct {
+                sess.correct_count += 1
+            }
+        }
+        s.session = .Some(move sess)
+    }
+    if fb.unlocked_symbol is .Some(sym) {
+        s.session_unlocks.push(sym.clone())
+        push_sfx_action(mut s, "unlock")
+    } else if fb.correct {
+        push_sfx_action(mut s, "ok")
+    } else {
+        push_sfx_action(mut s, "miss")
+    }
+    // On ReadingPick, speak the word after answering so ear + eye reinforce together.
+    if item.exercise == .ReadingPick {
+        push_speak_action(mut s, item.kana)
+    }
+    s.chosen_option_idx = .Some(chosen_idx)
+    s.feedback = .Some(move fb)
+    push_save_action(mut s)
+}
+
+/// Pure state transition for a single UI message (also used directly in headless tests).
+pub fn apply_msg(mut s: AppModel, move msg: Msg) {
+    match msg {
+        .GoHome => {
+            if s.mic_listening {
+                s.mic_listening = false
+                s.pending_actions.push("listen_stop")
+            }
+            if s.screen == .Meet {
+                s.pending_actions.push("speak_stop")
+            }
+            s.meet_preview = .None
+            s.screen = .Home
+            s.show_reset_confirm = false
+            s.status_toast = .None
+            push_sfx_action(mut s, "tap")
+        }
+        .GoConstellation => {
+            if s.mic_listening {
+                s.mic_listening = false
+                s.pending_actions.push("listen_stop")
+            }
+            s.meet_preview = .None
+            s.screen = .Constellation
+            s.show_reset_confirm = false
+            s.status_toast = .None
+            push_sfx_action(mut s, "tap")
+        }
+        .GoSettings => {
+            if s.mic_listening {
+                s.mic_listening = false
+                s.pending_actions.push("listen_stop")
+            }
+            s.meet_preview = .None
+            s.screen = .Settings
+            s.show_reset_confirm = false
+            s.status_toast = .None
+            push_sfx_action(mut s, "tap")
+        }
+        .OpenMeetPreview => {
+            if s.mic_listening {
+                s.mic_listening = false
+                s.pending_actions.push("listen_stop")
+            }
+            s.rng_seed = s.rng_seed.wrapping_add(0x9e3779b97f4a7c15u64)
+            let item = chiren_core.preview_meet_item(s.lex, s.state, s.rng_seed)
+            s.meet_preview = .Some(item.clone())
+            s.screen = .Meet
+            s.show_reset_confirm = false
+            s.status_toast = .None
+            push_sfx_action(mut s, "tap")
+            speak_for_item_entry(mut s, item)
+        }
+        .StartSession => {
+            enter_session(mut s)
+        }
+        .ExitSession => {
+            if s.mic_listening {
+                s.mic_listening = false
+                s.pending_actions.push("listen_stop")
+            }
+            s.pending_actions.push("speak_stop")
+            s.session = .None
+            s.meet_preview = .None
+            s.feedback = .None
+            s.chosen_option_idx = .None
+            s.speak_revealed = false
+            s.screen = .Home
+            push_sfx_action(mut s, "tap")
+        }
+        .ReplayAudio => {
+            if active_item_clone(s) is .Some(item) {
+                if item.exercise == .KanaMeet {
+                    if chiren_core.is_sokuon(item.meet_symbol) || chiren_core.is_chouon(item.meet_symbol) {
+                        if item.meet_words.get_view(0) is .Some(mw) {
+                            push_speak_action(mut s, mw.kana)
+                        }
+                    } else {
+                        push_speak_action(mut s, item.meet_symbol)
+                    }
+                } else {
+                    push_speak_action(mut s, item.kana)
+                }
+            }
+        }
+        .SpeakMeetWord { idx } => {
+            if active_item_clone(s) is .Some(item) {
+                if idx < item.meet_words.len() {
+                    push_speak_action(mut s, item.meet_words[idx].kana)
+                }
+            }
+        }
+        .ReplayChosen => {
+            if s.feedback is .Some(fb) {
+                if fb.diff is .Some(d) {
+                    push_speak_action(mut s, d.chosen_kana)
+                }
+            }
+        }
+        .ReplayTarget => {
+            if s.feedback is .Some(fb) {
+                push_speak_action(mut s, fb.target_kana)
+            }
+        }
+        .CompleteMeet => {
+            if s.screen == .Meet {
+                s.pending_actions.push("speak_stop")
+                s.meet_preview = .None
+                s.screen = .Home
+                push_sfx_action(mut s, "tap")
+            } else if current_item_clone(s) is .Some(item) && item.exercise == .KanaMeet {
+                let _ = chiren_core.submit_answer(
+                    s.lex,
+                    mut s.state,
+                    item,
+                    0,
+                    .None,
+                    1200,
+                    s.now_ts,
+                )
+                push_sfx_action(mut s, "tap")
+                push_save_action(mut s)
+                advance_session(mut s)
+            }
+        }
+        .ChooseOption { idx } => {
+            if s.feedback.is_some() { return }
+            if current_item_clone(s) is .Some(item) {
+                if item.exercise == .KanaMeet || item.exercise == .SpeakCheck { return }
+                if idx >= item.options.len() { return }
+                handle_answer(mut s, item, idx, .None)
+            }
+        }
+        .RevealSpeak => {
+            if s.feedback.is_some() { return }
+            if current_item_clone(s) is .Some(item) && item.exercise == .SpeakCheck {
+                if s.mic_listening {
+                    s.mic_listening = false
+                    s.pending_actions.push("listen_stop")
+                }
+                s.speak_revealed = true
+                push_speak_action(mut s, item.kana)
+            }
+        }
+        .ToggleMic => {
+            if s.feedback.is_some() { return }
+            if s.mic_listening {
+                s.mic_listening = false
+                s.pending_actions.push("listen_stop")
+            } else {
+                s.mic_listening = true
+                s.status_toast = .None
+                s.pending_actions.push("listen_start")
+            }
+        }
+        .SelfGrade { rating } => {
+            if s.feedback.is_some() { return }
+            if current_item_clone(s) is .Some(item) && item.exercise == .SpeakCheck {
+                if s.mic_listening {
+                    s.mic_listening = false
+                    s.pending_actions.push("listen_stop")
+                }
+                s.speak_revealed = true
+                handle_answer(mut s, item, 0, .Some(rating))
+            }
+        }
+        .NextItem => {
+            if s.feedback.is_some() {
+                push_sfx_action(mut s, "tap")
+                advance_session(mut s)
+            }
+        }
+        .SelectConstellationScript { script } => {
+            s.constellation_script = script
+            s.selected_node_idx = .None
+            push_sfx_action(mut s, "tap")
+        }
+        .SelectConstellationNode { idx } => {
+            s.selected_node_idx = .Some(idx)
+            let cmap = chiren_core.build_constellation(s.lex, s.state, s.constellation_script)
+            if idx < cmap.nodes.len() {
+                let sym = cmap.nodes[idx].symbol.clone()
+                if !chiren_core.is_sokuon(sym) && !chiren_core.is_chouon(sym) {
+                    push_speak_action(mut s, sym)
+                }
+            }
+        }
+        .ToggleTheme => {
+            s.state.settings.dark_mode = !s.state.settings.dark_mode
+            push_theme_action(mut s)
+            push_sfx_action(mut s, "tap")
+            push_save_action(mut s)
+        }
+        .SetTtsRate { tenths } => {
+            s.state.settings.tts_rate = rate_from_tenths(tenths)
+            push_sfx_action(mut s, "tap")
+            push_speak_action(mut s, "あめ")
+            push_save_action(mut s)
+        }
+        .ToggleSoundEffects => {
+            s.state.settings.sound_effects = !s.state.settings.sound_effects
+            if s.state.settings.sound_effects {
+                push_sfx_action(mut s, "tap")
+            }
+            push_save_action(mut s)
+        }
+        .SetSessionLength { len } => {
+            s.state.settings.session_length = len
+            push_sfx_action(mut s, "tap")
+            push_save_action(mut s)
+        }
+        .ToggleKatakana => {
+            s.state.settings.include_katakana = !s.state.settings.include_katakana
+            if s.state.settings.include_katakana {
+                let added = chiren_core.unlock_katakana_seed(s.lex, mut s.state, s.now_ts)
+                if added {
+                    s.status_toast = .Some("Katakana seed unlocked: イ カ ス ト ー (+13 loanwords)")
+                    push_sfx_action(mut s, "unlock")
+                } else {
+                    push_sfx_action(mut s, "tap")
+                }
+            } else {
+                push_sfx_action(mut s, "tap")
+            }
+            push_save_action(mut s)
+        }
+        .UnlockNextKana => {
+            if chiren_core.try_unlock_next(s.lex, mut s.state, s.now_ts, true) is .Some((sym, gain)) {
+                s.status_toast = .Some("Unlocked ${sym} (+${gain} real words)")
+                push_sfx_action(mut s, "unlock")
+                if !chiren_core.is_sokuon(sym) && !chiren_core.is_chouon(sym) {
+                    push_speak_action(mut s, sym)
+                }
+                push_save_action(mut s)
+            } else {
+                s.status_toast = .Some("All kana in the active scripts are unlocked!")
+                push_sfx_action(mut s, "tap")
+            }
+        }
+        .RequestReset => {
+            s.show_reset_confirm = true
+            push_sfx_action(mut s, "tap")
+        }
+        .CancelReset => {
+            s.show_reset_confirm = false
+            push_sfx_action(mut s, "tap")
+        }
+        .ConfirmReset => {
+            let dark = s.state.settings.dark_mode
+            let sfx = s.state.settings.sound_effects
+            let fresh = chiren_core.LearnerState.new(s.now_ts, s.rng_seed)
+            fresh.settings.dark_mode = dark
+            fresh.settings.sound_effects = sfx
+            s.state = move fresh
+            s.session = .None
+            s.meet_preview = .None
+            s.feedback = .None
+            s.chosen_option_idx = .None
+            s.speak_revealed = false
+            s.selected_node_idx = .None
+            s.show_reset_confirm = false
+            s.status_toast = .Some("Progress reset to Lesson 1 (23 readable words).")
+            push_sfx_action(mut s, "tap")
+            push_save_action(mut s)
+        }
+        .DismissToast => {
+            s.status_toast = .None
+        }
+        .Noop => {}
+    }
+}
+
+/// Core update handler taking `mut ui.Cmds<Msg>` (directly compatible with `ui.app.run`).
+pub fn on_mut(mut s: AppModel, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
+    let _ = cmds
+    apply_msg(mut s, move msg)
+}
+
+/// Value-returning update handler (directly compatible with `ui.web.Surface.step_with` and `ui.run`).
+pub fn on(mut s: AppModel, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    apply_msg(mut s, move msg)
+    move cmds
+}

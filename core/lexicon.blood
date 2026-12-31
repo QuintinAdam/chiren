@@ -1,0 +1,1398 @@
+namespace chiren_core
+
+// Clean-room MIT-licensed Japanese Hiragana & Katakana real-word lexicon (643 Hiragana + 273 Katakana = 916 words).
+// Stored as compact embedded TSV constants for fast compilation and small WASM binaries.
+
+priv const UNITS_TSV: str = """
+1	あ	h	B	0	0	0	-	0
+2	い	h	B	0	1	0	-	0
+3	う	h	B	0	2	0	-	0
+4	え	h	B	0	3	0	-	0
+5	お	h	B	0	4	0	-	0
+6	か	h	B	1	0	0	-	0
+7	が	h	D	1	0	10	6	0
+8	き	h	B	1	1	0	-	0
+9	きゃ	h	Y	1	1	15	8,88	0
+10	きゅ	h	Y	1	1	15	8,89	0
+11	きょ	h	Y	1	1	15	8,90	0
+12	ぎ	h	D	1	1	10	8	0
+13	ぎゃ	h	Y	1	1	15	12,88	0
+14	ぎゅ	h	Y	1	1	15	12,89	0
+15	ぎょ	h	Y	1	1	15	12,90	0
+16	く	h	B	1	2	0	-	0
+17	ぐ	h	D	1	2	10	16	0
+18	け	h	B	1	3	0	-	0
+19	げ	h	D	1	3	10	18	0
+20	こ	h	B	1	4	0	-	0
+21	ご	h	D	1	4	10	20	0
+22	さ	h	B	2	0	0	-	0
+23	ざ	h	D	2	0	10	22	0
+24	し	h	B	2	1	0	-	0
+25	しゃ	h	Y	2	1	15	24,88	0
+26	しゅ	h	Y	2	1	15	24,89	0
+27	しょ	h	Y	2	1	15	24,90	0
+28	じ	h	D	2	1	10	24	0
+29	じゃ	h	Y	2	1	15	28,88	0
+30	じゅ	h	Y	2	1	15	28,89	0
+31	じょ	h	Y	2	1	15	28,90	0
+32	す	h	B	2	2	0	-	0
+33	ず	h	D	2	2	10	32	0
+34	せ	h	B	2	3	0	-	0
+35	ぜ	h	D	2	3	10	34	0
+36	そ	h	B	2	4	0	-	0
+37	ぞ	h	D	2	4	10	36	0
+38	た	h	B	3	0	0	-	0
+39	だ	h	D	3	0	10	38	0
+40	ち	h	B	3	1	0	-	0
+41	ちゃ	h	Y	3	1	15	40,88	0
+42	ちゅ	h	Y	3	1	15	40,89	0
+43	ちょ	h	Y	3	1	15	40,90	0
+44	ぢ	h	D	3	1	10	40	0
+45	っ	h	S	3	2	12	46	0
+46	つ	h	B	3	2	0	-	0
+47	づ	h	D	3	2	10	46	0
+48	て	h	B	3	3	0	-	0
+49	で	h	D	3	3	10	48	0
+50	と	h	B	3	4	0	-	0
+51	ど	h	D	3	4	10	50	0
+52	な	h	B	4	0	0	-	0
+53	に	h	B	4	1	0	-	0
+54	にゃ	h	Y	4	1	15	53,88	0
+55	にゅ	h	Y	4	1	15	53,89	0
+56	にょ	h	Y	4	1	15	53,90	0
+57	ぬ	h	B	4	2	0	-	0
+58	ね	h	B	4	3	0	-	0
+59	の	h	B	4	4	0	-	0
+60	は	h	B	5	0	0	-	0
+61	ば	h	D	5	0	10	60	0
+62	ぱ	h	H	5	0	12	60	0
+63	ひ	h	B	5	1	0	-	0
+64	ひゃ	h	Y	5	1	15	63,88	0
+65	ひょ	h	Y	5	1	15	63,90	0
+66	び	h	D	5	1	10	63	0
+67	びゃ	h	Y	5	1	15	66,88	0
+68	びょ	h	Y	5	1	15	66,90	0
+69	ぴ	h	H	5	1	12	63	0
+70	ぴゃ	h	Y	5	1	15	69,88	0
+71	ぴょ	h	Y	5	1	15	69,90	0
+72	ふ	h	B	5	2	0	-	0
+73	ぶ	h	D	5	2	10	72	0
+74	ぷ	h	H	5	2	12	72	0
+75	へ	h	B	5	3	0	-	0
+76	べ	h	D	5	3	10	75	0
+77	ぺ	h	H	5	3	12	75	0
+78	ほ	h	B	5	4	0	-	0
+79	ぼ	h	D	5	4	10	78	0
+80	ぽ	h	H	5	4	12	78	0
+81	ま	h	B	6	0	0	-	0
+82	み	h	B	6	1	0	-	0
+83	みゃ	h	Y	6	1	15	82,88	0
+84	みょ	h	Y	6	1	15	82,90	0
+85	む	h	B	6	2	0	-	0
+86	め	h	B	6	3	0	-	0
+87	も	h	B	6	4	0	-	0
+88	や	h	B	7	0	0	-	0
+89	ゆ	h	B	7	1	0	-	0
+90	よ	h	B	7	2	0	-	0
+91	ら	h	B	8	0	0	-	0
+92	り	h	B	8	1	0	-	0
+93	りゃ	h	Y	8	1	15	92,88	0
+94	りゅ	h	Y	8	1	15	92,89	0
+95	りょ	h	Y	8	1	15	92,90	0
+96	る	h	B	8	2	0	-	0
+97	れ	h	B	8	3	0	-	0
+98	ろ	h	B	8	4	0	-	0
+99	わ	h	B	9	0	0	-	0
+100	ん	h	N	9	2	0	-	0
+101	ア	k	B	0	0	0	-	1
+102	イ	k	B	0	1	0	-	2
+103	ウ	k	B	0	2	0	-	3
+104	ウェ	k	Y	0	2	0	103,105	0
+105	エ	k	B	0	3	0	-	4
+106	オ	k	B	0	4	0	-	5
+107	カ	k	B	1	0	0	-	6
+108	ガ	k	D	1	0	0	107	7
+109	キ	k	B	1	1	0	-	8
+110	キャ	k	Y	1	1	0	109,175	9
+111	ギ	k	D	1	1	0	109	12
+112	ク	k	B	1	2	0	-	16
+113	グ	k	D	1	2	0	112	17
+114	ケ	k	B	1	3	0	-	18
+115	ゲ	k	D	1	3	0	114	19
+116	コ	k	B	1	4	0	-	20
+117	ゴ	k	D	1	4	0	116	21
+118	サ	k	B	2	0	0	-	22
+119	ザ	k	D	2	0	0	118	23
+120	シ	k	B	2	1	0	-	24
+121	シャ	k	Y	2	1	0	120,175	25
+122	シュ	k	Y	2	1	0	120,176	26
+123	ショ	k	Y	2	1	0	120,177	27
+124	ジ	k	D	2	1	0	120	28
+125	ジャ	k	Y	2	1	0	124,175	29
+126	ジュ	k	Y	2	1	0	124,176	30
+127	ス	k	B	2	2	0	-	32
+128	ズ	k	D	2	2	0	127	33
+129	セ	k	B	2	3	0	-	34
+130	ゼ	k	D	2	3	0	129	35
+131	ソ	k	B	2	4	0	-	36
+132	ゾ	k	D	2	4	0	131	37
+133	タ	k	B	3	0	0	-	38
+134	ダ	k	D	3	0	0	133	39
+135	チ	k	B	3	1	0	-	40
+136	チャ	k	Y	3	1	0	135,175	41
+137	チョ	k	Y	3	1	0	135,177	43
+138	ッ	k	S	3	2	0	139	45
+139	ツ	k	B	3	2	0	-	46
+140	テ	k	B	3	3	0	-	48
+141	デ	k	D	3	3	0	140	49
+142	ディ	k	Y	3	3	0	141,102	0
+143	ト	k	B	3	4	0	-	50
+144	ド	k	D	3	4	0	143	51
+145	ナ	k	B	4	0	0	-	52
+146	ニ	k	B	4	1	0	-	53
+147	ニュ	k	Y	4	1	0	146,176	55
+148	ヌ	k	B	4	2	0	-	57
+149	ネ	k	B	4	3	0	-	58
+150	ノ	k	B	4	4	0	-	59
+151	ハ	k	B	5	0	0	-	60
+152	バ	k	D	5	0	0	151	61
+153	パ	k	H	5	0	0	151	62
+154	ヒ	k	B	5	1	0	-	63
+155	ビ	k	D	5	1	0	154	66
+156	ピ	k	H	5	1	0	154	69
+157	フ	k	B	5	2	0	-	72
+158	ファ	k	Y	5	2	0	157,101	0
+159	フィ	k	Y	5	2	0	157,102	0
+160	フェ	k	Y	5	2	0	157,105	0
+161	フォ	k	Y	5	2	0	157,106	0
+162	ブ	k	D	5	2	0	157	73
+163	プ	k	H	5	2	0	157	74
+164	ヘ	k	B	5	3	0	-	75
+165	ベ	k	D	5	3	0	164	76
+166	ペ	k	H	5	3	0	164	77
+167	ホ	k	B	5	4	0	-	78
+168	ボ	k	D	5	4	0	167	79
+169	ポ	k	H	5	4	0	167	80
+170	マ	k	B	6	0	0	-	81
+171	ミ	k	B	6	1	0	-	82
+172	ム	k	B	6	2	0	-	85
+173	メ	k	B	6	3	0	-	86
+174	モ	k	B	6	4	0	-	87
+175	ヤ	k	B	7	0	0	-	88
+176	ユ	k	B	7	1	0	-	89
+177	ヨ	k	B	7	2	0	-	90
+178	ラ	k	B	8	0	0	-	91
+179	リ	k	B	8	1	0	-	92
+180	ル	k	B	8	2	0	-	96
+181	レ	k	B	8	3	0	-	97
+182	ロ	k	B	8	4	0	-	98
+183	ワ	k	B	9	0	0	-	99
+184	ン	k	N	9	2	0	-	100
+185	ー	k	L	255	255	0	-	0
+"""
+
+priv const HIRA_WORDS_TSV: str = """
+1	h	95	あか	red
+2	h	92	あかい	red (adjective)
+3	h	96	あし	foot; leg
+4	h	98	あした	tomorrow
+5	h	90	あい	love
+6	h	88	あたたかい	warm
+7	h	84	いか	squid
+8	h	88	いし	stone
+9	h	80	いた	board; plank
+10	h	91	いたい	painful
+11	h	85	かい	shellfish
+12	h	82	かし	sweets; pastry
+13	h	89	かた	shoulder; form
+14	h	86	かたい	hard; stiff
+15	h	72	かかし	scarecrow
+16	h	85	しか	deer
+17	h	94	した	under; below; tongue
+18	h	88	しあい	match; game
+19	h	78	しかい	view; dentist
+20	h	78	たか	hawk
+21	h	96	たかい	tall; expensive
+22	h	84	たしか	certain; sure
+23	h	62	たいか	great fire; expert
+24	h	80	くし	comb; skewer
+25	h	45	くた	worn out
+26	h	68	くい	stake; regret
+27	h	95	かく	to write
+28	h	95	きく	to listen
+29	h	82	たく	to cook rice
+30	h	76	しく	to spread out
+31	h	98	いく	to go
+32	h	92	あく	to open
+33	h	82	くさい	smelly
+34	h	99	いま	now
+35	h	90	しま	island
+36	h	75	かま	kettle; sickle
+37	h	85	たま	ball; sphere
+38	h	92	あまい	sweet
+39	h	96	また	again
+40	h	95	まち	town
+41	h	80	まく	to roll; to sow
+42	h	65	ましい	better
+43	h	84	まいかい	every time
+44	h	76	まし	better; preferable
+45	h	88	くま	bear
+46	h	97	うみ	sea; ocean
+47	h	88	うし	cow
+48	h	94	うた	song
+49	h	91	うまい	delicious; skilled
+50	h	80	うく	to float
+51	h	96	かう	to buy
+52	h	96	あう	to meet
+53	h	97	いう	to say
+54	h	82	くう	to eat (casual)
+55	h	94	きた	north
+56	h	80	きし	shore; bank
+57	h	89	きかい	machine; opportunity
+58	h	93	あき	autumn
+59	h	89	いき	breath
+60	h	86	かき	persimmon; oyster
+61	h	75	くき	stem; stalk
+62	h	78	まき	firewood; roll
+63	h	84	たき	waterfall
+64	h	97	なか	inside; middle
+65	h	88	なし	pear; none
+66	h	95	なつ	summer
+67	h	95	ない	not exist
+68	h	90	なく	to cry
+69	h	87	なま	raw; fresh
+70	h	88	かな	kana script
+71	h	95	さかな	fish
+72	h	86	あな	hole
+73	h	84	たな	shelf
+74	h	68	いな	no; mullet
+75	h	98	ここ	here
+76	h	90	こい	carp; love; thick
+77	h	80	こま	spinning top; frame
+78	h	92	こたえ	answer
+79	h	75	こく	rich flavor; country
+80	h	85	こし	waist; lower back
+81	h	88	たこ	octopus; kite
+82	h	88	きのこ	mushroom
+83	h	72	いこい	rest; relaxation
+84	h	88	さか	slope; hill
+85	h	92	さき	ahead; tip
+86	h	87	さく	to bloom
+87	h	90	さけ	salmon; sake
+88	h	97	あさ	morning
+89	h	93	かさ	umbrella
+90	h	90	くさ	grass
+91	h	86	まさか	no way; surely not
+92	h	97	のむ	to drink
+93	h	94	のる	to ride
+94	h	86	のこす	to leave behind
+95	h	70	のき	eaves
+96	h	90	いのち	life
+97	h	96	たのしい	fun; enjoyable
+98	h	96	あの	that (over there)
+99	h	98	この	this
+100	h	97	もの	thing
+101	h	88	のこる	to remain
+102	h	98	ある	to exist (inanimate)
+103	h	98	いる	to exist (animate)
+104	h	98	くる	to come
+105	h	95	きる	to cut; to wear
+106	h	96	しる	to know
+107	h	97	なる	to become
+108	h	76	かる	to mow; to trim
+109	h	74	たる	barrel; enough
+110	h	89	さる	monkey
+111	h	88	まるい	round
+112	h	92	あかるい	bright
+113	h	82	るす	absence from home
+114	h	74	るい	kind; type; base
+115	h	86	かん	can; intuition
+116	h	96	さん	three; Mr./Ms.
+117	h	82	しん	core; new
+118	h	80	たんい	unit; credit
+119	h	90	あんしん	relief; peace of mind
+120	h	94	かんたん	simple; easy
+121	h	90	きん	gold; Friday
+122	h	70	いんき	gloomy
+123	h	72	しんかん	new book; quiet
+124	h	94	なん	what
+125	h	93	こんな	this kind of
+126	h	90	あんな	that kind of
+127	h	97	みんな	everyone
+128	h	99	みず	water
+129	h	96	みち	road; path
+130	h	94	みみ	ear
+131	h	92	みなみ	south
+132	h	91	みかん	mandarin orange
+133	h	99	みる	to see; to watch
+134	h	95	かみ	paper; hair
+135	h	91	きみ	you (familiar)
+136	h	89	なみ	wave
+137	h	97	すし	sushi
+138	h	98	すき	liked; favorite
+139	h	96	すこし	a little
+140	h	88	すな	sand
+141	h	93	すむ	to live; to finish
+142	h	92	すいか	watermelon
+143	h	94	いす	chair
+144	h	90	かす	to lend
+145	h	86	たす	to add
+146	h	87	なす	eggplant
+147	h	80	ます	to increase
+148	h	95	とり	bird
+149	h	97	とき	time; when
+150	h	96	とる	to take
+151	h	93	とまる	to stop
+152	h	95	とけい	clock; watch
+153	h	86	いと	thread
+154	h	98	こと	thing; matter
+155	h	80	さと	village; hometown
+156	h	97	あと	after; later
+157	h	95	おと	sound
+158	h	99	ひと	person
+159	h	96	そと	outside
+160	h	86	おか	hill
+161	h	95	おきる	to wake up
+162	h	93	おく	to put; interior
+163	h	90	おす	to push
+164	h	95	おとな	adult
+165	h	94	おなか	stomach
+166	h	92	おかし	snacks; sweets
+167	h	98	おおきい	big; large
+168	h	96	かお	face
+169	h	93	しお	salt
+170	h	95	あお	blue
+171	h	94	あおい	blue (adjective)
+172	h	95	ちかい	near; close
+173	h	97	ちいさい	small; little
+174	h	94	ちから	power; strength
+175	h	93	ちず	map
+176	h	97	いち	one; position
+177	h	96	うち	home; inside
+178	h	96	くち	mouth
+179	h	86	かち	victory; value
+180	h	84	てき	enemy; opponent
+181	h	89	てら	temple
+182	h	94	てがみ	letter
+183	h	97	てんき	weather
+184	h	88	てん	point; dot; sky
+185	h	84	たて	vertical; shield
+186	h	88	おてあらい	restroom
+187	h	85	きて	come (te-form)
+188	h	85	みて	look (te-form)
+189	h	90	すてる	to throw away
+190	h	96	にく	meat
+191	h	94	にし	west
+192	h	92	にわ	garden; yard
+193	h	86	にる	to resemble; to boil
+194	h	91	にんき	popularity
+195	h	93	あに	older brother
+196	h	96	くに	country
+197	h	98	なに	what
+198	h	88	おに	ogre; demon
+199	h	84	うに	sea urchin
+200	h	90	かに	crab
+201	h	98	はな	flower; nose
+202	h	95	はし	bridge; chopsticks
+203	h	94	はこ	box
+204	h	96	はる	spring (season)
+205	h	94	はやく	quickly; early
+206	h	86	はたけ	field; farm
+207	h	95	はは	mother
+208	h	92	おはなし	story; talk
+209	h	98	ごはん	cooked rice; meal
+210	h	91	らく	comfortable; easy
+211	h	92	らいねん	next year
+212	h	76	らん	orchid; column
+213	h	93	からい	spicy
+214	h	96	そら	sky
+215	h	90	とら	tiger
+216	h	97	さくら	cherry blossom
+217	h	93	いくら	how much; salmon roe
+218	h	92	ならう	to learn
+219	h	92	はらう	to pay
+220	h	86	りす	squirrel
+221	h	88	りかい	understanding
+222	h	97	りんご	apple
+223	h	82	りく	land; shore
+224	h	85	きり	fog; mist
+225	h	86	あり	ant
+226	h	95	くすり	medicine
+227	h	94	ひかり	light
+228	h	94	まつり	festival
+229	h	93	もり	forest
+230	h	92	おりる	to get off; descend
+231	h	97	つき	moon; month
+232	h	88	つち	soil; earth
+233	h	85	つる	crane; to fish
+234	h	94	つくえ	desk
+235	h	94	つよい	strong
+236	h	96	くつ	shoes
+237	h	94	たつ	to stand
+238	h	94	まつ	to wait; pine tree
+239	h	96	いつ	when
+240	h	96	あつい	hot; thick
+241	h	91	もも	peach
+242	h	92	もち	mochi rice cake
+243	h	95	もつ	to hold; to have
+244	h	92	くも	cloud; spider
+245	h	88	いも	potato
+246	h	86	かも	duck; maybe
+247	h	98	ともだち	friend
+248	h	93	きもの	kimono
+249	h	96	そこ	there
+250	h	88	そふ	grandfather
+251	h	88	そだつ	to grow up
+252	h	93	うそ	lie; falsehood
+253	h	93	みそ	miso paste
+254	h	94	おそい	late; slow
+255	h	90	ほそい	thin; slender
+256	h	98	えき	train station
+257	h	87	えだ	branch
+258	h	93	えがお	smiling face
+259	h	96	えん	yen; circle
+260	h	92	えらぶ	to choose
+261	h	98	いえ	house; home
+262	h	98	まえ	front; before
+263	h	98	うえ	up; above
+264	h	96	こえ	voice
+265	h	96	かえる	frog; to return
+266	h	93	けさ	this morning
+267	h	87	けむり	smoke
+268	h	92	けす	to erase; turn off
+269	h	89	けんか	quarrel; fight
+270	h	90	いけ	pond
+271	h	90	たけ	bamboo
+272	h	94	あける	to open
+273	h	95	ひる	noon; daytime
+274	h	91	ひくい	low
+275	h	93	ひろい	wide; spacious
+276	h	91	ひま	free time
+277	h	90	ひみつ	secret
+278	h	88	あさひ	morning sun
+279	h	65	たいひ	contrast
+280	h	96	せかい	world
+281	h	91	せまい	narrow; cramped
+282	h	91	せなか	back (body)
+283	h	99	せんせい	teacher
+284	h	90	せき	seat; cough
+285	h	90	あせ	sweat
+286	h	96	みせ	shop; store
+287	h	96	かぜ	wind; cold
+288	h	93	むし	insect; bug
+289	h	90	むら	village
+290	h	89	むね	chest; heart
+291	h	93	むり	impossible
+292	h	92	むかし	long ago
+293	h	98	よむ	to read
+294	h	96	やすむ	to rest
+295	h	96	さむい	cold (weather)
+296	h	85	めし	meal; rice
+297	h	95	めがね	eyeglasses
+298	h	78	めだか	killifish
+299	h	88	めん	noodles; mask; surface
+300	h	98	あめ	rain; candy
+301	h	90	かめ	turtle
+302	h	88	さめ	shark
+303	h	93	こめ	uncooked rice
+304	h	90	うめ	plum
+305	h	98	なまえ	name
+306	h	95	ゆめ	dream
+307	h	97	よる	night
+308	h	93	よこ	side; horizontal
+309	h	91	よわい	weak
+310	h	92	よやく	reservation
+311	h	96	はやい	fast; early
+312	h	86	ひよこ	chick
+313	h	90	かよう	to commute
+314	h	98	やま	mountain
+315	h	95	やすい	cheap; easy
+316	h	96	やさい	vegetable
+317	h	89	やね	roof
+318	h	91	やく	to bake; to grill
+319	h	97	へや	room
+320	h	92	おや	parent
+321	h	92	れきし	history
+322	h	90	れい	example; zero; bow
+323	h	87	れつ	line; queue
+324	h	95	れんしゅう	practice
+325	h	95	かれ	he; boyfriend
+326	h	98	これ	this
+327	h	98	それ	that
+328	h	96	あれ	that over there
+329	h	93	はれ	sunny weather
+330	h	97	きれい	pretty; clean
+331	h	96	うれしい	happy; glad
+332	h	99	わたし	I; me
+333	h	94	わかい	young
+334	h	98	わかる	to understand
+335	h	96	わすれる	to forget
+336	h	95	わらう	to laugh; smile
+337	h	95	かわ	river; leather
+338	h	84	さわぐ	to make noise
+339	h	97	でんわ	telephone
+340	h	96	ほし	star
+341	h	99	ほん	book
+342	h	90	ほね	bone
+343	h	95	ほしい	wanted; desire
+344	h	94	ほか	other; else
+345	h	91	えほん	picture book
+346	h	99	にほん	Japan
+347	h	95	ろく	six
+348	h	89	ろうか	hallway; corridor
+349	h	80	ろば	donkey
+350	h	97	いろ	color
+351	h	95	しろ	white; castle
+352	h	95	くろ	black
+353	h	95	しろい	white (adjective)
+354	h	94	くろい	black (adjective)
+355	h	95	うしろ	behind; back
+356	h	96	ところ	place
+357	h	96	こころ	heart; mind
+358	h	99	ねこ	cat
+359	h	97	ねる	to sleep
+360	h	92	ねつ	fever; heat
+361	h	94	ねむい	sleepy
+362	h	93	ねだん	price
+363	h	84	いね	rice plant
+364	h	94	ふね	ship; boat
+365	h	96	ふゆ	winter
+366	h	95	ふく	clothes; to blow
+367	h	95	ふるい	old (things)
+368	h	92	ふかい	deep
+369	h	96	ふたり	two people
+370	h	94	ふつう	normal; ordinary
+371	h	94	とうふ	tofu
+372	h	91	へた	unskilled
+373	h	89	へび	snake
+374	h	92	へん	strange; area
+375	h	88	へる	to decrease
+376	h	92	へいわ	peace
+377	h	82	おへそ	navel
+378	h	97	ゆき	snow
+379	h	94	ゆび	finger
+380	h	90	ゆか	floor
+381	h	96	ゆっくり	slowly
+382	h	86	まゆ	eyebrow; cocoon
+383	h	93	おゆ	hot water
+384	h	95	ゆうめい	famous
+385	h	86	ぬの	cloth; fabric
+386	h	85	ぬるい	lukewarm
+387	h	90	ぬぐ	to take off (clothes)
+388	h	85	ぬすむ	to steal
+389	h	89	ぬれる	to get wet
+390	h	99	いぬ	dog
+391	h	86	きぬ	silk
+392	h	88	しぬ	to die
+393	h	89	たぬき	raccoon dog
+394	h	97	がくせい	student
+395	h	99	がっこう	school
+396	h	94	がいこく	foreign country
+397	h	90	がまん	patience; endurance
+398	h	96	ながい	long
+399	h	96	みぎ	right
+400	h	95	ぎんこう	bank
+401	h	86	ぎもん	question; doubt
+402	h	95	ぎゅうにゅう	milk
+403	h	89	ぎん	silver
+404	h	95	かぎ	key
+405	h	90	ねぎ	green onion
+406	h	93	うさぎ	rabbit
+407	h	88	ぐあい	condition; health
+408	h	80	ぐん	army; group
+409	h	82	ぐち	complaint
+410	h	88	ぐうぜん	coincidence
+411	h	97	すぐ	immediately; soon
+412	h	85	ふぐ	pufferfish
+413	h	94	およぐ	to swim
+414	h	98	げんき	energetic; healthy
+415	h	93	げつよう	Monday
+416	h	88	げいじゅつ	art
+417	h	91	げんかん	entryway
+418	h	91	かげ	shadow; shade
+419	h	89	ひげ	beard; mustache
+420	h	92	にげる	to run away
+421	h	96	あげる	to give; to raise
+422	h	95	ごご	afternoon
+423	h	94	ごぜん	morning; AM
+424	h	94	ごみ	trash; garbage
+425	h	97	たまご	egg
+426	h	95	いちご	strawberry
+427	h	99	にほんご	Japanese language
+428	h	95	ざっし	magazine
+429	h	94	ざんねん	regrettable; too bad
+430	h	90	ざいりょう	ingredients; material
+431	h	85	ざぶとん	floor cushion
+432	h	89	かざる	to decorate
+433	h	91	ひざ	knee
+434	h	93	ぎょうざ	gyoza dumpling
+435	h	99	じかん	time
+436	h	95	じしょ	dictionary
+437	h	96	じぶん	oneself
+438	h	93	じしん	earthquake; confidence
+439	h	94	あじ	taste; flavor
+440	h	92	かじ	fire; housework
+441	h	93	もじ	character; letter
+442	h	91	さんじ	three o'clock
+443	h	86	ずかん	picture encyclopedia
+444	h	95	ずっと	the whole time; much
+445	h	88	ずいぶん	considerably
+446	h	93	すずしい	cool (weather)
+447	h	95	しずか	quiet; peaceful
+448	h	90	ねずみ	mouse; rat
+449	h	96	ぜんぶ	all; everything
+450	h	95	ぜんぜん	not at all
+451	h	94	ぜったい	absolutely
+452	h	96	なぜ	why
+453	h	90	まぜる	to mix
+454	h	92	ぞう	elephant
+455	h	84	ぞうきん	cleaning rag
+456	h	76	ぞんじる	to know (humble)
+457	h	98	かぞく	family
+458	h	91	かぞえる	to count
+459	h	87	のぞく	to peek; exclude
+460	h	97	だいがく	university
+461	h	95	だいじ	important
+462	h	98	だれ	who
+463	h	95	だす	to take out; submit
+464	h	95	だめ	no good
+465	h	97	からだ	body
+466	h	95	くだもの	fruit
+467	h	84	ちぢむ	to shrink
+468	h	84	はなぢ	nosebleed
+469	h	94	つづく	to continue
+470	h	93	つづける	to keep doing
+471	h	92	かたづける	to tidy up
+472	h	98	でんしゃ	train
+473	h	96	でんき	electricity; light
+474	h	97	でる	to exit; appear
+475	h	95	でぐち	exit
+476	h	92	うで	arm
+477	h	87	ふで	writing brush
+478	h	86	そで	sleeve
+479	h	98	どこ	where
+480	h	96	どうぶつ	animal
+481	h	93	どよう	Saturday
+482	h	88	どろ	mud
+483	h	96	まど	window
+484	h	91	かど	corner
+485	h	99	こども	child
+486	h	96	みどり	green
+487	h	96	ばしょ	place; location
+488	h	95	ばんごう	number
+489	h	88	ばい	double; times
+490	h	85	ばか	foolish
+491	h	92	ばん	evening; turn
+492	h	96	かばん	bag
+493	h	97	ことば	word; language
+494	h	94	そば	soba noodles; beside
+495	h	88	とばす	to fly; skip
+496	h	96	びょういん	hospital
+497	h	91	びん	bottle
+498	h	85	びじん	beautiful person
+499	h	88	びみょう	subtle; delicate
+500	h	93	えび	shrimp
+501	h	93	くび	neck
+502	h	89	かびん	flower vase
+503	h	92	ぶた	pig
+504	h	93	ぶどう	grape
+505	h	94	ぶんか	culture
+506	h	90	ぶぶん	part; section
+507	h	96	あぶない	dangerous
+508	h	96	あそぶ	to play
+509	h	93	とぶ	to fly; jump
+510	h	98	べんきょう	study
+511	h	96	べんり	convenient
+512	h	95	べんとう	bento lunchbox
+513	h	93	べつ	separate; another
+514	h	99	たべる	to eat
+515	h	93	なべ	pot; hotpot
+516	h	94	かべ	wall
+517	h	92	くらべる	to compare
+518	h	95	ぼうし	hat; cap
+519	h	96	ぼく	I (masculine)
+520	h	86	ぼんさい	bonsai
+521	h	89	ぼたん	button; peony
+522	h	93	のぼる	to climb
+523	h	96	おぼえる	to remember
+524	h	88	とんぼ	dragonfly
+525	h	85	ぱん	bread (hiragana)
+526	h	86	ぱちぱち	crackling; clapping
+527	h	88	ぱっと	suddenly; in a flash
+528	h	85	ぱらぱら	pattering; sparse
+529	h	96	いっぱい	full; a lot
+530	h	95	しんぱい	worry; concern
+531	h	94	しっぱい	failure; mistake
+532	h	90	ぴかぴか	sparkling; shiny
+533	h	93	ぴったり	exact; snug fit
+534	h	82	ぴょんぴょん	hopping
+535	h	95	えんぴつ	pencil
+536	h	82	ぷかぷか	floating lightly
+537	h	82	ぷんぷん	fuming; strong scent
+538	h	95	きっぷ	ticket
+539	h	95	てんぷら	tempura
+540	h	90	ぺこぺこ	starving; bowing
+541	h	91	ぺらぺら	fluent; thin paper
+542	h	89	ほっぺ	cheek
+543	h	89	ぽかぽか	warm and cozy
+544	h	84	ぽつぽつ	drop by drop
+545	h	84	ぽんと	with a pat/pop
+546	h	96	さんぽ	stroll; walk
+547	h	89	たんぽぽ	dandelion
+548	h	91	しっぽ	tail
+549	h	96	きって	postage stamp
+550	h	98	もっと	more
+551	h	95	きっと	surely
+552	h	98	ちょっと	a little
+553	h	97	いっしょ	together
+554	h	94	けっこん	marriage
+555	h	93	みっか	third day; 3 days
+556	h	93	よっか	fourth day; 4 days
+557	h	91	さっか	author; writer
+558	h	91	おっと	husband
+559	h	86	かっぱ	kappa; raincoat
+560	h	94	きゃく	guest; customer
+561	h	93	きゅう	nine; urgent
+562	h	92	きゅうり	cucumber
+563	h	99	きょう	today
+564	h	95	きょうしつ	classroom
+565	h	96	きょねん	last year
+566	h	98	しゃしん	photograph
+567	h	94	しゃかい	society
+568	h	96	しゅみ	hobby
+569	h	96	しゅくだい	homework
+570	h	95	しょうゆ	soy sauce
+571	h	93	しょうらい	future
+572	h	98	おちゃ	tea
+573	h	94	ちゃいろ	brown
+574	h	94	ちゅうい	caution; attention
+575	h	93	ちゅうごく	China
+576	h	95	ちょうど	just; exactly
+577	h	90	ちょうちょ	butterfly
+578	h	82	にゃんこ	kitty
+579	h	91	にゅうがく	school entrance
+580	h	80	にょうぼう	wife (colloquial)
+581	h	97	ひゃく	hundred
+582	h	88	ひょう	chart; leopard; hail
+583	h	90	ひょうげん	expression
+584	h	84	みゃく	pulse
+585	h	91	みょうじ	surname
+586	h	83	りゃく	abbreviation
+587	h	89	りゅう	dragon; style
+588	h	92	りゅうがく	study abroad
+589	h	97	りょこう	travel; trip
+590	h	98	りょうり	cooking; cuisine
+591	h	92	ぎゃく	opposite; reverse
+592	h	95	ぎゅうにく	beef
+593	h	91	きんぎょ	goldfish
+594	h	92	じゃま	hindrance; in the way
+595	h	95	じゃあ	well then
+596	h	96	じゅう	ten; gun
+597	h	94	じゅうしょ	address
+598	h	95	じゅぎょう	class; lesson
+599	h	96	じょうず	skillful; good at
+600	h	93	じょうぶ	sturdy; healthy
+601	h	91	さんびゃく	three hundred
+602	h	96	びょうき	illness; sick
+603	h	89	ろっぴゃく	six hundred
+604	h	93	はっぴょう	presentation; announcement
+605	h	94	おばさん	aunt
+606	h	95	おばあさん	grandmother
+607	h	94	おじさん	uncle
+608	h	95	おじいさん	grandfather
+609	h	98	おかあさん	mother
+610	h	98	おとうさん	father
+611	h	96	おにいさん	older brother
+612	h	96	おねえさん	older sister
+613	h	94	ゆうき	courage
+614	h	95	くうき	air; atmosphere
+615	h	94	とおり	street; way
+616	h	98	えいが	movie
+617	h	98	えいご	English
+618	h	95	せいかつ	daily life
+619	h	92	せいと	pupil; student
+620	h	96	こうえん	park
+621	h	96	こうこう	high school
+622	h	94	こうちゃ	black tea
+623	h	75	るび	ruby (furigana)
+624	h	92	しゃちょう	company president
+625	h	93	しゅっぱつ	departure
+626	h	94	しょくどう	dining hall; cafeteria
+627	h	91	ちょうし	condition; tone
+628	h	91	ちゅうしゃ	parking; injection
+629	h	84	きゃくせき	guest seat
+630	h	90	きゅうこう	express train
+631	h	93	じゃがいも	potato
+632	h	91	じょし	woman; particle
+633	h	90	じゅうどう	judo
+634	h	94	りょうしん	parents
+635	h	89	りゅうこう	trend; fashion
+636	h	85	ぴんぽん	ping-pong; chime
+637	h	82	ぷちぷち	popping; bubble wrap
+638	h	82	ぺたんこ	flat; squashed
+639	h	84	びょうしつ	hospital room
+640	h	86	ひょうし	book cover; rhythm
+641	h	93	ぎゅうどん	beef bowl
+642	h	89	ぎょうれつ	queue; line
+643	h	88	ぎょうじ	event; ceremony
+"""
+
+priv const KATA_WORDS_TSV: str = """
+644	k	97	アイス	ice cream
+645	k	98	アニメ	anime
+646	k	97	アプリ	app
+647	k	90	アート	art
+648	k	94	アパート	apartment
+649	k	91	インク	ink
+650	k	90	イス	chair
+651	k	92	インド	India
+652	k	95	イベント	event
+653	k	88	ウール	wool
+654	k	90	ウイスキー	whisky
+655	k	94	ウイルス	virus
+656	k	96	エアコン	air conditioner
+657	k	93	エラー	error
+658	k	90	エプロン	apron
+659	k	94	エレベーター	elevator
+660	k	96	オレンジ	orange
+661	k	91	オイル	oil
+662	k	95	オフィス	office
+663	k	94	オムライス	omelette rice
+664	k	98	カメラ	camera
+665	k	98	カレー	curry
+666	k	97	カフェ	cafe
+667	k	96	カード	card
+668	k	95	カップ	cup
+669	k	94	キー	key
+670	k	91	キウイ	kiwi
+671	k	95	キャンプ	camp
+672	k	95	キッチン	kitchen
+673	k	96	クラス	class
+674	k	94	クラブ	club
+675	k	95	クリーム	cream
+676	k	95	クッキー	cookie
+677	k	92	クリア	clear
+678	k	98	ケーキ	cake
+679	k	94	ケース	case
+680	k	92	ケチャップ	ketchup
+681	k	99	コーヒー	coffee
+682	k	95	コップ	drinking glass
+683	k	94	コート	coat; court
+684	k	93	コース	course
+685	k	93	コイン	coin
+686	k	97	サラダ	salad
+687	k	96	サイズ	size
+688	k	97	サッカー	soccer
+689	k	95	サービス	service
+690	k	96	シャツ	shirt
+691	k	96	シャワー	shower
+692	k	93	シール	sticker; seal
+693	k	94	シンプル	simple
+694	k	97	スープ	soup
+695	k	94	スキー	skiing
+696	k	98	スマホ	smartphone
+697	k	94	ステーキ	steak
+698	k	96	スプーン	spoon
+699	k	95	スタート	start
+700	k	94	セーター	sweater
+701	k	95	セット	set
+702	k	94	センター	center
+703	k	96	ソース	sauce
+704	k	94	ソファ	sofa
+705	k	94	ソフト	soft; software
+706	k	98	タクシー	taxi
+707	k	96	タオル	towel
+708	k	94	タイプ	type
+709	k	92	タイヤ	tire
+710	k	97	チーズ	cheese
+711	k	96	チーム	team
+712	k	96	チケット	ticket
+713	k	97	チョコ	chocolate
+714	k	93	ツアー	tour
+715	k	92	ツリー	tree
+716	k	92	ツナ	tuna
+717	k	98	テスト	test
+718	k	96	テニス	tennis
+719	k	98	テレビ	television
+720	k	97	テーブル	table
+721	k	97	トマト	tomato
+722	k	98	トイレ	toilet; restroom
+723	k	94	トースト	toast
+724	k	93	トラック	truck; track
+725	k	92	トランプ	playing cards
+726	k	94	ナイフ	knife
+727	k	89	ナプキン	napkin
+728	k	92	ナンバー	number
+729	k	97	ニュース	news
+730	k	91	ニット	knit sweater
+731	k	90	ニックネーム	nickname
+732	k	90	ヌードル	noodle
+733	k	75	ヌガー	nougat
+734	k	65	ヌバック	nubuck
+735	k	94	ネクタイ	necktie
+736	k	97	ネット	internet; net
+737	k	89	ネオン	neon
+738	k	98	ノート	notebook
+739	k	91	ノック	knock
+740	k	90	ノイズ	noise
+741	k	94	ハム	ham
+742	k	96	ハンバーガー	hamburger
+743	k	93	ハサミ	scissors
+744	k	91	ハイキング	hiking
+745	k	95	ヒント	hint
+746	k	94	ヒーロー	hero
+747	k	93	ヒーター	heater
+748	k	95	フォーク	fork
+749	k	96	フルーツ	fruit
+750	k	96	フランス	France
+751	k	94	フライパン	frying pan
+752	k	93	ヘルメット	helmet
+753	k	91	ヘリコプター	helicopter
+754	k	90	ヘア	hair
+755	k	98	ホテル	hotel
+756	k	95	ホーム	platform; home
+757	k	94	ホット	hot (drink)
+758	k	92	ホワイト	white
+759	k	97	マスク	mask
+760	k	94	マップ	map
+761	k	95	マイク	microphone
+762	k	93	マラソン	marathon
+763	k	97	ミルク	milk
+764	k	92	ミント	mint
+765	k	95	ミス	mistake
+766	k	89	ミキサー	blender; mixer
+767	k	90	ムード	mood
+768	k	91	ムービー	movie
+769	k	88	ムース	mousse
+770	k	97	メモ	memo; note
+771	k	98	メニュー	menu
+772	k	98	メール	email
+773	k	95	メロン	melon
+774	k	94	モデル	model
+775	k	91	モーター	motor
+776	k	92	モーニング	morning set
+777	k	90	モノレール	monorail
+778	k	86	ヤシ	palm tree
+779	k	84	ヤード	yard
+780	k	82	ヤンキー	delinquent
+781	k	92	ユニフォーム	uniform
+782	k	92	ユニーク	unique
+783	k	91	ユーロ	euro
+784	k	94	ヨガ	yoga
+785	k	96	ヨーグルト	yogurt
+786	k	90	ヨット	yacht
+787	k	99	ラーメン	ramen
+788	k	96	ラジオ	radio
+789	k	97	ランチ	lunch
+790	k	94	ライト	light
+791	k	94	リズム	rhythm
+792	k	92	リボン	ribbon
+793	k	95	リスト	list
+794	k	96	ルール	rule
+795	k	93	ルート	route
+796	k	91	ルビー	ruby
+797	k	97	レモン	lemon
+798	k	98	レストラン	restaurant
+799	k	96	レベル	level
+800	k	96	レジ	cash register
+801	k	96	ロボット	robot
+802	k	93	ロビー	lobby
+803	k	94	ロック	rock; lock
+804	k	96	ワイン	wine
+805	k	89	ワックス	wax
+806	k	88	ワンピ	one-piece dress
+807	k	95	ガス	gas
+808	k	96	ガラス	glass
+809	k	94	ガイド	guide
+810	k	96	ギター	guitar
+811	k	93	ギフト	gift
+812	k	91	ギア	gear
+813	k	96	グループ	group
+814	k	95	グラス	wine glass
+815	k	93	グレー	gray
+816	k	99	ゲーム	game
+817	k	94	ゲスト	guest
+818	k	93	ゲート	gate
+819	k	94	ゴルフ	golf
+820	k	93	ゴム	rubber
+821	k	95	ゴール	goal
+822	k	98	ジュース	juice
+823	k	95	ジャケット	jacket
+824	k	95	ジャム	jam
+825	k	96	ズボン	trousers; pants
+826	k	93	ズーム	zoom
+827	k	96	ゼロ	zero
+828	k	94	ゼリー	jelly
+829	k	91	ゾーン	zone
+830	k	96	ダンス	dance
+831	k	95	ダイエット	diet
+832	k	93	ダイヤ	diamond; timetable
+833	k	97	データ	data
+834	k	96	デート	date
+835	k	96	デザイン	design
+836	k	98	ドア	door
+837	k	97	ドラマ	TV drama
+838	k	95	ドライブ	drive
+839	k	99	バス	bus
+840	k	98	バナナ	banana
+841	k	96	バッグ	bag
+842	k	96	バター	butter
+843	k	97	ビール	beer
+844	k	95	ビデオ	video
+845	k	96	ビル	building
+846	k	94	ブーツ	boots
+847	k	92	ブーム	boom; trend
+848	k	94	ブルー	blue
+849	k	98	ベッド	bed
+850	k	95	ベルト	belt
+851	k	94	ベスト	best; vest
+852	k	97	ボール	ball
+853	k	96	ボタン	button
+854	k	93	ボート	boat
+855	k	99	パン	bread
+856	k	97	パスタ	pasta
+857	k	98	パソコン	personal computer
+858	k	97	ピアノ	piano
+859	k	98	ピザ	pizza
+860	k	96	ピンク	pink
+861	k	97	プール	swimming pool
+862	k	98	プレゼント	present; gift
+863	k	96	プリン	pudding
+864	k	98	ペン	pen
+865	k	97	ペット	pet
+866	k	96	ページ	page
+867	k	95	ポスト	mailbox; post
+868	k	96	ポケット	pocket
+869	k	96	ポイント	point
+870	k	84	アトム	atom
+871	k	88	イカ	squid
+872	k	87	イースト	yeast
+873	k	88	カイト	kite
+874	k	93	カート	cart
+875	k	90	カー	car
+876	k	95	スカート	skirt
+877	k	95	カット	cut
+878	k	93	スカイ	sky
+879	k	89	スカウト	scout
+880	k	93	スイカ	watermelon
+881	k	91	スイート	sweet; suite
+882	k	94	ストロー	drinking straw
+883	k	96	ストレス	stress
+884	k	91	タイ	tie; Thailand
+885	k	88	タイト	tight
+886	k	86	トイ	toy
+887	k	85	トス	toss
+888	k	86	トカゲ	lizard
+889	k	96	シャンプー	shampoo
+890	k	94	シリーズ	series
+891	k	95	システム	system
+892	k	94	ショック	shock
+893	k	95	ショップ	shop
+894	k	93	ショート	short
+895	k	92	ジャズ	jazz
+896	k	90	ジュニア	junior
+897	k	86	ジュエル	jewel
+898	k	88	ズッキーニ	zucchini
+899	k	90	ゼミ	seminar
+900	k	90	ゾンビ	zombie
+901	k	76	ゾディアック	zodiac
+902	k	94	キャッシュ	cash; cache
+903	k	95	キャベツ	cabbage
+904	k	96	チャンス	chance
+905	k	95	チャレンジ	challenge
+906	k	94	チャンネル	channel
+907	k	89	チョーク	chalk
+908	k	90	チョイス	choice
+909	k	94	ニューヨーク	New York
+910	k	91	ニュアンス	nuance
+911	k	86	ニート	neat
+912	k	91	フォト	photo
+913	k	93	フォーム	form
+914	k	94	フォルダ	folder
+915	k	88	ウェーブ	wave
+916	k	94	ウェブサイト	website
+"""
+
+pub fn is_small_yoon_char(ch: u32) -> bool {
+    ch == 0x3083 || ch == 0x3085 || ch == 0x3087
+        || ch == 0x3041 || ch == 0x3043 || ch == 0x3045 || ch == 0x3047 || ch == 0x3049
+        || ch == 0x30E3 || ch == 0x30E5 || ch == 0x30E7
+        || ch == 0x30A1 || ch == 0x30A3 || ch == 0x30A5 || ch == 0x30A7 || ch == 0x30A9
+}
+
+pub fn is_sokuon(unit: str) -> bool {
+    unit == "っ" || unit == "ッ"
+}
+
+pub fn is_chouon(unit: str) -> bool {
+    unit == "ー"
+}
+
+/// Segments a kana string into orthographic mora units (digraphs like しゃ, キャ stay 1 unit).
+pub fn segment_kana(kana: str) -> Vec<str> {
+    let units: Vec<str> = []
+    let prev_start: u64 = 0
+    let has_prev: bool = false
+    let byte_pos: u64 = 0
+    loop {
+        if byte_pos >= kana.len() { break }
+        let dec = std.text.decode_char(kana, byte_pos)
+        let cp: u32 = dec.c
+        let next_pos: u64 = byte_pos + dec.len
+        if has_prev && is_small_yoon_char(cp) {
+            let last_idx = units.len() - 1
+            let merged: str = kana[prev_start..next_pos].clone()
+            let _ = std.mem.replace(mut units[last_idx], move merged)
+        } else {
+            let slice: str = kana[byte_pos..next_pos].clone()
+            units.push(move slice)
+            prev_start = byte_pos
+            has_prev = true
+        }
+        byte_pos = next_pos
+    }
+    units
+}
+
+/// Converts katakana scalar values (U+30A1..=U+30F6) to hiragana.
+pub fn to_hira(text: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(text.len())
+    let pos: u64 = 0
+    loop {
+        if pos >= text.len() { break }
+        let dec = std.text.decode_char(text, pos)
+        let cp: u32 = dec.c
+        if cp >= 0x30A1 && cp <= 0x30F6 {
+            push_utf8_cp(mut out, cp - 0x60)
+        } else {
+            out.push_bytes(text[pos..(pos + dec.len)])
+        }
+        pos += dec.len
+    }
+    out.to_str() ?? text.clone()
+}
+
+priv fn push_utf8_cp(mut out: std.bytes.Bytes, cp: u32) {
+    if cp < 0x80 {
+        out.push_byte(cp.to_u8())
+    } else if cp < 0x800 {
+        out.push_byte((0xC0 | (cp >> 6)).to_u8())
+        out.push_byte((0x80 | (cp & 0x3F)).to_u8())
+    } else if cp < 0x10000 {
+        out.push_byte((0xE0 | (cp >> 12)).to_u8())
+        out.push_byte((0x80 | ((cp >> 6) & 0x3F)).to_u8())
+        out.push_byte((0x80 | (cp & 0x3F)).to_u8())
+    } else {
+        out.push_byte((0xF0 | (cp >> 18)).to_u8())
+        out.push_byte((0x80 | ((cp >> 12) & 0x3F)).to_u8())
+        out.push_byte((0x80 | ((cp >> 6) & 0x3F)).to_u8())
+        out.push_byte((0x80 | (cp & 0x3F)).to_u8())
+    }
+}
+
+/// Returns the unvoiced base kana of a single hiragana/katakana character (normalized to hiragana).
+pub fn base_kana_char(unit: str) -> str {
+    let h = to_hira(unit)
+    match h {
+        "が" => "か", "ぎ" => "き", "ぐ" => "く", "げ" => "け", "ご" => "こ",
+        "ざ" => "さ", "じ" => "し", "ず" => "す", "ぜ" => "せ", "ぞ" => "そ",
+        "だ" => "た", "ぢ" => "ち", "づ" => "つ", "で" => "て", "ど" => "と",
+        "ば" | "ぱ" => "は", "び" | "ぴ" => "ひ", "ぶ" | "ぷ" => "ふ", "べ" | "ぺ" => "へ", "ぼ" | "ぽ" => "ほ",
+        _ => h
+    }
+}
+
+pub fn voicing_twins(a: str, b: str) -> bool {
+    if a == b { return false }
+    let ha = to_hira(a)
+    let hb = to_hira(b)
+    if ha == hb { return false }
+    let da = std.text.decode_char(ha, 0)
+    let db = std.text.decode_char(hb, 0)
+    let tail_a: view str = ha[da.len..]
+    let tail_b: view str = hb[db.len..]
+    if tail_a != tail_b { return false }
+    let head_a: str = ha[0..da.len].clone()
+    let head_b: str = hb[0..db.len].clone()
+    base_kana_char(head_a) == base_kana_char(head_b)
+}
+
+pub fn vowel_of(unit: str) -> str {
+    let h = to_hira(unit)
+    if h.is_empty() { return "" }
+    // Check last decoded char of unit (handles digraphs like しゃ -> ゃ -> あ)
+    let last_pos: u64 = 0
+    let pos: u64 = 0
+    loop {
+        if pos >= h.len() { break }
+        let dec = std.text.decode_char(h, pos)
+        last_pos = pos
+        pos += dec.len
+    }
+    let last: view str = h[last_pos..]
+    match last {
+        "あ" | "か" | "さ" | "た" | "な" | "は" | "ま" | "や" | "ら" | "わ" | "が" | "ざ" | "だ" | "ば" | "ぱ" | "ゃ" | "ぁ" => "あ",
+        "い" | "き" | "し" | "ち" | "に" | "ひ" | "み" | "り" | "ぎ" | "じ" | "ぢ" | "び" | "ぴ" | "ぃ" => "い",
+        "う" | "く" | "す" | "つ" | "ぬ" | "ふ" | "む" | "ゆ" | "る" | "ぐ" | "ず" | "づ" | "ぶ" | "ぷ" | "ゅ" | "ぅ" => "う",
+        "え" | "け" | "せ" | "て" | "ね" | "へ" | "め" | "れ" | "げ" | "ぜ" | "で" | "べ" | "ぺ" | "ぇ" => "え",
+        "お" | "こ" | "そ" | "と" | "の" | "ほ" | "も" | "よ" | "ろ" | "を" | "ご" | "ぞ" | "ど" | "ぼ" | "ぽ" | "ょ" | "ぉ" => "お",
+        _ => ""
+    }
+}
+
+pub fn is_long_vowel_ext(prev: str, unit: str) -> bool {
+    if unit == "ー" { return true }
+    let h = to_hira(unit)
+    if prev.is_empty() { return false }
+    let pv = vowel_of(prev)
+    if pv.is_empty() { return false }
+    if h == pv { return true }
+    (pv == "お" && h == "う") || (pv == "え" && h == "い")
+}
+
+priv fn confusable_group_id(sym: str) -> u8 {
+    match sym {
+        "ぬ" | "め" => 1,
+        "わ" | "れ" | "ね" => 2,
+        "る" | "ろ" => 3,
+        "さ" | "ち" | "き" => 4,
+        "は" | "ほ" => 5,
+        "い" | "り" => 6,
+        "あ" | "お" => 7,
+        "こ" | "に" => 8,
+        "シ" | "ツ" => 9,
+        "ソ" | "ン" => 10,
+        "ク" | "ケ" => 11,
+        "ウ" | "ワ" => 12,
+        "ノ" | "メ" => 13,
+        "コ" | "ユ" => 14,
+        _ => 0
+    }
+}
+
+/// Symmetric visual confusability check (separate hiragana & katakana pairs).
+pub fn is_confusable(a: str, b: str) -> bool {
+    if a == b { return false }
+    let ga = confusable_group_id(a)
+    let gb = confusable_group_id(b)
+    if ga != 0 && ga == gb { return true }
+    let ha = to_hira(a)
+    let hb = to_hira(b)
+    if ha == hb { return false }
+    let gha = confusable_group_id(ha)
+    let ghb = confusable_group_id(hb)
+    gha != 0 && gha == ghb
+}
+
+priv fn parse_script(code: str) -> Script {
+    if code == "k" { .Kata } else { .Hira }
+}
+
+priv fn parse_kind(code: str) -> UnitKind {
+    match code {
+        "N" => .N,
+        "D" => .Dakuten,
+        "H" => .Handakuten,
+        "Y" => .Yoon,
+        "S" => .Sokuon,
+        "L" => .Long,
+        _ => .Base
+    }
+}
+
+priv fn parse_words_tsv(tsv: str, mut out: Vec<Word>, mut idx_map: Map<u64, u64>) {
+    let lines = tsv.lines()
+    for line in lines {
+        let trimmed = line.trim()
+        if trimmed.is_empty() { continue }
+        let cols = trimmed.split("\t")
+        if cols.len() < 5 { continue }
+        let id = std.num.parse_u64(cols[0]) ?? 0
+        let script = parse_script(cols[1])
+        let freq = std.num.parse_u64(cols[2]) ?? 50
+        let kana = cols[3].clone()
+        let gloss = cols[4].clone()
+        let units = segment_kana(kana)
+        let mora = units.len()
+        if id == 0 || mora < 2 { continue }
+        let pos = out.len()
+        out.push(Word { id, kana, gloss, script, units, mora, freq })
+        idx_map.insert(id, pos)
+    }
+}
+
+priv fn parse_units_tsv(tsv: str, mut out: Vec<KanaUnit>, mut sym_map: Map<str, u64>) {
+    let lines = tsv.lines()
+    for line in lines {
+        let trimmed = line.trim()
+        if trimmed.is_empty() { continue }
+        let cols = trimmed.split("\t")
+        if cols.len() < 9 { continue }
+        let id = std.num.parse_u64(cols[0]) ?? 0
+        let symbol = cols[1].clone()
+        let script = parse_script(cols[2])
+        let kind = parse_kind(cols[3])
+        let row = (std.num.parse_u64(cols[4]) ?? 255).to_u8()
+        let col = (std.num.parse_u64(cols[5]) ?? 255).to_u8()
+        let min_known = std.num.parse_u64(cols[6]) ?? 0
+        let prereq_ids: Vec<u64> = []
+        if !cols[7].is_empty() && cols[7] != "-" {
+            let parts = cols[7].split(",")
+            for p in parts {
+                let pid = std.num.parse_u64(p) ?? 0
+                if pid > 0 { prereq_ids.push(pid) }
+            }
+        }
+        let twin_id: Option<u64> = if cols[8].is_empty() || cols[8] == "0" {
+            .None
+        } else {
+            let tid = std.num.parse_u64(cols[8]) ?? 0
+            if tid > 0 { .Some(tid) } else { .None }
+        }
+        let pos = out.len()
+        let sym_key = symbol.clone()
+        out.push(KanaUnit {
+            id,
+            symbol,
+            script,
+            kind,
+            gojuon_row: row,
+            gojuon_col: col,
+            min_known,
+            prereq_ids,
+            twin_id,
+        })
+        sym_map.insert(move sym_key, pos)
+    }
+}
+
+/// Builds the full clean-room Hiragana & Katakana lexicon (916 real words).
+pub fn build_lexicon() -> Lexicon {
+    let words: Vec<Word> = []
+    let word_by_id: Map<u64, u64> = Map.new()
+    parse_words_tsv(HIRA_WORDS_TSV, mut words, mut word_by_id)
+    parse_words_tsv(KATA_WORDS_TSV, mut words, mut word_by_id)
+
+    let units: Vec<KanaUnit> = []
+    let unit_by_symbol: Map<str, u64> = Map.new()
+    parse_units_tsv(UNITS_TSV, mut units, mut unit_by_symbol)
+
+    Lexicon { words, units, unit_by_symbol, word_by_id }
+}
+
+pub fn Lexicon.find_word(lex: Lexicon, word_id: u64) -> Option<Word> {
+    let .Some(i) = lex.word_by_id.get_view(word_id) else { return .None }
+    lex.words.get_cloned(i)
+}
+
+pub fn Lexicon.find_unit(lex: Lexicon, symbol: str) -> Option<KanaUnit> {
+    let .Some(i) = lex.unit_by_symbol.get_view(symbol) else { return .None }
+    lex.units.get_cloned(i)
+}
+
+pub fn Lexicon.find_unit_by_id(lex: Lexicon, unit_id: u64) -> Option<KanaUnit> {
+    for u in lex.units {
+        if u.id == unit_id { return .Some(u.clone()) }
+    }
+    .None
+}

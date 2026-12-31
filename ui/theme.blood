@@ -1,0 +1,156 @@
+namespace chiren_ui
+
+// Instrument Design System: warm paper / sumi ink / shu vermilion palette and typography tokens.
+// Font face IDs match web/host/render.js and fall back cleanly to CoreText on macOS.
+
+pub const FACE_UI_REG: u8 = ui.FACE_REGULAR
+pub const FACE_UI_MED: u8 = ui.FACE_MEDIUM
+pub const FACE_UI_SEMI: u8 = ui.FACE_SEMIBOLD
+pub const FACE_UI_BOLD: u8 = ui.FACE_BOLD
+pub const FACE_MONO: u8 = ui.FACE_MONO
+pub const FACE_TABULAR: u8 = ui.FACE_TABULAR_MONO
+pub const FACE_SERIF: u8 = ui.FACE_USER
+pub const FACE_SERIF_ITALIC: u8 = 17u8
+
+pub const CONTENT_MAX_W: f32 = 448.0
+
+pub fn kana_face(font_idx: u8) -> u8 {
+    let slot: u8 = font_idx % 5u8
+    18u8 + slot
+}
+
+pub fn kana_font_name(font_idx: u8) -> str {
+    match font_idx % 5u8 {
+        0 => "Noto Sans JP",
+        1 => "Noto Serif JP",
+        2 => "Klee One",
+        3 => "Zen Maru Gothic",
+        _ => "Yomogi",
+    }
+}
+
+pub fn stage_kana_pt(mora: u64) -> f32 {
+    if mora <= 1 {
+        76.0
+    } else if mora == 2 {
+        66.0
+    } else if mora == 3 {
+        56.0
+    } else if mora == 4 {
+        48.0
+    } else if mora == 5 {
+        40.0
+    } else if mora == 6 {
+        34.0
+    } else {
+        28.0
+    }
+}
+
+pub struct Palette {
+    pub dark: bool
+    pub bg: ui.Color
+    pub surface: ui.Color
+    pub surface_hover: ui.Color
+    pub surface_pressed: ui.Color
+    pub card: ui.Color
+    pub border: ui.Color
+    pub border_strong: ui.Color
+    pub ink: ui.Color
+    pub muted: ui.Color
+    pub subtle: ui.Color
+    pub ghost: ui.Color
+    pub press: ui.Color
+    pub press_ink: ui.Color
+    pub accent: ui.Color
+    pub accent_hover: ui.Color
+    pub accent_pressed: ui.Color
+    pub accent_ink: ui.Color
+    pub accent_soft: ui.Color
+    pub ok: ui.Color
+    pub ok_soft: ui.Color
+    pub danger: ui.Color
+    pub danger_soft: ui.Color
+    pub freeze: ui.Color
+    pub freeze_soft: ui.Color
+    pub warn: ui.Color
+    pub warn_soft: ui.Color
+}
+
+pub fn palette(dark: bool) -> Palette {
+    if dark {
+        Palette {
+            dark: true,
+            bg: ui.Color.from_rgb(0x141311u32, 1.0),
+            surface: ui.Color.from_rgb(0x1e1c19u32, 1.0),
+            surface_hover: ui.Color.from_rgb(0x282521u32, 1.0),
+            surface_pressed: ui.Color.from_rgb(0x332f29u32, 1.0),
+            card: ui.Color.from_rgb(0x23201cu32, 1.0),
+            border: ui.Color.from_rgb(0x302d28u32, 1.0),
+            border_strong: ui.Color.from_rgb(0x4a453du32, 1.0),
+            ink: ui.Color.from_rgb(0xf5f2ebu32, 1.0),
+            muted: ui.Color.from_rgb(0xb8b1a5u32, 1.0),
+            subtle: ui.Color.from_rgb(0x8c8579u32, 1.0),
+            ghost: ui.Color.from_rgb(0x57524au32, 1.0),
+            press: ui.Color.from_rgb(0xf5f2ebu32, 1.0),
+            press_ink: ui.Color.from_rgb(0x141311u32, 1.0),
+            accent: ui.Color.from_rgb(0xe05a2bu32, 1.0),
+            accent_hover: ui.Color.from_rgb(0xeb6c40u32, 1.0),
+            accent_pressed: ui.Color.from_rgb(0xc94d22u32, 1.0),
+            accent_ink: ui.Color.from_rgb(0xf5f2ebu32, 1.0),
+            accent_soft: ui.Color.from_rgb(0x382018u32, 1.0),
+            ok: ui.Color.from_rgb(0x4ea870u32, 1.0),
+            ok_soft: ui.Color.from_rgb(0x1b3024u32, 1.0),
+            danger: ui.Color.from_rgb(0xe05a65u32, 1.0),
+            danger_soft: ui.Color.from_rgb(0x381d21u32, 1.0),
+            freeze: ui.Color.from_rgb(0x5a9bd4u32, 1.0),
+            freeze_soft: ui.Color.from_rgb(0x1b2a38u32, 1.0),
+            warn: ui.Color.from_rgb(0xd4a644u32, 1.0),
+            warn_soft: ui.Color.from_rgb(0x362c17u32, 1.0),
+        }
+    } else {
+        Palette {
+            dark: false,
+            bg: ui.Color.from_rgb(0xf5f2ebu32, 1.0),
+            surface: ui.Color.from_rgb(0xece7dcu32, 1.0),
+            surface_hover: ui.Color.from_rgb(0xe3ddd0u32, 1.0),
+            surface_pressed: ui.Color.from_rgb(0xd8d0c0u32, 1.0),
+            card: ui.Color.from_rgb(0xfaf8f3u32, 1.0),
+            border: ui.Color.from_rgb(0xdfd8c9u32, 1.0),
+            border_strong: ui.Color.from_rgb(0xc2b8a4u32, 1.0),
+            ink: ui.Color.from_rgb(0x141311u32, 1.0),
+            muted: ui.Color.from_rgb(0x47443eu32, 1.0),
+            subtle: ui.Color.from_rgb(0x625d55u32, 1.0),
+            ghost: ui.Color.from_rgb(0xb3ab9fu32, 1.0),
+            press: ui.Color.from_rgb(0x18171bu32, 1.0),
+            press_ink: ui.Color.from_rgb(0xf5f2ebu32, 1.0),
+            accent: ui.Color.from_rgb(0xb0330fu32, 1.0),
+            accent_hover: ui.Color.from_rgb(0x992b0cu32, 1.0),
+            accent_pressed: ui.Color.from_rgb(0x822309u32, 1.0),
+            accent_ink: ui.Color.from_rgb(0xf5f2ebu32, 1.0),
+            accent_soft: ui.Color.from_rgb(0xf3dfd8u32, 1.0),
+            ok: ui.Color.from_rgb(0x2a6e45u32, 1.0),
+            ok_soft: ui.Color.from_rgb(0xddeee4u32, 1.0),
+            danger: ui.Color.from_rgb(0xb2343fu32, 1.0),
+            danger_soft: ui.Color.from_rgb(0xf4dfe1u32, 1.0),
+            freeze: ui.Color.from_rgb(0x2f6497u32, 1.0),
+            freeze_soft: ui.Color.from_rgb(0xdce7f2u32, 1.0),
+            warn: ui.Color.from_rgb(0x7a5a0fu32, 1.0),
+            warn_soft: ui.Color.from_rgb(0xf1e8d2u32, 1.0),
+        }
+    }
+}
+
+pub fn cost_color(p: Palette, tier: u8) -> ui.Color {
+    match tier {
+        1 => p.ok,
+        2 => p.freeze,
+        3 => p.warn,
+        4 => p.accent,
+        _ => p.danger,
+    }
+}
+
+pub fn tokens_theme(dark: bool) -> ui.tokens.Theme {
+    if dark { .Dark } else { .Light }
+}

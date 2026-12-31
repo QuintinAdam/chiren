@@ -1,0 +1,290 @@
+namespace chiren_ui
+
+// Headless UI tests via ui.FakeShell + ui.OutlineText verifying screens, drills,
+// SpeakCheck self-grading, Constellation spiral, theme switching, and host actions.
+
+priv fn has_action_prefix(actions: [str], prefix: str) -> bool {
+    for a in actions {
+        if a.starts_with(prefix) { return true }
+    }
+    false
+}
+
+priv fn step_frame(m: AppModel, mut w: ui.Scene<Msg>, mut sh: ui.FakeShell) {
+    let _ = w.step_with(m, mut sh, ui.OutlineText {}, draw)
+}
+
+priv fn click_id(mut m: AppModel, mut w: ui.Scene<Msg>, mut sh: ui.FakeShell, id: ui.Id) {
+    let _ = w.input_with(mut m, .Activate { id }, draw, on)
+    step_frame(m, mut w, mut sh)
+}
+
+test "home renders readable word count and starts session cleanly" {
+    let m = AppModel.new(1_767_139_200i64)
+    let init_actions = m.drain_actions()
+    assert has_action_prefix(init_actions, "theme:")
+
+    let w = ui.Scene.open<Msg>(256, 412.0, 915.0)
+    let sh = ui.FakeShell {}
+    step_frame(m, mut w, mut sh)
+    assert m.screen == .Home
+
+    // Click Start Session button
+    let start_id = ui.key("app_scroll").child("center_wrap").child("shell").child("home_body").child("start_session_btn")
+    click_id(mut m, mut w, mut sh, start_id)
+    assert m.screen == .Session
+    assert m.session.is_some()
+
+    // Also render cleanly at wide desktop viewport (1280x800)
+    let wd = ui.Scene.open<Msg>(256, 1280.0, 800.0)
+    let shd = ui.FakeShell {}
+    step_frame(m, mut wd, mut shd)
+
+    let sess_actions = m.drain_actions()
+    assert has_action_prefix(sess_actions, "sfx:tap")
+}
+
+test "session handles pick drills, miss diff, speak check self-grade, and persistence" {
+    let m = AppModel.new(1_767_139_200i64)
+    let _ = m.drain_actions()
+    let w = ui.Scene.open<Msg>(256, 412.0, 915.0)
+    let sh = ui.FakeShell {}
+    step_frame(m, mut w, mut sh)
+
+    // Start session
+    apply_msg(mut m, .StartSession)
+    step_frame(m, mut w, mut sh)
+    assert m.screen == .Session
+    let _ = m.drain_actions()
+
+    let saw_pick = false
+    let saw_speak = false
+    let saw_miss_diff = false
+    let saw_save = false
+
+    let safety: u64 = 0
+    while m.screen == .Session && safety < 40 {
+        safety += 1
+        let .Some(sess) = m.session else { break }
+        if sess.cursor >= sess.items.len() { break }
+        let item = sess.items[sess.cursor].clone()
+
+        match item.exercise {
+            .KanaMeet => {
+                apply_msg(mut m, .CompleteMeet)
+                step_frame(m, mut w, mut sh)
+            }
+            .SpeakCheck => {
+                saw_speak = true
+                assert !m.speak_revealed
+                apply_msg(mut m, .RevealSpeak)
+                let rev_acts = m.drain_actions()
+                assert has_action_prefix(rev_acts, "speak:")
+                assert m.speak_revealed
+                step_frame(m, mut w, mut sh)
+
+                apply_msg(mut m, .SelfGrade { rating: .Good })
+                let grade_acts = m.drain_actions()
+                if has_action_prefix(grade_acts, "save:") { saw_save = true }
+                assert has_action_prefix(grade_acts, "sfx:ok") || has_action_prefix(grade_acts, "sfx:unlock")
+                assert m.feedback.is_some()
+                step_frame(m, mut w, mut sh)
+
+                apply_msg(mut m, .NextItem)
+                step_frame(m, mut w, mut sh)
+            }
+            .AudioPick | .ReadingPick | .MeaningPick => {
+                saw_pick = true
+                // Intentionally pick a wrong option once to exercise calm DiffWord miss UI!
+                let pick_idx: u64 = if !saw_miss_diff && item.options.len() > 1 {
+                    if item.correct_option_idx == 0 { 1 } else { 0 }
+                } else {
+                    item.correct_option_idx
+                }
+                apply_msg(mut m, .ChooseOption { idx: pick_idx })
+                let ans_acts = m.drain_actions()
+                if has_action_prefix(ans_acts, "save:") { saw_save = true }
+                if m.feedback is .Some(fb) && !fb.correct {
+                    assert fb.diff.is_some()
+                    saw_miss_diff = true
+                }
+                step_frame(m, mut w, mut sh)
+                apply_msg(mut m, .NextItem)
+                step_frame(m, mut w, mut sh)
+            }
+        }
+    }
+
+    assert saw_pick
+    assert saw_speak
+    assert saw_miss_diff
+    assert saw_save
+    assert m.screen == .Summary
+    step_frame(m, mut w, mut sh)
+}
+
+test "constellation renders spiral in unlock order and katakana seed toggles cleanly" {
+    let m = AppModel.new(1_767_139_200i64)
+    let _ = m.drain_actions()
+    let w = ui.Scene.open<Msg>(256, 412.0, 915.0)
+    let sh = ui.FakeShell {}
+
+    apply_msg(mut m, .GoConstellation)
+    step_frame(m, mut w, mut sh)
+    assert m.screen == .Constellation
+
+    // Select first unlocked kana node in spiral -> emits speak action
+    apply_msg(mut m, .SelectConstellationNode { idx: 0 })
+    let acts = m.drain_actions()
+    assert has_action_prefix(acts, "speak:")
+    step_frame(m, mut w, mut sh)
+
+    // Switch to Katakana tab before enabling seed -> renders empty CTA
+    apply_msg(mut m, .SelectConstellationScript { script: .Kata })
+    step_frame(m, mut w, mut sh)
+
+    // Enable Katakana seed -> unlocks 5 non-gojuon katakana + 13 loanwords
+    apply_msg(mut m, .ToggleKatakana)
+    let kata_acts = m.drain_actions()
+    assert has_action_prefix(kata_acts, "save:")
+    assert m.state.settings.include_katakana
+    assert chiren_core.unlocked_count_script(m.lex, m.state, .Kata) == 5
+    step_frame(m, mut w, mut sh)
+}
+
+test "theme toggle, host events, and state hydration round-trip" {
+    let m = AppModel.new(1_767_139_200i64)
+    let _ = m.drain_actions()
+    let w = ui.Scene.open<Msg>(256, 412.0, 915.0)
+    let sh = ui.FakeShell {}
+
+    let was_dark = m.state.settings.dark_mode
+    apply_msg(mut m, .ToggleTheme)
+    assert m.state.settings.dark_mode != was_dark
+    let acts = m.drain_actions()
+    assert has_action_prefix(acts, if m.state.settings.dark_mode { "theme:dark" } else { "theme:light" })
+    assert has_action_prefix(acts, "save:")
+
+    // Check Settings renders in both Light & Dark modes without panic
+    apply_msg(mut m, .GoSettings)
+    step_frame(m, mut w, mut sh)
+
+    // Hydrate saved state into a brand-new AppModel
+    let json = chiren_core.encode_state(m.state)
+    let m2 = AppModel.new(1_767_139_200i64)
+    let _ = m2.drain_actions()
+    m2.hydrate(json)
+    assert m2.state.settings.dark_mode == m.state.settings.dark_mode
+
+    // Host event clock & speech recognition transcript
+    m2.apply_host_event("clock:1767225600")
+    assert m2.now_ts == 1_767_225_600i64
+    m2.apply_host_event("listen_err:not-allowed")
+    assert m2.status_toast.is_some()
+}
+
+test "home meet demo button opens Screen.Meet with real words and TTS without mutating progress" {
+    let m = AppModel.new(1_767_139_200i64)
+    let _ = m.drain_actions()
+
+    let hira_before = chiren_core.unlocked_count_script(m.lex, m.state, .Hira)
+    let kata_before = chiren_core.unlocked_count_script(m.lex, m.state, .Kata)
+    let order_before = m.state.unlock_order.len()
+    let reviews_before = m.state.total_reviews
+    let cards_before = m.state.cards.len()
+    let attempts_before = m.state.attempts.len()
+    let meets_before = m.state.pending_meets.len()
+
+    let w = ui.Scene.open<Msg>(256, 412.0, 915.0)
+    let sh = ui.FakeShell {}
+    step_frame(m, mut w, mut sh)
+    assert m.screen == .Home
+
+    // Click the Home "Preview Meet" button
+    let meet_btn_id = ui.key("app_scroll")
+        .child("center_wrap")
+        .child("shell")
+        .child("home_body")
+        .child("meet_demo_row")
+        .child("meet_demo_btn")
+    click_id(mut m, mut w, mut sh, meet_btn_id)
+    assert m.screen == .Meet
+    assert m.meet_preview.is_some()
+
+    // Entry emits kana TTS without saving/mutating state
+    let open_acts = m.drain_actions()
+    assert has_action_prefix(open_acts, "speak:")
+    assert !has_action_prefix(open_acts, "save:")
+
+    let .Some(item) = m.meet_preview else {
+        assert false
+        return
+    }
+    assert item.exercise == .KanaMeet
+    assert !item.is_graded
+    assert !item.meet_symbol.is_empty()
+    assert !item.meet_rule.is_empty()
+    assert item.meet_words.len() == 3
+    for mw in item.meet_words {
+        assert !mw.kana.is_empty()
+        assert !mw.gloss.is_empty()
+        assert mw.position_label == "Start" || mw.position_label == "Middle" || mw.position_label == "End"
+    }
+
+    // Also render Screen.Meet cleanly on desktop viewport
+    let wd = ui.Scene.open<Msg>(256, 1280.0, 800.0)
+    let shd = ui.FakeShell {}
+    step_frame(m, mut wd, mut shd)
+
+    // Tap first real word card -> fires speak: TTS for that exact word
+    let word0_kana = item.meet_words[0].kana.clone()
+    let word0_id = ui.key("app_scroll")
+        .child("center_wrap")
+        .child("shell")
+        .child("meet_screen_body")
+        .child("meet_body")
+        .child("meet_w_0")
+    click_id(mut m, mut w, mut sh, word0_id)
+    let word_acts = m.drain_actions()
+    let spoke_word0 = for a in word_acts {
+        if a.starts_with("speak:") && a.ends_with(":${word0_kana}") { break true }
+    } else {
+        false
+    }
+    assert spoke_word0
+    assert !has_action_prefix(word_acts, "save:")
+
+    // Tap stage replay button -> fires speak: TTS
+    let replay_id = ui.key("app_scroll")
+        .child("center_wrap")
+        .child("shell")
+        .child("meet_screen_body")
+        .child("meet_body")
+        .child("word_stage")
+        .child("word_stage_inner")
+        .child("stage_replay")
+    click_id(mut m, mut w, mut sh, replay_id)
+    let replay_acts = m.drain_actions()
+    assert has_action_prefix(replay_acts, "speak:")
+
+    // Tap Done action button -> returns cleanly to Home without mutating unlock/FSRS state
+    let done_id = ui.key("app_scroll")
+        .child("center_wrap")
+        .child("shell")
+        .child("meet_screen_body")
+        .child("meet_body")
+        .child("meet_continue")
+    click_id(mut m, mut w, mut sh, done_id)
+    assert m.screen == .Home
+    assert m.meet_preview.is_none()
+
+    let exit_acts = m.drain_actions()
+    assert !has_action_prefix(exit_acts, "save:")
+    assert chiren_core.unlocked_count_script(m.lex, m.state, .Hira) == hira_before
+    assert chiren_core.unlocked_count_script(m.lex, m.state, .Kata) == kata_before
+    assert m.state.unlock_order.len() == order_before
+    assert m.state.total_reviews == reviews_before
+    assert m.state.cards.len() == cards_before
+    assert m.state.attempts.len() == attempts_before
+    assert m.state.pending_meets.len() == meets_before
+}

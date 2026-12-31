@@ -1,0 +1,21 @@
+namespace chiren_core
+
+// Versioned JSON state persistence via std.json with resilient fallback.
+
+pub fn encode_state(state: LearnerState) -> str {
+    std.json.encode(state)
+}
+
+pub fn decode_state(json_str: str, fallback_now_ts: i64, fallback_seed: u64) -> LearnerState {
+    let trimmed = json_str.trim()
+    if trimmed.is_empty() {
+        return LearnerState.new(fallback_now_ts, fallback_seed)
+    }
+    let decoded = std.json.decode<LearnerState>(trimmed) catch {
+        std.json.Bad { .. } => return LearnerState.new(fallback_now_ts, fallback_seed),
+    }
+    if decoded.version != STATE_VERSION || decoded.unlock_order.is_empty() {
+        return LearnerState.new(fallback_now_ts, fallback_seed)
+    }
+    decoded
+}

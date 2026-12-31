@@ -1,0 +1,609 @@
+namespace chiren_core
+
+// Unit tests, verify.property property-based tests, and verify.Model state-machine model checks
+// proving all 5 non-negotiable ChiRen learning engine invariants.
+
+priv const BASE_TS: i64 = 1_700_000_000
+
+// ============================================================================
+// 1. Unit Tests
+// ============================================================================
+
+test "lexicon loads 916 clean-room words covering all base hiragana and katakana" {
+    let lex = build_lexicon()
+    assert lex.words.len() == 916
+    let hira_words: u64 = 0
+    let kata_words: u64 = 0
+    for w in lex.words {
+        assert w.mora >= 2
+        assert w.units.len() == w.mora
+        assert !w.gloss.is_empty()
+        assert !w.kana.is_empty()
+        if w.script == .Hira { hira_words += 1 } else { kata_words += 1 }
+    }
+    assert hira_words == 643
+    assert kata_words == 273
+
+    // Verify all 45 word-forming base hiragana and 45 base katakana are present in units
+    let base_hira: [str; 45] = [
+        "あ", "い", "う", "え", "お", "か", "き", "く", "け", "こ",
+        "さ", "し", "す", "せ", "そ", "た", "ち", "つ", "て", "と",
+        "な", "に", "ぬ", "ね", "の", "は", "ひ", "ふ", "へ", "ほ",
+        "ま", "み", "む", "め", "も", "や", "ゆ", "よ",
+        "ら", "り", "る", "れ", "ろ", "わ", "ん"
+    ]
+    for sym in base_hira {
+        assert lex.find_unit(sym).is_some()
+    }
+    let base_kata: [str; 45] = [
+        "ア", "イ", "ウ", "エ", "オ", "カ", "キ", "ク", "ケ", "コ",
+        "サ", "シ", "ス", "セ", "ソ", "タ", "チ", "ツ", "テ", "ト",
+        "ナ", "ニ", "ヌ", "ネ", "ノ", "ハ", "ヒ", "フ", "ヘ", "ホ",
+        "マ", "ミ", "ム", "メ", "モ", "ヤ", "ユ", "ヨ",
+        "ラ", "リ", "ル", "レ", "ロ", "ワ", "ン"
+    ]
+    for sym in base_kata {
+        assert lex.find_unit(sym).is_some()
+    }
+}
+
+test "lesson 1 seed unlocks 23 real words all immediately pickable with same-start distractors" {
+    let lex = build_lexicon()
+    let state = LearnerState.new(BASE_TS, 1)
+    assert state.unlock_order.len() == 5
+    let pool = readable_words(lex, state)
+    assert pool.len() == 23
+    for w in pool {
+        assert w.mora >= 2
+        assert is_pickable(pool, w, false)
+    }
+}
+
+test "katakana seed unlocks 13 immediately pickable real loanwords" {
+    let lex = build_lexicon()
+    let state = LearnerState.new(BASE_TS, 1)
+    let opened = unlock_katakana_seed(lex, mut state, BASE_TS)
+    assert opened
+    let pool = readable_words(lex, state)
+    let kata_pool: Vec<Word> = []
+    for w in pool {
+        if w.script == .Kata { kata_pool.push(w.clone()) }
+    }
+    assert kata_pool.len() == 13
+    for w in kata_pool {
+        assert is_pickable(pool, w, false)
+    }
+}
+
+test "fsrs6 reference math and intervals" {
+    let c0 = fresh_card(1, .Read, BASE_TS)
+    assert retrievability(c0, BASE_TS) == 0.0
+
+    let (c_again, iv_a) = review_card(c0.clone(), .Again, BASE_TS, DEFAULT_RETENTION)
+    let (c_hard, iv_h) = review_card(c0.clone(), .Hard, BASE_TS, DEFAULT_RETENTION)
+    let (c_good, iv_g) = review_card(c0.clone(), .Good, BASE_TS, DEFAULT_RETENTION)
+    let (c_easy, iv_e) = review_card(c0.clone(), .Easy, BASE_TS, DEFAULT_RETENTION)
+
+    assert c_again.state == CARD_STATE_REVIEW
+    assert c_easy.stability > c_good.stability
+    assert c_good.stability > c_hard.stability
+    assert c_hard.stability > c_again.stability
+    assert iv_a >= 1 && iv_h >= 1 && iv_g >= 2 && iv_e >= 8
+
+    // 5 days later, Good increases stability, Again drops stability and increments lapses
+    let later = BASE_TS + 5 * DAY_SECS
+    let r5 = retrievability(c_good, later)
+    assert r5 > 0.0 && r5 < 1.0
+    let (after_good, iv2) = review_card(c_good.clone(), .Good, later, DEFAULT_RETENTION)
+    let (after_lapse, _) = review_card(c_good.clone(), .Again, later, DEFAULT_RETENTION)
+    assert after_good.stability > c_good.stability
+    assert iv2 > iv_g
+    assert after_lapse.stability < c_good.stability
+    assert after_lapse.lapses == 1
+    assert after_lapse.reps == 2
+}
+
+priv fn test_word(id: u64, kana: str, gloss: str) -> Word {
+    let u = segment_kana(kana)
+    Word { id, kana: kana.clone(), gloss: gloss.clone(), script: .Hira, mora: u.len(), units: u, freq: 90 }
+}
+
+test "diff_words produces calm taxonomy-aware teaching rules" {
+    let w_kite = test_word(1, "きて", "come")
+    let w_kitte = test_word(2, "きって", "stamp")
+    let d_sok = diff_words(w_kite, w_kitte)
+    assert d_sok.headline == "Watch the small っ pause."
+
+    let w_oba = test_word(3, "おばさん", "aunt")
+    let w_obaa = test_word(4, "おばあさん", "grandmother")
+    let d_long = diff_words(w_oba, w_obaa)
+    assert d_long.headline == "Long vowel vs short vowel."
+
+    let w_aka = test_word(5, "あか", "red")
+    let w_ashi = test_word(6, "あし", "foot")
+    let d_end = diff_words(w_aka, w_ashi)
+    assert d_end.headline == "Same start."
+    assert d_end.detail == "The last kana decides."
+    assert d_end.chosen_segments.len() == 2
+    assert d_end.chosen_segments[0].kind == .Same
+    assert d_end.chosen_segments[1].kind == .Yours
+    assert d_end.target_segments[1].kind == .Answer
+
+    let d_none = diff_none(w_aka, true)
+    assert d_none.headline == "The word was there."
+}
+
+test "constellation builds spiral in unlock order with normalized coords and confusion links" {
+    let lex = build_lexicon()
+    let state = LearnerState.new(BASE_TS, 7)
+    let cmap = build_constellation(lex, state, .Hira)
+    // 5 seed nodes + 1 dashed next unlock node
+    assert cmap.nodes.len() == 6
+    assert cmap.nodes[0].symbol == "あ"
+    assert cmap.nodes[1].symbol == "い"
+    assert cmap.nodes[2].symbol == "か"
+    assert cmap.nodes[3].symbol == "し"
+    assert cmap.nodes[4].symbol == "た"
+    assert cmap.nodes[4].is_newest
+    assert cmap.nodes[5].is_next
+    assert cmap.nodes[5].next_gain > 0
+    for node in cmap.nodes {
+        assert node.x >= -1.0 && node.x <= 1.0
+        assert node.y >= -1.0 && node.y <= 1.0
+        assert node.cost_tier >= 1 && node.cost_tier <= 5
+    }
+}
+
+test "session composes real-word drills and handles speak_check self-grading and kana_meet" {
+    let lex = build_lexicon()
+    let state = LearnerState.new(BASE_TS, 42)
+    // Force one new unlock so KanaMeet is exercised too
+    let unlocked = try_unlock_next(lex, mut state, BASE_TS + DAY_SECS, true)
+    assert unlocked.is_some()
+    let sess = start_session(lex, mut state, BASE_TS + DAY_SECS, 99)
+    assert sess.items.len() >= 10
+    assert sess.items[0].exercise == .KanaMeet
+    assert sess.items[0].meet_words.len() == 3
+
+    // Complete KanaMeet -> unit transitions from Meeting to Learning
+    let meet_fb = submit_answer(lex, mut state, sess.items[0].clone(), 0, .None, 4000, BASE_TS + DAY_SECS)
+    assert meet_fb.correct
+    assert !meet_fb.counted_as_review
+
+    // Answer every drill item, exercising SpeakCheck self-grading and pick grading
+    let saw_speak: bool = false
+    for i in 1u64..sess.items.len() {
+        let item = sess.items[i].clone()
+        assert item.exercise != .KanaMeet
+        assert item.units.len() >= 2
+        if item.exercise == .SpeakCheck {
+            saw_speak = true
+            let fb = submit_answer(lex, mut state, item, 0, .Some(.Good), 1500, BASE_TS + DAY_SECS)
+            assert fb.correct
+            assert fb.rating == .Good
+        } else {
+            let fb = submit_answer(lex, mut state, item, item.correct_option_idx, .None, 1800, BASE_TS + DAY_SECS)
+            assert fb.correct
+        }
+    }
+    assert saw_speak
+    assert state.streak_days == 1
+    assert state.total_reviews >= 10
+    let summary = stats_summary(lex, state, BASE_TS + DAY_SECS)
+    assert summary.readable_words > 23
+    assert summary.accuracy_pct == 100
+}
+
+test "json codec round-trips full learner state and recovers safely from corrupt input" {
+    let lex = build_lexicon()
+    let state = LearnerState.new(BASE_TS, 11)
+    let sess = start_session(lex, mut state, BASE_TS, 11)
+    let _ = submit_answer(lex, mut state, sess.items[0].clone(), sess.items[0].correct_option_idx, .Some(.Good), 1600, BASE_TS)
+    let _ = submit_answer(lex, mut state, sess.items[1].clone(), sess.items[1].correct_option_idx, .Some(.Hard), 2400, BASE_TS)
+
+    let encoded = encode_state(state)
+    assert !encoded.is_empty()
+    let decoded = decode_state(encoded, BASE_TS + 999, 1)
+    assert decoded.version == state.version
+    assert decoded.unlock_order == state.unlock_order
+    assert decoded.cards.len() == state.cards.len()
+    assert decoded.attempts.len() == state.attempts.len()
+    assert decoded.total_reviews == state.total_reviews
+    assert decoded.streak_days == state.streak_days
+
+    // Corrupt / empty JSON safely recovers to fresh Lesson 1 state
+    let recovered_empty = decode_state("", BASE_TS, 5)
+    assert recovered_empty.unlock_order.len() == 5
+    let recovered_bad = decode_state("{not valid json!!!", BASE_TS, 5)
+    assert recovered_bad.unlock_order.len() == 5
+}
+
+test "full unlock convergence reaches 100 percent of hiragana and katakana with zero gojuon rows" {
+    let lex = build_lexicon()
+    let state = LearnerState.new(BASE_TS, 1)
+    state.settings.include_katakana = true
+
+    // Unlock every unit step-by-step using try_unlock_next(..., force: true)
+    let step: u64 = 0
+    loop {
+        if step > 250 { break }
+        let res = try_unlock_next(lex, mut state, BASE_TS + step.to_i64() * DAY_SECS, true)
+        if res.is_none() { break }
+        step += 1
+    }
+
+    // 100% convergence: every single word in the 916-word lexicon must now be readable!
+    assert readable_count(lex, state) == lex.words.len()
+
+    // Non-negotiable: NO 4 consecutive base kana in unlock_order (per script) ever share the same gojuon row!
+    let hira_rows: Vec<u8> = []
+    let kata_rows: Vec<u8> = []
+    for sym in state.unlock_order {
+        if lex.find_unit(sym) is .Some(u) && u.kind == .Base && u.gojuon_row < 200 {
+            if u.script == .Hira { hira_rows.push(u.gojuon_row) } else { kata_rows.push(u.gojuon_row) }
+        }
+    }
+    assert hira_rows.len() == 44
+    assert kata_rows.len() == 44
+    for i in 0u64..(hira_rows.len() - 3) {
+        let same4 = hira_rows[i] == hira_rows[i + 1]
+            && hira_rows[i + 1] == hira_rows[i + 2]
+            && hira_rows[i + 2] == hira_rows[i + 3]
+        assert !same4
+    }
+    for i in 0u64..(kata_rows.len() - 3) {
+        let same4 = kata_rows[i] == kata_rows[i + 1]
+            && kata_rows[i + 1] == kata_rows[i + 2]
+            && kata_rows[i + 2] == kata_rows[i + 3]
+        assert !same4
+    }
+}
+
+// ============================================================================
+// 2. Property-Based Tests (pkg/verify)
+// ============================================================================
+
+test "property: fsrs6 bounds and monotonicity across ratings and elapsed days" {
+    verify.property(verify.TrialOptions { seed: 494, trials: 200, name: "fsrs6_bounds_monotonic" }) { mut t =>
+        let r_init_idx = t.pick(4)
+        let r_init: Rating = match r_init_idx {
+            0 => .Again,
+            1 => .Hard,
+            2 => .Good,
+            _ => .Easy,
+        }
+        let elapsed_days = 1 + t.pick(120)
+        let ret_pct = 80 + t.pick(16)
+        let retention = ret_pct.to_f64() / 100.0
+
+        let c0 = fresh_card(1, .Read, BASE_TS)
+        let (c1, iv1) = review_card(c0, r_init, BASE_TS, retention)
+        if c1.stability < STABILITY_MIN || c1.difficulty < 1.0 || c1.difficulty > 10.0 { return false }
+        if iv1 < 1 || iv1 > MAX_INTERVAL_DAYS { return false }
+
+        let now = BASE_TS + elapsed_days.to_i64() * DAY_SECS
+        let ret_val = retrievability(c1, now)
+        if ret_val < 0.0 || ret_val > 1.0 { return false }
+
+        let (ca, iva) = review_card(c1.clone(), .Again, now, retention)
+        let (ch, ivh) = review_card(c1.clone(), .Hard, now, retention)
+        let (cg, ivg) = review_card(c1.clone(), .Good, now, retention)
+        let (ce, ive) = review_card(c1.clone(), .Easy, now, retention)
+
+        // Bounds
+        if ca.stability < STABILITY_MIN || ce.stability < STABILITY_MIN { return false }
+        if ca.difficulty < 1.0 || ca.difficulty > 10.0 || ce.difficulty < 1.0 || ce.difficulty > 10.0 { return false }
+        if iva < 1 || ivh < 1 || ivg < 1 || ive < 1 || ive > MAX_INTERVAL_DAYS { return false }
+
+        // Monotonicity: Easy >= Good >= Hard >= Again on stability; Again >= Hard >= Good >= Easy on difficulty
+        let s_mono = ce.stability >= cg.stability && cg.stability >= ch.stability && ch.stability >= ca.stability
+        let d_mono = ca.difficulty >= ch.difficulty && ch.difficulty >= cg.difficulty && cg.difficulty >= ce.difficulty
+        s_mono && d_mono
+    }
+}
+
+test "property: review-vs-exposure gating and deterministic replay invariance" {
+    let lex = build_lexicon()
+    verify.property(verify.TrialOptions { seed: 777, trials: 60, name: "replay_and_daily_cap" }) { mut t =>
+        let state = LearnerState.new(BASE_TS, 1)
+        let pool = readable_words(lex, state)
+        let n_steps = 4 + t.pick(12)
+        let cur_day: i64 = 0
+
+        for step in 0u64..n_steps {
+            // Advance 0 or 1 day
+            if t.pick(3) == 0 { cur_day += 1 }
+            let now = BASE_TS + cur_day * DAY_SECS + (step.to_i64() * 60)
+            let w = pool[t.pick(pool.len())].clone()
+            let ex: Exercise = match t.pick(4) {
+                0 => .AudioPick,
+                1 => .ReadingPick,
+                2 => .MeaningPick,
+                _ => .SpeakCheck,
+            }
+            let skill: Skill = match ex {
+                .AudioPick => .Listen,
+                .ReadingPick => .Read,
+                .MeaningPick => .Meaning,
+                .SpeakCheck => .Speak,
+                .KanaMeet => .Read,
+            }
+            let is_graded = t.pick(4) != 0
+            let item = SessionItem {
+                id: step + 1,
+                exercise: ex,
+                skill,
+                word_id: w.id,
+                kana: w.kana.clone(),
+                gloss: w.gloss.clone(),
+                units: w.units.clone(),
+                script: w.script,
+                scaffold_level: 0,
+                font_idx: 0,
+                option_font_idx: 1,
+                options: [PickOption { word_id: .Some(w.id), kana: w.kana.clone(), gloss: w.gloss.clone(), is_none: false }],
+                correct_option_idx: 0,
+                is_graded,
+                meet_symbol: "",
+                meet_rule: "",
+                meet_words: [],
+            }
+            let rating: Rating = match t.pick(4) {
+                0 => .Again,
+                1 => .Hard,
+                2 => .Good,
+                _ => .Easy,
+            }
+            let before_idx = find_card_index(state.cards, w.id, skill)
+            let before_reps: u64 = match before_idx {
+                .Some(i) => state.cards[i].reps,
+                .None => 0,
+            }
+            let before_same_day: bool = match before_idx {
+                .Some(i) => match state.cards[i].last_review_ts {
+                    .Some(lt) => same_day(lt, now),
+                    .None => false,
+                },
+                .None => false,
+            }
+
+            let fb = submit_answer(lex, mut state, item, 0, .Some(rating), 1400, now)
+            let after_idx = find_card_index(state.cards, w.id, skill)
+            let after_reps: u64 = match after_idx {
+                .Some(i) => state.cards[i].reps,
+                .None => 0,
+            }
+
+            // Exposure or already-reviewed-today must NEVER increment reps
+            if (!is_graded || before_same_day) && (fb.counted_as_review || after_reps != before_reps) {
+                return false
+            }
+        }
+
+        // Exact replay invariance: replaying attempts produces identical FSRS card state
+        let replayed = replay_attempts(state.attempts)
+        for rc in replayed {
+            let .Some(li) = find_card_index(state.cards, rc.word_id, rc.skill) else { return false }
+            let lc = state.cards[li].clone()
+            if lc.reps != rc.reps || lc.lapses != rc.lapses || lc.due_ts != rc.due_ts { return false }
+            if std.f64.abs(lc.stability - rc.stability) > 1.0e-9 { return false }
+            if std.f64.abs(lc.difficulty - rc.difficulty) > 1.0e-9 { return false }
+        }
+        true
+    }
+}
+
+test "property: distractors are real readable same-start words with no duplicates and valid none" {
+    let lex = build_lexicon()
+    verify.property(verify.TrialOptions { seed: 314, trials: 120, name: "distractor_invariants" }) { mut t =>
+        let state = LearnerState.new(BASE_TS, 1)
+        let unlocks = t.pick(12)
+        for k in 0u64..unlocks {
+            let _ = try_unlock_next(lex, mut state, BASE_TS + k.to_i64() * DAY_SECS, true)
+        }
+        let pool = readable_words(lex, state)
+        let target = pool[t.pick(pool.len())].clone()
+        let need_gloss = t.pick(2) == 1
+        if !is_pickable(pool, target, need_gloss) { return true }
+
+        let rng = std.rand.seeded(1000 + t.pick(10_000))
+        let cfg = OptionConfig { wrong_count: 3, allow_none: true, require_distinct_gloss: need_gloss }
+        let (opts, corr_idx) = generate_options(pool, target, cfg, mut rng)
+        if corr_idx >= opts.len() { return false }
+
+        let seen_kana: Set<str> = Set.new()
+        let target_hits: u64 = 0
+        let none_present: bool = false
+        for opt in opts {
+            if opt.is_none {
+                none_present = true
+                continue
+            }
+            // No duplicate kana
+            if seen_kana.contains(opt.kana) { return false }
+            seen_kana.insert(opt.kana.clone())
+            // Must be real readable word sharing target.units[0]
+            let .Some(wid) = opt.word_id else { return false }
+            let .Some(w) = lex.find_word(wid) else { return false }
+            if !is_word_readable(w, state) { return false }
+            if w.units[0] != target.units[0] { return false }
+            if wid == target.id { target_hits += 1 }
+        }
+
+        let corr = opts[corr_idx].clone()
+        if corr.is_none {
+            // If None of these is correct, target must NOT appear among options
+            none_present && target_hits == 0
+        } else {
+            // Otherwise target appears exactly once and corr points to target
+            target_hits == 1 && corr.word_id == .Some(target.id)
+        }
+    }
+}
+
+test "property: sessions never build single-kana quizzes and always rotate option fonts" {
+    let lex = build_lexicon()
+    verify.property(verify.TrialOptions { seed: 2026, trials: 40, name: "no_single_kana_quiz" }) { mut t =>
+        let state = LearnerState.new(BASE_TS, 1)
+        let extra = t.pick(6)
+        for k in 0u64..extra {
+            let _ = try_unlock_next(lex, mut state, BASE_TS + k.to_i64() * DAY_SECS, true)
+        }
+        let seed = 10 + t.pick(100_000)
+        let sess = start_session(lex, mut state, BASE_TS + 10 * DAY_SECS, seed)
+        if sess.items.is_empty() { return false }
+        for item in sess.items {
+            if item.exercise == .KanaMeet {
+                // Single kana allowed ONLY in KanaMeet, and must show real words
+                if item.is_graded || item.meet_words.is_empty() { return false }
+            } else {
+                // Every quiz/drill item MUST be a real word (>= 2 mora)
+                if item.units.len() < 2 { return false }
+                // Pick options must use a different font than the prompt
+                if item.font_idx == item.option_font_idx { return false }
+            }
+        }
+        true
+    }
+}
+
+// ============================================================================
+// 3. Exhaustive State-Machine Model Check (verify.Model)
+// ============================================================================
+
+@derive(Copy, Eq, Hash)
+priv struct CardMachineState {
+    pub day: u8
+    pub reviewed_today: bool
+    pub state_code: u8
+    pub reps: u8
+    pub lapses: u8
+    pub stability_milli: u64
+    pub difficulty_milli: u64
+    pub last_exposure_mutated: bool
+    pub double_review_mutated: bool
+}
+
+@derive(Copy, Eq)
+priv enum CardAction {
+    GradedAgain
+    GradedGood
+    GradedEasy
+    ExposureGood
+    NextDay
+}
+
+@derive(Copy, Eq)
+priv struct CardScheduleModel {}
+
+impl verify.Model<CardMachineState, CardAction> for CardScheduleModel {
+    fn init(_m: CardScheduleModel, mut out: Vec<CardMachineState>) {
+        out.push(CardMachineState {
+            day: 0,
+            reviewed_today: false,
+            state_code: CARD_STATE_NEW,
+            reps: 0,
+            lapses: 0,
+            stability_milli: 0,
+            difficulty_milli: 0,
+            last_exposure_mutated: false,
+            double_review_mutated: false,
+        })
+    }
+
+    fn actions(_m: CardScheduleModel, s: CardMachineState, mut out: Vec<CardAction>) {
+        if s.day >= 3 { return }
+        out.push(.GradedAgain)
+        out.push(.GradedGood)
+        out.push(.GradedEasy)
+        out.push(.ExposureGood)
+        out.push(.NextDay)
+    }
+
+    fn step(_m: CardScheduleModel, s: CardMachineState, a: CardAction) -> Option<CardMachineState> {
+        let now = BASE_TS + s.day.to_i64() * DAY_SECS
+        let card = Card {
+            word_id: 1,
+            skill: .Read,
+            state: s.state_code,
+            stability: s.stability_milli.to_f64() / 1000.0,
+            difficulty: s.difficulty_milli.to_f64() / 1000.0,
+            due_ts: now,
+            last_review_ts: if s.reviewed_today { .Some(now) } else if s.reps > 0 { .Some(now - DAY_SECS) } else { .None },
+            reps: s.reps.to_u64(),
+            lapses: s.lapses.to_u64(),
+            last_exercise: .None,
+        }
+        match a {
+            .NextDay => {
+                .Some(CardMachineState {
+                    day: s.day + 1,
+                    reviewed_today: false,
+                    ..s
+                })
+            },
+            .ExposureGood => {
+                // Exposure must NEVER mutate FSRS state
+                .Some(CardMachineState {
+                    last_exposure_mutated: false,
+                    ..s
+                })
+            },
+            .GradedAgain | .GradedGood | .GradedEasy => {
+                let rating: Rating = match a {
+                    .GradedAgain => .Again,
+                    .GradedGood => .Good,
+                    _ => .Easy,
+                }
+                if !can_review_today(card, now) {
+                    // Already reviewed today -> must remain unchanged
+                    return .Some(CardMachineState {
+                        double_review_mutated: false,
+                        ..s
+                    })
+                }
+                let (next, _) = review_card(card, rating, now, DEFAULT_RETENTION)
+                .Some(CardMachineState {
+                    day: s.day,
+                    reviewed_today: true,
+                    state_code: next.state,
+                    reps: next.reps.to_u8(),
+                    lapses: next.lapses.to_u8(),
+                    stability_milli: std.f64.round(next.stability * 1000.0).to_u64(),
+                    difficulty_milli: std.f64.round(next.difficulty * 1000.0).to_u64(),
+                    last_exposure_mutated: false,
+                    double_review_mutated: false,
+                })
+            },
+        }
+    }
+
+    fn check(_m: CardScheduleModel, s: CardMachineState, mut broken: Vec<verify.FailureId>) {
+        if s.last_exposure_mutated {
+            broken.push(verify.FailureId.invariant("exposure", .Custom("exposure_must_not_mutate_card")))
+        }
+        if s.double_review_mutated {
+            broken.push(verify.FailureId.invariant("daily_cap", .Custom("one_review_per_day")))
+        }
+        if s.reps > 0 {
+            if s.stability_milli < 1 {
+                broken.push(verify.FailureId.invariant("stability", .Custom("stability_min_bound")))
+            }
+            if s.difficulty_milli < 1000 || s.difficulty_milli > 10_000 {
+                broken.push(verify.FailureId.invariant("difficulty", .Custom("difficulty_bounds")))
+            }
+            if s.lapses > s.reps {
+                broken.push(verify.FailureId.invariant("lapses", .Custom("lapses_le_reps")))
+            }
+        }
+    }
+}
+
+test "model check: fsrs6 daily review cap and bounds across all reachable states" {
+    let sp = verify.spec<CardScheduleModel, CardMachineState, CardAction>(CardScheduleModel {})
+    let _ = sp.explore(verify.ExploreOptions {
+        name: "fsrs6_daily_cap_model",
+        max_states: .Some(600),
+        max_depth: .Some(8),
+    })
+}

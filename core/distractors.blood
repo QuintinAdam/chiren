@@ -1,0 +1,410 @@
+namespace chiren_core
+
+// Real-word distractor generator and calm taxonomy-aware diff feedback.
+// Every wrong option is a real readable word sharing target.units[0] and differing in middle/end.
+
+pub const MIN_WRONG_OPTIONS: u64 = 2
+pub const NONE_MIN_POOL: u64 = 18
+pub const TOP_K_DISTRACTORS: u64 = 12
+
+priv fn normalize_gloss(g: str) -> str {
+    let lower = std.text.ascii_lower_str(g.trim())
+    if lower.starts_with("to ") {
+        lower[3..].clone()
+    } else {
+        lower
+    }
+}
+
+priv fn gloss_overlaps(a: str, b: str) -> bool {
+    let na = normalize_gloss(a)
+    let nb = normalize_gloss(b)
+    if na == nb { return true }
+    let pa = na.split(";")
+    let pb = nb.split(";")
+    for sa in pa {
+        let ta = sa.trim()
+        if ta.is_empty() { continue }
+        for sb in pb {
+            if ta == sb.trim() { return true }
+        }
+    }
+    false
+}
+
+priv fn same_ends_diff_middle(a: [str], b: [str]) -> bool {
+    a.len() >= 3 && b.len() >= 3 && a[0] == b[0] && a[a.len() - 1] == b[b.len() - 1]
+}
+
+priv fn count_positional_diffs(a: [str], b: [str]) -> u64 {
+    if a.len() != b.len() { return 99 }
+    let d: u64 = 0
+    for i in 0u64..a.len() {
+        if a[i] != b[i] { d += 1 }
+    }
+    d
+}
+
+priv fn is_confusable_swap(a: [str], b: [str]) -> bool {
+    if a.len() != b.len() { return false }
+    let diff_count: u64 = 0
+    let conf: bool = false
+    for i in 0u64..a.len() {
+        if a[i] != b[i] {
+            diff_count += 1
+            if is_confusable(a[i], b[i]) { conf = true }
+        }
+    }
+    diff_count == 1 && conf
+}
+
+priv fn is_dakuten_toggle(a: [str], b: [str]) -> bool {
+    if a.len() != b.len() { return false }
+    let diff_count: u64 = 0
+    for i in 0u64..a.len() {
+        if a[i] != b[i] {
+            if !voicing_twins(a[i], b[i]) { return false }
+            diff_count += 1
+        }
+    }
+    diff_count > 0
+}
+
+priv fn is_one_extra_sokuon(a: [str], b: [str]) -> bool {
+    let al = a.len()
+    let bl = b.len()
+    if al == bl + 1 {
+        return check_extra_sokuon(a, b)
+    }
+    if bl == al + 1 {
+        return check_extra_sokuon(b, a)
+    }
+    false
+}
+
+priv fn check_extra_sokuon(longer: [str], shorter: [str]) -> bool {
+    let head: u64 = 0
+    loop {
+        if head >= shorter.len() || longer[head] != shorter[head] { break }
+        head += 1
+    }
+    if !is_sokuon(longer[head]) { return false }
+    for i in head..shorter.len() {
+        if longer[i + 1] != shorter[i] { return false }
+    }
+    true
+}
+
+priv fn is_one_extra_long_vowel(a: [str], b: [str]) -> bool {
+    let al = a.len()
+    let bl = b.len()
+    if al == bl + 1 {
+        return check_extra_long(a, b)
+    }
+    if bl == al + 1 {
+        return check_extra_long(b, a)
+    }
+    false
+}
+
+priv fn check_extra_long(longer: [str], shorter: [str]) -> bool {
+    let head: u64 = 0
+    loop {
+        if head >= shorter.len() || longer[head] != shorter[head] { break }
+        head += 1
+    }
+    if head == 0 { return false }
+    if !is_long_vowel_ext(longer[head - 1], longer[head]) { return false }
+    for i in head..shorter.len() {
+        if longer[i + 1] != shorter[i] { return false }
+    }
+    true
+}
+
+priv fn distractor_score(target: Word, other: Word) -> u64 {
+    let score: u64 = 1
+    if !target.units.is_empty() && !other.units.is_empty() && target.units[0] == other.units[0] {
+        score += 4
+    }
+    let mdiff = if target.mora >= other.mora { target.mora - other.mora } else { other.mora - target.mora }
+    if mdiff <= 1 { score += 2 }
+    if target.units.len() > 0 && other.units.len() > 0 && target.units[target.units.len() - 1] == other.units[other.units.len() - 1] {
+        score += 1
+    }
+    let diffs = count_positional_diffs(target.units, other.units)
+    if diffs == 1 || diffs == 2 { score += 3 }
+    if is_confusable_swap(target.units, other.units) { score += 4 }
+    else if is_dakuten_toggle(target.units, other.units) { score += 4 }
+    else if is_one_extra_sokuon(target.units, other.units) { score += 4 }
+    else if is_one_extra_long_vowel(target.units, other.units) { score += 4 }
+    else if same_ends_diff_middle(target.units, other.units) { score += 3 }
+    score
+}
+
+/// Returns all valid same-start real-word distractor candidates from the readable pool.
+pub fn same_start_candidates(pool: [Word], target: Word, require_distinct_gloss: bool) -> Vec<Word> {
+    let out: Vec<Word> = []
+    if target.units.is_empty() { return out }
+    let first = target.units[0].clone()
+    let seen_kana: Set<str> = Set.new()
+    seen_kana.insert(target.kana.clone())
+    for w in pool {
+        if w.script != target.script || w.mora < 2 || w.units.is_empty() { continue }
+        if w.units[0] != first { continue }
+        if seen_kana.contains(w.kana) { continue }
+        if require_distinct_gloss {
+            if gloss_overlaps(target.gloss, w.gloss) { continue }
+            let dup_g = for prev in out {
+                if gloss_overlaps(prev.gloss, w.gloss) { break true }
+            } else {
+                false
+            }
+            if dup_g { continue }
+        }
+        seen_kana.insert(w.kana.clone())
+        out.push(w.clone())
+    }
+    out
+}
+
+pub fn is_pickable(pool: [Word], target: Word, require_distinct_gloss: bool) -> bool {
+    same_start_candidates(pool, target, require_distinct_gloss).len() >= MIN_WRONG_OPTIONS
+}
+
+/// Generates a shuffled list of PickOptions (and the index of the correct option).
+/// Enforces:
+/// - Every word option is in `pool` and shares `target.units[0]`
+/// - No duplicate kana
+/// - Target appears at most once (0 times iff `None of these` is the correct answer)
+/// - Balanced mora lengths when candidates allow
+pub fn generate_options(
+    pool: [Word],
+    target: Word,
+    cfg: OptionConfig,
+    mut rng: std.rand.Rng
+) -> (Vec<PickOption>, u64) {
+    let wrong_count = cfg.wrong_count
+    let allow_none = cfg.allow_none
+    let require_distinct_gloss = cfg.require_distinct_gloss
+    let cands = same_start_candidates(pool, target, require_distinct_gloss)
+    if cands.len() < MIN_WRONG_OPTIONS {
+        // Fallback: return target only (caller should check is_pickable first)
+        let solo: Vec<PickOption> = [PickOption {
+            word_id: .Some(target.id),
+            kana: target.kana.clone(),
+            gloss: target.gloss.clone(),
+            is_none: false,
+        }]
+        return (solo, 0)
+    }
+
+    // Score and keep TOP_K_DISTRACTORS
+    let scored: Vec<(u64, u64)> = []
+    for i in 0u64..cands.len() {
+        scored.push((distractor_score(target, cands[i]), i))
+    }
+    scored.sort_by { a, b =>
+        if a.0 != b.0 {
+            if a.0 > b.0 { .Less } else { .Greater }
+        } else {
+            a.1.cmp(b.1)
+        }
+    }
+    let top_n = if scored.len() < TOP_K_DISTRACTORS { scored.len() } else { TOP_K_DISTRACTORS }
+
+    let use_none = allow_none && pool.len() >= NONE_MIN_POOL
+    let none_is_correct = use_none && rng.below(10) == 0
+    let max_wrong = if cands.len() < wrong_count { cands.len() } else { wrong_count }
+    let wanted_wrong = if use_none && !none_is_correct && max_wrong > MIN_WRONG_OPTIONS {
+        max_wrong - 1
+    } else {
+        max_wrong
+    }
+
+    // Weighted sample from top_n without replacement
+    let avail: Vec<(u64, u64)> = []
+    for i in 0u64..top_n {
+        avail.push(scored[i])
+    }
+    let picked_indices: Vec<u64> = []
+    for _ in 0u64..wanted_wrong {
+        if avail.is_empty() { break }
+        let total_w: u64 = 0
+        for p in avail { total_w += p.0 + 1 }
+        let roll = rng.below(if total_w > 0 { total_w } else { 1 })
+        let acc: u64 = 0
+        let chosen_k: u64 = avail.len() - 1
+        for k in 0u64..avail.len() {
+            acc += avail[k].0 + 1
+            if roll < acc {
+                chosen_k = k
+                break
+            }
+        }
+        picked_indices.push(avail[chosen_k].1)
+        let last_avail = avail.len() - 1
+        if chosen_k < last_avail {
+            avail[chosen_k] = avail[last_avail]
+        }
+        avail.truncate(last_avail)
+    }
+
+    // Length balance: ensure at least one distractor matches target.mora when available
+    let has_same_len = for idx in picked_indices {
+        if cands[idx].mora == target.mora { break true }
+    } else {
+        false
+    }
+    if !has_same_len && !picked_indices.is_empty() {
+        for i in 0u64..top_n {
+            let ci = scored[i].1
+            if cands[ci].mora == target.mora && !picked_indices.contains(ci) {
+                let last_i = picked_indices.len() - 1
+                picked_indices[last_i] = ci
+                break
+            }
+        }
+    }
+
+    // Build word options
+    let opts: Vec<PickOption> = []
+    for idx in picked_indices {
+        let w = cands[idx].clone()
+        opts.push(PickOption {
+            word_id: .Some(w.id),
+            kana: w.kana,
+            gloss: w.gloss,
+            is_none: false,
+        })
+    }
+    if !none_is_correct {
+        opts.push(PickOption {
+            word_id: .Some(target.id),
+            kana: target.kana.clone(),
+            gloss: target.gloss.clone(),
+            is_none: false,
+        })
+    }
+
+    // Shuffle word options using Fisher-Yates
+    let n_words = opts.len()
+    if n_words > 1 {
+        let k = n_words - 1
+        loop {
+            let j = rng.below(k + 1)
+            if j != k {
+                let tmp = opts[k].clone()
+                let oj = opts[j].clone()
+                let _ = std.mem.replace(mut opts[k], move oj)
+                let _ = std.mem.replace(mut opts[j], move tmp)
+            }
+            if k == 1 { break }
+            k -= 1
+        }
+    }
+
+    if use_none {
+        opts.push(PickOption {
+            word_id: .None,
+            kana: "None of these",
+            gloss: "None of these",
+            is_none: true,
+        })
+    }
+
+    let correct_idx: u64 = 0
+    for i in 0u64..opts.len() {
+        if none_is_correct && opts[i].is_none {
+            correct_idx = i
+            break
+        }
+        if !none_is_correct {
+            if opts[i].word_id is .Some(wid) && wid == target.id {
+                correct_idx = i
+                break
+            }
+        }
+    }
+    (opts, correct_idx)
+}
+
+/// Produces calm unit-by-unit diff feedback and a two-line Instrument teaching rule.
+pub fn diff_words(chosen: Word, target: Word) -> DiffResult {
+    let cu = chosen.units
+    let tu = target.units
+    let (headline, detail) = if is_one_extra_sokuon(cu, tu) {
+        ("Watch the small っ pause.", "Hold one silent beat before the next kana.")
+    } else if is_one_extra_long_vowel(cu, tu) {
+        ("Long vowel vs short vowel.", "Count every beat — the held vowel changes the word.")
+    } else if is_dakuten_toggle(cu, tu) {
+        ("Voiced dakuten mark (゛).", "Check for the two dots or small circle.")
+    } else if is_confusable_swap(cu, tu) {
+        ("Look-alike kana.", "Compare the stroke shape carefully.")
+    } else if cu.len() != tu.len() {
+        ("Different length.", "Count the kana before you answer.")
+    } else {
+        let diff_positions: Vec<u64> = []
+        for i in 0u64..tu.len() {
+            if cu[i] != tu[i] { diff_positions.push(i) }
+        }
+        if diff_positions.len() == 1 && diff_positions[0] + 1 == tu.len() {
+            ("Same start.", "The last kana decides.")
+        } else if diff_positions.len() == 1 && diff_positions[0] > 0 {
+            ("Same start and end.", "The middle kana decides.")
+        } else {
+            ("Read every kana.", "More than one unit differs.")
+        }
+    }
+
+    let chosen_segs: Vec<DiffSegment> = []
+    let target_segs: Vec<DiffSegment> = []
+    let max_len = if cu.len() > tu.len() { cu.len() } else { tu.len() }
+    for i in 0u64..max_len {
+        let same = i < cu.len() && i < tu.len() && cu[i] == tu[i]
+        if i < cu.len() {
+            chosen_segs.push(DiffSegment {
+                unit: cu[i].clone(),
+                kind: if same { .Same } else { .Yours },
+            })
+        }
+        if i < tu.len() {
+            target_segs.push(DiffSegment {
+                unit: tu[i].clone(),
+                kind: if same { .Same } else { .Answer },
+            })
+        }
+    }
+
+    DiffResult {
+        headline,
+        detail,
+        chosen_kana: chosen.kana.clone(),
+        target_kana: target.kana.clone(),
+        chosen_gloss: chosen.gloss.clone(),
+        target_gloss: target.gloss.clone(),
+        chosen_segments: chosen_segs,
+        target_segments: target_segs,
+    }
+}
+
+pub fn diff_none(target: Word, chose_none: bool) -> DiffResult {
+    let target_segs: Vec<DiffSegment> = []
+    for u in target.units {
+        target_segs.push(DiffSegment { unit: u.clone(), kind: .Answer })
+    }
+    let (headline, detail) = if chose_none {
+        ("The word was there.", "Read each option all the way to the end.")
+    } else {
+        ("It wasn't on the list.", "None of these was the right choice.")
+    }
+    DiffResult {
+        headline,
+        detail,
+        chosen_kana: if chose_none { "None of these" } else { "" },
+        target_kana: target.kana.clone(),
+        chosen_gloss: "",
+        target_gloss: target.gloss.clone(),
+        chosen_segments: [],
+        target_segments: target_segs,
+    }
+}

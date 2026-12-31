@@ -1,0 +1,309 @@
+namespace chiren_core
+
+@derive(Copy, Eq, Ord, Hash, Show, std.Json)
+pub enum Script {
+    Hira
+    Kata
+}
+
+@derive(Copy, Eq, Ord, Hash, Show, std.Json)
+pub enum UnitKind {
+    Base
+    N
+    Dakuten
+    Handakuten
+    Yoon
+    Sokuon
+    Long
+}
+
+@derive(Copy, Eq, Ord, Hash, Show, std.Json)
+pub enum Skill {
+    Read
+    Listen
+    Meaning
+    Speak
+}
+
+@derive(Copy, Eq, Ord, Hash, Show, std.Json)
+pub enum Exercise {
+    KanaMeet
+    AudioPick
+    ReadingPick
+    MeaningPick
+    SpeakCheck
+}
+
+@derive(Copy, Eq, Ord, Hash, Show, std.Json)
+pub enum Rating {
+    Again
+    Hard
+    Good
+    Easy
+}
+
+@derive(Copy, Eq, Ord, Hash, Show, std.Json)
+pub enum UnitStatus {
+    Locked
+    Meeting
+    Learning
+    Fluent
+}
+
+@derive(Copy, Eq, Ord, Hash, Show, std.Json)
+pub enum DiffKind {
+    Same
+    Yours
+    Answer
+}
+
+@derive(Eq)
+pub struct KanaUnit {
+    pub id: u64
+    pub symbol: str
+    pub script: Script
+    pub kind: UnitKind
+    pub gojuon_row: u8
+    pub gojuon_col: u8
+    pub min_known: u64
+    pub prereq_ids: Vec<u64>
+    pub twin_id: Option<u64>
+}
+
+@derive(Eq)
+pub struct Word {
+    pub id: u64
+    pub kana: str
+    pub gloss: str
+    pub script: Script
+    pub units: Vec<str>
+    pub mora: u64
+    pub freq: u64
+}
+
+pub struct Lexicon {
+    pub words: Vec<Word>
+    pub units: Vec<KanaUnit>
+    pub unit_by_symbol: Map<str, u64>
+    pub word_by_id: Map<u64, u64>
+}
+
+@derive(Eq, std.Json)
+pub struct Card {
+    pub word_id: u64
+    pub skill: Skill
+    pub state: u8
+    pub stability: f64
+    pub difficulty: f64
+    pub due_ts: i64
+    pub last_review_ts: Option<i64>
+    pub reps: u64
+    pub lapses: u64
+    pub last_exercise: Option<Exercise>
+}
+
+@derive(Eq, std.Json)
+pub struct UnitState {
+    pub symbol: str
+    pub status: UnitStatus
+    pub unlocked_at: Option<i64>
+    pub learning_since: Option<i64>
+    pub n_reads: u64
+    pub n_correct: u64
+    pub kana_reads: f64
+    pub kana_correct: f64
+    pub ewma_ms_per_mora: f64
+    pub seen_word_ids: Vec<u64>
+    pub positions_mask: u8
+    pub confusions: Map<str, u64>
+}
+
+@derive(Copy, Eq, std.Json)
+pub struct LearnerWord {
+    pub word_id: u64
+    pub introduced_at: Option<i64>
+    pub exposure_count: u64
+    pub scaffold_level: u8
+    pub scaffold_streak: u8
+    pub demoted_at: Option<i64>
+}
+
+@derive(Copy, Eq, std.Json)
+pub struct Attempt {
+    pub word_id: u64
+    pub skill: Skill
+    pub exercise: Exercise
+    pub correct: bool
+    pub rating: Rating
+    pub chosen_word_id: Option<u64>
+    pub response_ms: u64
+    pub hint_level: u8
+    pub ts: i64
+    pub is_exposure: bool
+}
+
+@derive(Copy, Eq)
+pub struct OptionConfig {
+    pub wrong_count: u64 = 3
+    pub allow_none: bool = true
+    pub require_distinct_gloss: bool = false
+}
+
+@derive(Eq)
+pub struct PickOption {
+    pub word_id: Option<u64>
+    pub kana: str
+    pub gloss: str
+    pub is_none: bool
+}
+
+@derive(Eq)
+pub struct MeetWord {
+    pub word_id: u64
+    pub kana: str
+    pub gloss: str
+    pub position_label: str
+    pub highlight_idx: u64
+}
+
+@derive(Eq)
+pub struct SessionItem {
+    pub id: u64
+    pub exercise: Exercise
+    pub skill: Skill
+    pub word_id: u64
+    pub kana: str
+    pub gloss: str
+    pub units: Vec<str>
+    pub script: Script
+    pub scaffold_level: u8
+    pub font_idx: u8
+    pub option_font_idx: u8
+    pub options: Vec<PickOption>
+    pub correct_option_idx: u64
+    pub is_graded: bool
+    pub meet_symbol: str
+    pub meet_rule: str
+    pub meet_words: Vec<MeetWord>
+}
+
+@derive(Eq)
+pub struct DiffSegment {
+    pub unit: str
+    pub kind: DiffKind
+}
+
+@derive(Eq)
+pub struct DiffResult {
+    pub headline: str
+    pub detail: str
+    pub chosen_kana: str
+    pub target_kana: str
+    pub chosen_gloss: str
+    pub target_gloss: str
+    pub chosen_segments: Vec<DiffSegment>
+    pub target_segments: Vec<DiffSegment>
+}
+
+@derive(Eq)
+pub struct AnswerFeedback {
+    pub correct: bool
+    pub rating: Rating
+    pub counted_as_review: bool
+    pub next_due_days: u64
+    pub diff: Option<DiffResult>
+    pub unlocked_symbol: Option<str>
+    pub unlocked_gain: u64
+    pub target_kana: str
+    pub target_gloss: str
+}
+
+@derive(Eq)
+pub struct ConstellationNode {
+    pub symbol: str
+    pub script: Script
+    pub unlock_index: u64
+    pub x: f64
+    pub y: f64
+    pub status: UnitStatus
+    pub cost_tier: u8
+    pub is_newest: bool
+    pub is_next: bool
+    pub next_gain: u64
+    pub n_reads: u64
+    pub accuracy_pct: u64
+}
+
+@derive(Copy, Eq)
+pub struct ConstellationLink {
+    pub from_idx: u64
+    pub to_idx: u64
+    pub count: u64
+}
+
+@derive(Eq)
+pub struct ConstellationMap {
+    pub nodes: Vec<ConstellationNode>
+    pub links: Vec<ConstellationLink>
+    pub next_symbol: Option<str>
+    pub next_gain: u64
+}
+
+@derive(Copy, Eq, std.Json)
+pub struct Settings {
+    pub dark_mode: bool = true
+    pub include_katakana: bool = false
+    pub tts_rate: f64 = 0.95
+    pub session_length: u64 = 12
+    pub sound_effects: bool = true
+}
+
+@derive(Eq)
+pub struct Session {
+    pub items: Vec<SessionItem>
+    pub cursor: u64
+    pub correct_count: u64
+    pub total_answered: u64
+    pub started_ts: i64
+}
+
+@derive(Eq)
+pub struct StatsSummary {
+    pub readable_words: u64
+    pub total_words: u64
+    pub due_cards: u64
+    pub unlocked_hira: u64
+    pub total_hira_units: u64
+    pub unlocked_kata: u64
+    pub total_kata_units: u64
+    pub streak_days: u64
+    pub total_reviews: u64
+    pub accuracy_pct: u64
+    pub ms_per_mora_hira: f64
+    pub ms_per_mora_kata: f64
+    pub next_unlock_symbol: Option<str>
+    pub next_unlock_gain: u64
+}
+
+@derive(Eq, std.Json)
+pub struct LearnerState {
+    pub version: u64
+    pub created_ts: i64
+    pub last_active_ts: i64
+    pub streak_days: u64
+    pub last_session_day: i64
+    pub total_reviews: u64
+    pub total_correct: u64
+    pub ms_per_mora_hira: f64
+    pub ms_per_mora_kata: f64
+    pub unlock_order: Vec<str>
+    pub units: Map<str, UnitState>
+    pub cards: Vec<Card>
+    pub learner_words: Vec<LearnerWord>
+    pub attempts: Vec<Attempt>
+    pub settings: Settings
+    pub unlocks_today_day: i64
+    pub unlocks_today_count: u64
+    pub last_unlock_ts: Option<i64>
+    pub pending_meets: Vec<str>
+}

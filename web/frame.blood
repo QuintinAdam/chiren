@@ -1,0 +1,240 @@
+/// Zero-import WebAssembly export surface binding `chiren_ui` to `ui.web.Surface`.
+namespace chiren_web
+
+struct WebState {
+    model: chiren_ui.AppModel
+    surface: ui.web.Surface<chiren_ui.Msg>
+    staged_actions: str = ""
+    base_unix_ts: i64 = 1_767_139_200i64
+    base_now_ns: u64 = 0u64
+    has_base_ns: bool = false
+    last_now_ns: u64 = 0u64
+}
+
+priv fn sync_clock_from_step(mut s: WebState, now_ns: u64) {
+    s.last_now_ns = now_ns
+    if !s.has_base_ns {
+        s.base_now_ns = now_ns
+        s.has_base_ns = true
+        s.base_unix_ts = s.model.now_ts
+        return
+    }
+    if now_ns >= s.base_now_ns {
+        let elapsed_s = (now_ns - s.base_now_ns) / 1_000_000_000u64
+        s.model.now_ts = s.base_unix_ts + elapsed_s.to_i64()
+    }
+}
+
+priv fn collect_staged_actions(mut s: WebState) {
+    let acts = s.model.drain_actions()
+    if acts.len() == 0 { return }
+    let chunk = std.text.join(acts, "\n")
+    if s.staged_actions.is_empty() {
+        s.staged_actions = move chunk
+    } else {
+        s.staged_actions.push("\n")
+        s.staged_actions.push(chunk)
+    }
+}
+
+@export("open_surface")
+pub fn open_surface(width: f32, height: f32, reduced: bool) -> u64 {
+    let model = chiren_ui.AppModel.new(1_767_139_200i64)
+    let surface = ui.web.Surface.open_with_capacity<chiren_ui.Msg>(512u64, width, height, reduced)
+    std.hot.box_new<WebState>(WebState {
+        model: move model,
+        surface: move surface,
+    })
+}
+
+@export("close_surface")
+pub fn close_surface(handle: u64) -> bool {
+    std.hot.try_box_drop<WebState>(handle)
+}
+
+@export("step_surface")
+pub fn step_surface(
+    handle: u64, now_ns: u64, kind: u32, mods: u32, a: i32, b: i32, mut header: [u32],
+) -> u32 {
+    let .Some(s) = std.hot.try_box_take<WebState>(handle) else { return 0u32 }
+    defer { std.hot.box_put<WebState>(handle, move s) }
+    sync_clock_from_step(mut s, now_ns)
+    let h = s.surface.step_with(
+        mut s.model,
+        now_ns,
+        kind,
+        mods,
+        a,
+        b,
+        chiren_ui.draw,
+        chiren_ui.on,
+    )
+    collect_staged_actions(mut s)
+    ui.web.write_header(h, mut header)
+}
+
+@export("edit_surface")
+pub fn edit_surface(
+    handle: u64, id: u64, time_ns: u64, basis: u64, command: u32, anchor: u32, caret: u32, data: [u8],
+) -> bool {
+    let .Some(s) = std.hot.try_box_take<WebState>(handle) else { return false }
+    defer { std.hot.box_put<WebState>(handle, move s) }
+    sync_clock_from_step(mut s, time_ns)
+    let ok = s.surface.edit_with(
+        mut s.model,
+        id,
+        time_ns,
+        basis,
+        command,
+        anchor,
+        caret,
+        data,
+        chiren_ui.draw,
+        chiren_ui.on,
+    )
+    collect_staged_actions(mut s)
+    ok
+}
+
+@export("read_surface_text")
+pub fn read_surface_text(handle: u64, mut out: [u8]) -> u32 {
+    let .Some(s) = std.hot.try_box_take<WebState>(handle) else { return 0u32 }
+    defer { std.hot.box_put<WebState>(handle, move s) }
+    let len = out.len()
+    s.surface.copy_text(mut out[0u64..len])
+}
+
+@export("read_surface_quads")
+pub fn read_surface_quads(handle: u64, mut out: [ui.engine.QuadInst]) -> u32 {
+    let .Some(s) = std.hot.try_box_take<WebState>(handle) else { return 0u32 }
+    defer { std.hot.box_put<WebState>(handle, move s) }
+    let len = out.len()
+    s.surface.copy_quads(mut out[0u64..len])
+}
+
+@export("read_surface_tris")
+pub fn read_surface_tris(handle: u64, mut out: [ui.engine.TriInst]) -> u32 {
+    let .Some(s) = std.hot.try_box_take<WebState>(handle) else { return 0u32 }
+    defer { std.hot.box_put<WebState>(handle, move s) }
+    let len = out.len()
+    s.surface.copy_tris(mut out[0u64..len])
+}
+
+@export("read_surface_icons")
+pub fn read_surface_icons(handle: u64, mut out: [ui.engine.IconRun]) -> u32 {
+    let .Some(s) = std.hot.try_box_take<WebState>(handle) else { return 0u32 }
+    defer { std.hot.box_put<WebState>(handle, move s) }
+    let len = out.len()
+    s.surface.copy_icons(mut out[0u64..len])
+}
+
+@export("read_surface_runs")
+pub fn read_surface_runs(handle: u64, mut out: [ui.engine.TextRun]) -> u32 {
+    let .Some(s) = std.hot.try_box_take<WebState>(handle) else { return 0u32 }
+    defer { std.hot.box_put<WebState>(handle, move s) }
+    let len = out.len()
+    s.surface.copy_runs(mut out[0u64..len])
+}
+
+@export("read_surface_glyphs")
+pub fn read_surface_glyphs(handle: u64, mut out: [ui.engine.GlyphInst]) -> u32 {
+    let .Some(s) = std.hot.try_box_take<WebState>(handle) else { return 0u32 }
+    defer { std.hot.box_put<WebState>(handle, move s) }
+    let len = out.len()
+    s.surface.copy_glyphs(mut out[0u64..len])
+}
+
+@export("read_surface_strokes")
+pub fn read_surface_strokes(handle: u64, mut out: [ui.engine.StrokeInst]) -> u32 {
+    let .Some(s) = std.hot.try_box_take<WebState>(handle) else { return 0u32 }
+    defer { std.hot.box_put<WebState>(handle, move s) }
+    let len = out.len()
+    s.surface.copy_strokes(mut out[0u64..len])
+}
+
+@export("read_surface_images")
+pub fn read_surface_images(handle: u64, mut out: [ui.engine.ImageInst]) -> u32 {
+    let .Some(s) = std.hot.try_box_take<WebState>(handle) else { return 0u32 }
+    defer { std.hot.box_put<WebState>(handle, move s) }
+    let len = out.len()
+    s.surface.copy_images(mut out[0u64..len])
+}
+
+@export("read_surface_clips")
+pub fn read_surface_clips(handle: u64, mut out: [ui.engine.ClipRect]) -> u32 {
+    let .Some(s) = std.hot.try_box_take<WebState>(handle) else { return 0u32 }
+    defer { std.hot.box_put<WebState>(handle, move s) }
+    let len = out.len()
+    s.surface.copy_clips(mut out[0u64..len])
+}
+
+@export("read_surface_controls")
+pub fn read_surface_controls(handle: u64, mut out: [ui.engine.A11yNode]) -> u32 {
+    let .Some(s) = std.hot.try_box_take<WebState>(handle) else { return 0u32 }
+    defer { std.hot.box_put<WebState>(handle, move s) }
+    let len = out.len()
+    s.surface.copy_controls(mut out[0u64..len])
+}
+
+@export("read_surface_names")
+pub fn read_surface_names(handle: u64, mut out: [u8]) -> u32 {
+    let .Some(s) = std.hot.try_box_take<WebState>(handle) else { return 0u32 }
+    defer { std.hot.box_put<WebState>(handle, move s) }
+    let len = out.len()
+    s.surface.copy_names(mut out[0u64..len])
+}
+
+@export("read_surface_surfaces")
+pub fn read_surface_surfaces(handle: u64, mut out: [ui.web.SurfaceWire]) -> u32 {
+    let .Some(s) = std.hot.try_box_take<WebState>(handle) else { return 0u32 }
+    defer { std.hot.box_put<WebState>(handle, move s) }
+    let len = out.len()
+    s.surface.copy_surfaces(mut out[0u64..len])
+}
+
+/// Drains newline-delimited host actions into `out`.
+/// If `out` is smaller than the staged byte length, keeps the staged actions intact and returns
+/// the required byte length so the host can resize its scratch buffer and call again without loss.
+@export("take_host_actions")
+pub fn take_host_actions(handle: u64, mut out: [u8]) -> u32 {
+    let .Some(s) = std.hot.try_box_take<WebState>(handle) else { return 0u32 }
+    defer { std.hot.box_put<WebState>(handle, move s) }
+    collect_staged_actions(mut s)
+    let total = s.staged_actions.len()
+    if total == 0 { return 0u32 }
+    if total > out.len() {
+        return if total > std.u32.MAX.to_u64() { std.u32.MAX } else { total.to_u32() }
+    }
+    let payload = std.mem.replace(mut s.staged_actions, "")
+    for i in 0..total {
+        out[i] = payload.byte(i)
+    }
+    total.to_u32()
+}
+
+/// Hydrates persisted `LearnerState` JSON from browser `localStorage` on startup.
+@export("hydrate_state")
+pub fn hydrate_state(handle: u64, data: [u8]) -> bool {
+    let .Some(s) = std.hot.try_box_take<WebState>(handle) else { return false }
+    defer { std.hot.box_put<WebState>(handle, move s) }
+    let text = std.text.from_utf8_slice(data) catch { std.Malformed { .. } => return false }
+    s.model.hydrate(text)
+    collect_staged_actions(mut s)
+    true
+}
+
+/// Delivers asynchronous browser host events (`clock:<ts>`, `heard:<kana>`, `listen_err:<code>`).
+@export("push_host_event")
+pub fn push_host_event(handle: u64, data: [u8]) -> bool {
+    let .Some(s) = std.hot.try_box_take<WebState>(handle) else { return false }
+    defer { std.hot.box_put<WebState>(handle, move s) }
+    let text = std.text.from_utf8_slice(data) catch { std.Malformed { .. } => return false }
+    s.model.apply_host_event(text)
+    if text.trim().starts_with("clock:") {
+        s.base_unix_ts = s.model.now_ts
+        s.base_now_ns = s.last_now_ns
+        s.has_base_ns = true
+    }
+    collect_staged_actions(mut s)
+    true
+}

@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#f5f2eb">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="ChiRen (血練) — Audio-first Japanese Hiragana & Katakana real-word trainer built in Blood and WebAssembly.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="ChiRen">
+  <title>ChiRen — 血練</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" sizes="192x192" href="./icons/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=Klee+One:wght@600&family=Noto+Sans+JP:wght@400;500;700&family=Noto+Serif+JP:wght@500;700&family=Yomogi&family=Zen+Maru+Gothic:wght@500;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #f5f2eb;
+      --ink: #171614;
+      --muted: #625d55;
+      --accent: #b0330f;
+      --border: #ddd6c8;
+      --card: #fbf9f4;
+    }
+    html[data-theme="dark"] {
+      --bg: #141311;
+      --ink: #f3efe6;
+      --muted: #9e978b;
+      --accent: #e05a33;
+      --border: #2c2a26;
+      --card: #1d1b18;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Inter", "Noto Sans JP", "Hiragino Sans", system-ui, sans-serif;
+      overscroll-behavior: none;
+    }
+    #app-shell {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      justify-content: center;
+      background: var(--bg);
+      padding-top: env(safe-area-inset-top, 0px);
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+      padding-left: env(safe-area-inset-left, 0px);
+      padding-right: env(safe-area-inset-right, 0px);
+    }
+    #surface {
+      position: relative;
+      width: min(100%, 540px);
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+      outline: none;
+    }
+    #surface > canvas,
+    #surface > #access,
+    #surface > #access-overlay {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+    #loading-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      background: var(--bg);
+      transition: opacity 220ms ease;
+    }
+    #loading-overlay.ready {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .hanko {
+      width: 56px;
+      height: 56px;
+      border: 2px solid var(--accent);
+      border-radius: 10px;
+      color: var(--accent);
+      display: grid;
+      place-items: center;
+      font-family: "Noto Serif JP", "Hiragino Mincho ProN", serif;
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+    .loading-label {
+      font-family: "IBM Plex Mono", ui-monospace, monospace;
+      font-size: 11px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    #error-banner {
+      position: fixed;
+      left: 16px;
+      right: 16px;
+      bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+      z-index: 40;
+      max-width: 508px;
+      margin: 0 auto;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--ink);
+      font-size: 13px;
+      line-height: 1.45;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+    }
+    #error-banner strong { color: var(--accent); display: block; margin-bottom: 4px; }
+    #floating-bar {
+      position: fixed;
+      right: max(12px, calc(50% - 258px));
+      top: calc(10px + env(safe-area-inset-top, 0px));
+      z-index: 30;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      pointer-events: none;
+    }
+    .pill-btn {
+      pointer-events: auto;
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--ink);
+      font: 500 11px/1 "IBM Plex Mono", ui-monospace, monospace;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding: 7px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+    }
+    .pill-btn.accent {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    #voice-notice {
+      position: fixed;
+      left: 16px;
+      right: 16px;
+      bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+      z-index: 35;
+      max-width: 508px;
+      margin: 0 auto;
+      padding: 10px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.45;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.10);
+    }
+    #voice-notice[hidden],
+    #error-banner[hidden],
+    .pill-btn[hidden] { display: none; }
+    .sr-meta {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+  <div id="app-shell">
+    <div id="surface" data-height="auto" data-capture-scroll="true" role="application" aria-label="ChiRen Japanese Kana Trainer">
+      <canvas id="back" aria-hidden="true"></canvas>
+      <canvas id="labels" aria-hidden="true"></canvas>
+      <div id="access"></div>
+      <div id="loading-overlay" role="status" aria-live="polite">
+        <div class="hanko" lang="ja">血練</div>
+        <div class="loading-label" id="loading-status">Loading Blood WASM…</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="floating-bar">
+    <button id="install-btn" class="pill-btn accent" type="button" hidden>Install</button>
+  </div>
+
+  <div id="voice-notice" role="status" hidden>
+    <span>No local Japanese (<code lang="ja">ja-JP</code>) voice detected in this browser. Install a Japanese system voice for spoken audio.</span>
+    <button id="voice-notice-dismiss" class="pill-btn" type="button">OK</button>
+  </div>
+
+  <div id="error-banner" role="alert" hidden>
+    <strong>ChiRen could not start</strong>
+    <span id="error"></span>
+  </div>
+
+  <span class="sr-meta" id="status"></span>
+  <span class="sr-meta" id="counter"></span>
+  <span class="sr-meta" id="stats"></span>
+  <span class="sr-meta" id="renderer"></span>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
