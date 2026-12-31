@@ -408,3 +408,192 @@ pub fn diff_none(target: Word, chose_none: bool) -> DiffResult {
         target_segments: target_segs,
     }
 }
+
+/// Generates a scrambled bank of kana tiles for `Exercise.KanaBuild`:
+/// all of `target.units` (preserving duplicates) plus 2..4 unlocked distractor kana tiles
+/// from the same script prioritized by recorded confusions, visual confusables, voicing twins,
+/// sokuon/long vowels, and learning units. Total tiles stay within 5..9 for crisp phone taps.
+pub fn generate_build_tiles(
+    lex: Lexicon,
+    state: LearnerState,
+    target: Word,
+    mut rng: std.rand.Rng
+) -> Vec<str> {
+    let tiles: Vec<str> = []
+    let target_set: Set<str> = Set.new()
+    for u in target.units {
+        tiles.push(u.clone())
+        target_set.insert(u.clone())
+    }
+
+    let t_len = target.units.len()
+    let max_total: u64 = 9
+    let wanted_distractors: u64 = if t_len >= max_total {
+        0
+    } else if t_len <= 2 {
+        4
+    } else if t_len <= 5 {
+        3
+    } else {
+        let room = max_total - t_len
+        if room < 2 { room } else { 2 }
+    }
+    if t_len + wanted_distractors > max_total {
+        wanted_distractors = max_total - t_len
+    }
+
+    if wanted_distractors > 0 {
+        // Collect unlocked candidate tiles in the same script (not already in target first)
+        let fresh_cands: Vec<(u64, str)> = []
+        let fallback_cands: Vec<(u64, str)> = []
+        for u in lex.units {
+            if u.script != target.script { continue }
+            if !is_unit_unlocked(state, u.symbol) { continue }
+            let score: u64 = 1
+            if state.units.get_view(u.symbol) is .Some(cst) {
+                if cst.status == .Learning || cst.status == .Meeting {
+                    score += 4
+                }
+            }
+            if is_sokuon(u.symbol) || is_chouon(u.symbol) {
+                score += 6
+            }
+            for tu in target.units {
+                if state.units.get_view(tu) is .Some(tst) {
+                    if (tst.confusions.get_view(u.symbol) ?? 0) > 0 {
+                        score += 20
+                    }
+                }
+                if state.units.get_view(u.symbol) is .Some(ust) {
+                    if (ust.confusions.get_view(tu) ?? 0) > 0 {
+                        score += 20
+                    }
+                }
+                if is_confusable(tu, u.symbol) {
+                    score += 14
+                }
+                if voicing_twins(tu, u.symbol) {
+                    score += 12
+                }
+                if is_long_vowel_ext(tu, u.symbol) {
+                    score += 5
+                }
+            }
+            if !target_set.contains(u.symbol) {
+                fresh_cands.push((score, u.symbol.clone()))
+            } else {
+                fallback_cands.push((score, u.symbol.clone()))
+            }
+        }
+
+        // Weighted sample without replacement from fresh_cands first
+        let picked_distractors: u64 = 0
+        for _ in 0u64..wanted_distractors {
+            if fresh_cands.is_empty() { break }
+            let total_w: u64 = 0
+            for c in fresh_cands { total_w += c.0 }
+            let roll = rng.below(if total_w > 0 { total_w } else { 1 })
+            let acc: u64 = 0
+            let chosen_k: u64 = fresh_cands.len() - 1
+            for k in 0u64..fresh_cands.len() {
+                acc += fresh_cands[k].0
+                if roll < acc {
+                    chosen_k = k
+                    break
+                }
+            }
+            tiles.push(fresh_cands[chosen_k].1.clone())
+            picked_distractors += 1
+            let last_i = fresh_cands.len() - 1
+            if chosen_k < last_i {
+                let swapped = fresh_cands[last_i].clone()
+                let _ = std.mem.replace(mut fresh_cands[chosen_k], move swapped)
+            }
+            fresh_cands.truncate(last_i)
+        }
+
+        // On early Lesson 1 (only 5 unlocked kana), if target uses 4 distinct kana, top up to >= 2 distractors
+        let min_distractors: u64 = if max_total > t_len {
+            let room = max_total - t_len
+            if room < 2 { room } else { 2 }
+        } else {
+            0
+        }
+        while picked_distractors < min_distractors && !fallback_cands.is_empty() {
+            let idx = rng.below(fallback_cands.len())
+            tiles.push(fallback_cands[idx].1.clone())
+            picked_distractors += 1
+            let last_i = fallback_cands.len() - 1
+            if idx < last_i {
+                let swapped = fallback_cands[last_i].clone()
+                let _ = std.mem.replace(mut fallback_cands[idx], move swapped)
+            }
+            fallback_cands.truncate(last_i)
+        }
+    }
+
+    // Deterministic Fisher-Yates shuffle
+    let n = tiles.len()
+    if n > 1 {
+        let k = n - 1
+        loop {
+            let j = rng.below(k + 1)
+            if j != k {
+                let tk = tiles[k].clone()
+                let tj = tiles[j].clone()
+                let _ = std.mem.replace(mut tiles[k], move tj)
+                let _ = std.mem.replace(mut tiles[j], move tk)
+            }
+            if k == 1 { break }
+            k -= 1
+        }
+        // Avoid accidental exact prefix match with target.units when possible
+        let starts_exact = if tiles.len() >= target.units.len() {
+            for i in 0u64..target.units.len() {
+                if tiles[i] != target.units[i] { break false }
+            } else {
+                true
+            }
+        } else {
+            false
+        }
+        if starts_exact {
+            for i in 1u64..tiles.len() {
+                if tiles[i] != tiles[0] {
+                    let t0 = tiles[0].clone()
+                    let ti = tiles[i].clone()
+                    let _ = std.mem.replace(mut tiles[0], move ti)
+                    let _ = std.mem.replace(mut tiles[i], move t0)
+                    break
+                }
+            }
+        }
+    }
+    tiles
+}
+
+/// Produces calm unit-by-unit diff feedback for `Exercise.KanaBuild` assembled tile sequences.
+pub fn diff_built_units(lex: Lexicon, built_units: [str], target: Word) -> DiffResult {
+    let cu: Vec<str> = []
+    for u in built_units {
+        cu.push(u.clone())
+    }
+    let chosen_kana = std.text.join(cu, "")
+    let chosen_gloss = ""
+    for w in lex.words {
+        if w.kana == chosen_kana {
+            chosen_gloss = w.gloss.clone()
+            break
+        }
+    }
+    let fake_chosen = Word {
+        id: 0,
+        kana: chosen_kana,
+        gloss: chosen_gloss,
+        script: target.script,
+        units: cu,
+        mora: built_units.len(),
+        freq: 0,
+    }
+    diff_words(fake_chosen, target)
+}

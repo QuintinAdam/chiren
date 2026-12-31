@@ -1,7 +1,8 @@
 namespace chiren_ui
 
 // Archimedean spiral Constellation in exact unlock order (NEVER a gojuon grid!).
-// Renders spiral path, dashed confusion links, mastery cost tiers, newest hanko seal, and rim preview.
+// Renders responsive spiral path, dashed confusion links, mastery cost tiers, newest hanko seal,
+// node example words, rim preview + Meet preview, and Confusion Radar with targeted drill CTA.
 
 priv fn status_label(st: chiren_core.UnitStatus) -> str {
     match st {
@@ -39,7 +40,8 @@ priv fn draw_constellation_canvas(
     selected_idx: Option<u64>,
     p: Palette,
 ) {
-    let cw: f32 = 368.0
+    let raw_cw = stage_width_for(v) - 16.0
+    let cw: f32 = if raw_cw < 244.0 { 244.0 } else { raw_cw }
     let ch: f32 = 288.0
     let card_st = v.style(ui.Style {
         bg: .Some(p.card),
@@ -257,7 +259,7 @@ pub fn draw_constellation_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
         } else {
             draw_constellation_canvas(mut v, cmap.clone(), s.selected_node_idx, p)
 
-            // Selected or newest node inspector card
+            // Selected or newest node inspector card (with up to 3 tappable example words)
             let inspect_idx: Option<u64> = match s.selected_node_idx {
                 .Some(i) if i < cmap.nodes.len() => .Some(i),
                 _ => {
@@ -285,39 +287,76 @@ pub fn draw_constellation_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
                     color: .Some(p.muted),
                     font: ui.Font.sized(12.0, FACE_TABULAR),
                 })
-                v.row("inspector", ui.Box { style: insp_st, gap: 14.0, align: .Center }) { mut v =>
-                    let badge_bg = v.style(ui.Style {
-                        bg: .Some(p.surface),
-                        border: .Some(cost_color(p, nd.cost_tier)),
-                        border_w: 2.0,
-                        radius: 10.0,
-                    })
-                    v.col("insp_sym_box", ui.Box { style: badge_bg, w: .Fixed { pt: 60.0 }, h: .Fixed { pt: 60.0 }, align: .Center, justify: .Center }) { mut v =>
-                        v.text_box("insp_sym", nd.symbol, .Fill, .Hug, big_sym)
-                    }
-                    v.col("insp_meta", ui.Box { gap: 4.0 }) { mut v =>
-                        let rank_txt = if nd.is_next {
-                            "Next Unlock  ·  +${nd.next_gain} words"
-                        } else {
-                            "Unlock #${nd.unlock_index + 1}  ·  ${status_label(nd.status)}"
+                let ex_row_st = v.style(ui.Style {
+                    bg: .Some(p.surface),
+                    hover_bg: .Some(p.surface_hover),
+                    pressed_bg: .Some(p.surface_pressed),
+                    border: .Some(p.border),
+                    border_w: 1.0,
+                    radius: 8.0,
+                    pad: ui.Insets.xy(10.0, 8.0),
+                })
+                let ex_kana_st = v.style(ui.Style {
+                    color: .Some(p.ink),
+                    font: ui.Font.sized(18.0, kana_face(0)),
+                })
+                let ex_gloss_st = v.style(ui.Style {
+                    color: .Some(p.muted),
+                    font: ui.Font.aligned(12.0, FACE_UI_REG, .Right),
+                })
+                v.col("inspector_card", ui.Box { style: insp_st, gap: 10.0 }) { mut v =>
+                    v.row("inspector", ui.Box { gap: 14.0, align: .Center }) { mut v =>
+                        let badge_bg = v.style(ui.Style {
+                            bg: .Some(p.surface),
+                            border: .Some(cost_color(p, nd.cost_tier)),
+                            border_w: 2.0,
+                            radius: 10.0,
+                        })
+                        v.col("insp_sym_box", ui.Box { style: badge_bg, w: .Fixed { pt: 60.0 }, h: .Fixed { pt: 60.0 }, align: .Center, justify: .Center }) { mut v =>
+                            v.text_box("insp_sym", nd.symbol, .Fill, .Hug, big_sym)
                         }
-                        v.text_box("insp_rank", rank_txt, .Fill, .Hug, stat_st)
-                        if nd.is_next {
-                            v.text_box("insp_next", "Chosen by highest real-word yield.", .Fill, .Hug, detail_st)
-                        } else {
-                            v.text_box(
-                                "insp_nums",
-                                "${nd.n_reads} reads · ${nd.accuracy_pct}% · ${tier_label(nd.cost_tier)}",
-                                .Fill,
-                                .Hug,
-                                detail_st,
-                            )
+                        v.col("insp_meta", ui.Box { gap: 4.0 }) { mut v =>
+                            let rank_txt = if nd.is_next {
+                                "Next Unlock  ·  +${nd.next_gain} words"
+                            } else {
+                                "Unlock #${nd.unlock_index + 1}  ·  ${status_label(nd.status)}"
+                            }
+                            v.text_box("insp_rank", rank_txt, .Fill, .Hug, stat_st)
+                            if nd.is_next {
+                                v.text_box("insp_next", "Chosen by highest real-word yield.", .Fill, .Hug, detail_st)
+                            } else {
+                                v.text_box(
+                                    "insp_nums",
+                                    "${nd.n_reads} reads · ${nd.accuracy_pct}% · ${tier_label(nd.cost_tier)}",
+                                    .Fill,
+                                    .Hug,
+                                    detail_st,
+                                )
+                            }
+                        }
+                    }
+
+                    if !nd.is_next {
+                        let examples = chiren_core.unit_example_words(s.lex, s.state, nd.symbol, 3)
+                        if !examples.is_empty() {
+                            v.col("insp_examples", ui.Box { gap: 6.0 }) { mut v =>
+                                v.text_box("insp_ex_hdr", "EXAMPLE WORDS (TAP TO HEAR)", .Fill, .Hug, mono_lbl)
+                                for ei in 0u64..examples.len() {
+                                    let ex = examples[ei].clone()
+                                    v.row("insp_ex_${ei}", ui.Box { style: ex_row_st, gap: 8.0, align: .Center, justify: .SpaceBetween }) { mut v =>
+                                        v.on_click(.SpeakWordById { word_id: ex.id })
+                                        v.describe_label("Hear example ${ex.kana} (${ex.gloss})")
+                                        v.text_box("insp_ex_k_${ei}", ex.kana, .Hug, .Hug, ex_kana_st)
+                                        v.text_box("insp_ex_g_${ei}", ex.gloss, .Fill, .Hug, ex_gloss_st)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
 
-            // Next unlock preview at rim
+            // Next unlock preview at rim (with Preview Meet & Unlock actions)
             if cmap.next_symbol is .Some(nsym) {
                 let next_card = v.style(ui.Style {
                     bg: .Some(p.accent_soft),
@@ -338,9 +377,22 @@ pub fn draw_constellation_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
                     radius: 8.0,
                     font: ui.Font.aligned(13.0, FACE_UI_SEMI, .Center),
                 }
-                v.row("next_rim", ui.Box { style: next_card, gap: 10.0, align: .Center, justify: .SpaceBetween }) { mut v =>
+                let meet_btn = ui.Style {
+                    bg: .Some(p.card),
+                    hover_bg: .Some(p.surface_hover),
+                    pressed_bg: .Some(p.surface_pressed),
+                    border: .Some(p.border),
+                    border_w: 1.0,
+                    radius: 8.0,
+                    color: .Some(p.ink),
+                    font: ui.Font.aligned(13.0, FACE_UI_MED, .Center),
+                }
+                v.col("next_rim", ui.Box { style: next_card, gap: 10.0 }) { mut v =>
                     v.text_box("next_lbl", "Rim: ${nsym}  (+${cmap.next_gain} words)", .Fill, .Hug, next_txt)
-                    draw_centered_button(mut v, "next_unlock_btn", "Unlock", .Fixed { pt: 84.0 }, .Fixed { pt: 38.0 }, unlock_btn, .UnlockNextKana)
+                    v.row("next_rim_actions", ui.Box { gap: 8.0 }) { mut v =>
+                        draw_centered_button(mut v, "rim_preview_meet_btn", "Preview Meet", .Fill, .Fixed { pt: 40.0 }, meet_btn, .OpenMeetPreview)
+                        draw_centered_button(mut v, "next_unlock_btn", "Unlock", .Fixed { pt: 96.0 }, .Fixed { pt: 40.0 }, unlock_btn, .UnlockNextKana)
+                    }
                 }
             }
 
@@ -349,7 +401,7 @@ pub fn draw_constellation_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
             let cols: u64 = 6
             let rows = if unlocked_count == 0 { 0u64 } else { (unlocked_count + cols - 1) / cols }
             for r in 0u64..rows {
-                v.row_ix(r, ui.Box { gap: 6.0 }) { mut v =>
+                v.row("chip_row_${r}", ui.Box { gap: 6.0 }) { mut v =>
                     for c in 0u64..cols {
                         let idx = r * cols + c
                         if idx < unlocked_count {
@@ -386,6 +438,65 @@ pub fn draw_constellation_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
                         }
                     }
                 }
+            }
+
+            // Confusion Radar section + one-tap targeted weak-kana drill
+            let confs = chiren_core.top_confusions(s.state, 5)
+            let radar_card = v.style(ui.Style {
+                bg: .Some(p.card),
+                border: .Some(if confs.is_empty() { p.border } else { p.danger.with_alpha(0.5) }),
+                border_w: 1.0,
+                radius: 12.0,
+                pad: ui.Insets.all(14.0),
+            })
+            let arrow_st = v.style(ui.Style {
+                color: .Some(p.danger),
+                font: ui.Font.aligned(16.0, FACE_MONO, .Center),
+            })
+            let cnt_st = v.style(ui.Style {
+                color: .Some(p.muted),
+                font: ui.Font.aligned(12.0, FACE_TABULAR, .Right),
+            })
+            let empty_radar_st = v.style(ui.Style {
+                color: .Some(p.muted),
+                font: ui.Font.sized(13.0, FACE_UI_REG),
+            })
+            let pair_btn = ui.Style {
+                bg: .Some(p.surface),
+                hover_bg: .Some(p.surface_hover),
+                pressed_bg: .Some(p.surface_pressed),
+                border: .Some(p.border_strong),
+                border_w: 1.0,
+                radius: 8.0,
+                color: .Some(p.ink),
+                font: ui.Font.aligned(20.0, kana_face(0), .Center),
+            }
+            let drill_btn = ui.Style {
+                bg: .Some(p.accent),
+                hover_bg: .Some(p.accent_hover),
+                pressed_bg: .Some(p.accent_pressed),
+                color: .Some(p.accent_ink),
+                radius: 10.0,
+                font: ui.Font.aligned(14.0, FACE_UI_SEMI, .Center),
+            }
+            v.col("confusion_radar", ui.Box { style: radar_card, gap: 10.0 }) { mut v =>
+                v.text_box("cr_hdr", "CONFUSION RADAR (TAP KANA TO CONTRAST)", .Fill, .Hug, mono_lbl)
+                if confs.is_empty() {
+                    v.text_box("cr_empty", "No confused kana pairs yet — misses will appear here.", .Fill, .Hug, empty_radar_st)
+                } else {
+                    for ci in 0u64..confs.len() {
+                        let cp = confs[ci].clone()
+                        v.row("cr_row_${ci}", ui.Box { gap: 8.0, align: .Center, justify: .SpaceBetween }) { mut v =>
+                            v.row("cr_pair_${ci}", ui.Box { w: .Hug, gap: 8.0, align: .Center }) { mut v =>
+                                draw_centered_button(mut v, "cr_a_${ci}", cp.a, .Fixed { pt: 46.0 }, .Fixed { pt: 42.0 }, pair_btn, .SpeakConfusion { idx: ci, second: false })
+                                v.text_box("cr_arr_${ci}", "↔", .Fixed { pt: 22.0 }, .Hug, arrow_st)
+                                draw_centered_button(mut v, "cr_b_${ci}", cp.b, .Fixed { pt: 46.0 }, .Fixed { pt: 42.0 }, pair_btn, .SpeakConfusion { idx: ci, second: true })
+                            }
+                            v.text_box("cr_cnt_${ci}", "${cp.count}×", .Fill, .Hug, cnt_st)
+                        }
+                    }
+                }
+                draw_centered_button(mut v, "cr_drill_btn", "Drill Weak Kana (6 words)", .Fill, .Fixed { pt: 46.0 }, drill_btn, .StartTargetedSession)
             }
         }
     }

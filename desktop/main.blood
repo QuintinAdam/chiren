@@ -4,12 +4,14 @@ namespace chiren_desktop
 // over the exact same `chiren_ui.draw` / `chiren_ui.on_mut` used by the WebAssembly PWA.
 //
 // Audio playback prioritizes the pre-generated 2-voice VOICEVOX MP3 library
-// (`web/audio/{v0,v1}/<fnv1a64_hex>.mp3`) via `afplay` with voice shuffling,
-// falling back seamlessly to macOS `say -v Kyoko` if a clip is missing.
+// (`Contents/Resources/audio` in ChiRen.app, or `web/audio/{v0,v1}/<fnv1a64_hex>.mp3`)
+// via `afplay` with PID-tracked child cleanup (never `killall`) and `/ 0.95` rate normalization,
+// falling back seamlessly to macOS `say -v Kyoko` if a clip is missing or System TTS is selected.
 
 priv struct DesktopState {
     model: chiren_ui.AppModel
     voice_idx: u64
+    voice_mode: u8
 }
 
 @overflow(wrap)
@@ -51,6 +53,21 @@ priv fn state_path() -> Option<str> needs { std.sys.Env } {
     .Some(std.path.join(dir, "state.json"))
 }
 
+priv fn backup_path() -> Option<str> needs { std.sys.Env } {
+    let .Some(dir) = state_dir() else { return .None }
+    .Some(std.path.join(dir, "chiren-backup.json"))
+}
+
+priv fn audio_pid_path() -> str needs { std.sys.Env, std.sys.Fs } {
+    if state_dir() is .Some(dir) {
+        std.sys.Fs.make_dir_all(dir) catch {
+            std.sys.IoError { .. } => return "/tmp/chiren-audio.pid",
+        }
+        return std.path.join(dir, "audio.pid")
+    }
+    "/tmp/chiren-audio.pid"
+}
+
 priv fn load_saved_json() -> Option<str> needs { std.sys.Env, std.sys.Fs } {
     let .Some(path) = state_path() else { return .None }
     let exists = std.sys.Fs.exists(path) ?? false
@@ -79,6 +96,35 @@ priv fn persist_json(json: str) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio }
     }
 }
 
+priv fn export_backup_json(json: str) -> Option<str> needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    let .Some(dir) = state_dir() else { return .None }
+    let .Some(path) = backup_path() else { return .None }
+    std.sys.Fs.make_dir_all(dir) catch {
+        std.sys.IoError { path: p, .. } => {
+            std.sys.Stdio.eprintln("chiren: could not create backup dir ${p}")
+            return .None
+        }
+    }
+    std.sys.write_text(path, json) catch {
+        std.sys.IoError { path: p, .. } => {
+            std.sys.Stdio.eprintln("chiren: could not write backup file ${p}")
+            return .None
+        }
+    }
+    .Some(path)
+}
+
+priv fn load_backup_json() -> Option<str> needs { std.sys.Env, std.sys.Fs } {
+    let .Some(path) = backup_path() else { return .None }
+    let exists = std.sys.Fs.exists(path) ?? false
+    if !exists { return .None }
+    let text = std.sys.Fs.read_text(path) catch {
+        std.sys.IoError { .. } => return .None,
+        std.Malformed { .. } => return .None,
+    }
+    .Some(text)
+}
+
 priv fn audio_dir_candidates() -> Vec<str> needs { std.sys.Env, std.sys.Process } {
     let dirs: Vec<str> = []
     if std.sys.Env.var("CHIREN_AUDIO_DIR") is .Some(env_dir) {
@@ -87,10 +133,23 @@ priv fn audio_dir_candidates() -> Vec<str> needs { std.sys.Env, std.sys.Process 
             dirs.push(trimmed)
         }
     }
+
+    // Prioritize macOS .app bundle Resources/audio right after CHIREN_AUDIO_DIR
+    let exe_path = std.sys.Process.self_path() ?? ""
+    if !exe_path.is_empty() {
+        let exe_dir = std.path.parent(exe_path) ?? ""
+        if !exe_dir.is_empty() {
+            let contents_dir = std.path.parent(exe_dir) ?? ""
+            if !contents_dir.is_empty() {
+                let res_dir = std.path.join(contents_dir, "Resources")
+                dirs.push(std.path.join(res_dir, "audio"))
+            }
+        }
+    }
+
     dirs.push("./web/audio")
     dirs.push("../web/audio")
 
-    let exe_path = std.sys.Process.self_path() ?? ""
     if !exe_path.is_empty() {
         let exe_dir = std.path.parent(exe_path) ?? ""
         if !exe_dir.is_empty() {
@@ -127,6 +186,25 @@ priv fn resolve_audio_clip(primary_voice: str, alt_voice: str, hash: str) -> Opt
     find_voice_clip(dirs, alt_voice, hash)
 }
 
+priv fn has_voicevox_pack() -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    resolve_audio_clip("v0", "v1", fnv1a64_hex("あめ")).is_some()
+}
+
+priv fn desktop_telemetry_event(voice_mode: u8) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let audio_src = if voice_mode == chiren_core.VOICE_SYSTEM {
+        "macOS say (System TTS)"
+    } else if has_voicevox_pack() {
+        match voice_mode {
+            1 => "VOICEVOX Tsumugi MP3 (afplay)",
+            2 => "VOICEVOX Takehiro MP3 (afplay)",
+            _ => "VOICEVOX MP3 (afplay)",
+        }
+    } else {
+        "macOS say fallback"
+    }
+    "telemetry:desktop|Metal + CoreText|native arm64|0|${audio_src}"
+}
+
 priv fn spawn_detached(program: str, move args: Vec<str>) needs { std.sys.Process } {
     let cmd = std.sys.command(program)
     cmd.args = move args
@@ -149,21 +227,23 @@ priv fn spawn_detached(program: str, move args: Vec<str>) needs { std.sys.Proces
 }
 
 priv fn afplay_rate_str(rate_tenths: u64) -> str {
+    // VOICEVOX MP3 clips were pre-synthesized at speedScale=0.95; normalize by / 0.95
+    // (clamped to 0.5..1.5) so 0.95x plays at crisp natural 1.00x without double-slowing.
     if rate_tenths <= 7 {
-        "0.70"
+        "0.74"
     } else if rate_tenths == 8 {
-        "0.85"
+        "0.89"
     } else if rate_tenths == 9 {
-        "0.95"
-    } else if rate_tenths == 10 {
         "1.00"
+    } else if rate_tenths == 10 {
+        "1.05"
     } else {
-        "1.10"
+        "1.16"
     }
 }
 
 priv fn say_wpm_str(rate_tenths: u64) -> str {
-    // Convert rate_tenths (7..11) to macOS `say` words-per-minute (130..205 WPM).
+    // Raw rate mapping for macOS `say` words-per-minute (130..205 WPM).
     if rate_tenths <= 7 {
         "130"
     } else if rate_tenths == 8 {
@@ -177,84 +257,140 @@ priv fn say_wpm_str(rate_tenths: u64) -> str {
     }
 }
 
-priv fn speak_macos(rate_tenths: u64, text: str, voice_idx: u64) needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
-    if text.is_empty() { return }
-    let wpm = say_wpm_str(rate_tenths)
-    let primary_voice = if voice_idx % 2u64 == 0u64 { "v0" } else { "v1" }
-    let alt_voice = if voice_idx % 2u64 == 0u64 { "v1" } else { "v0" }
-    let hash = fnv1a64_hex(text)
+priv fn stop_audio_sh() -> str {
+    "if [ -f \"$1\" ]; then old=$(cat \"$1\" 2>/dev/null); case \"$$old\" in ''|*[!0-9]*) ;; *) kill \"$$old\" 2>/dev/null ;; esac; rm -f \"$1\"; fi"
+}
 
-    if resolve_audio_clip(primary_voice, alt_voice, hash) is .Some(mp3_path) {
-        let rate = afplay_rate_str(rate_tenths)
-        // Stop any previous playback before starting afplay; only fall back to `say`
-        // on non-signal failure (exit 1..127), never when interrupted by a newer clip.
-        let args: Vec<str> = [
-            "-c",
-            "killall afplay say 2>/dev/null; /usr/bin/afplay -q 1 -r \"$1\" \"$2\" 2>/dev/null; rc=$?; if [ \"$$rc\" -ne 0 ] && [ \"$$rc\" -lt 128 ]; then exec /usr/bin/say -v Kyoko -r \"$3\" \"$4\" 2>/dev/null || exec /usr/bin/say -r \"$3\" \"$4\"; fi",
-            "_",
-            rate,
-            mp3_path,
-            wpm,
-            text.clone(),
-        ]
-        spawn_detached("/bin/sh", move args)
-        return
-    }
+priv fn afplay_with_fallback_sh() -> str {
+    "if [ -f \"$1\" ]; then old=$(cat \"$1\" 2>/dev/null); case \"$$old\" in ''|*[!0-9]*) ;; *) kill \"$$old\" 2>/dev/null ;; esac; fi; /usr/bin/afplay -q 1 -r \"$2\" \"$3\" 2>/dev/null & pid=$!; echo \"$$pid\" > \"$1\"; wait \"$$pid\"; rc=$?; if [ \"$$rc\" -ne 0 ] && [ \"$$rc\" -lt 128 ]; then /usr/bin/say -v Kyoko -r \"$4\" \"$5\" 2>/dev/null & pid=$!; echo \"$$pid\" > \"$1\"; wait \"$$pid\"; rc2=$?; if [ \"$$rc2\" -ne 0 ] && [ \"$$rc2\" -lt 128 ]; then /usr/bin/say -r \"$4\" \"$5\" 2>/dev/null & pid=$!; echo \"$$pid\" > \"$1\"; wait \"$$pid\"; fi; fi"
+}
 
-    // Pass rate and Japanese text as positional args ($1, $2) — zero shell interpolation.
+priv fn say_only_sh() -> str {
+    "if [ -f \"$1\" ]; then old=$(cat \"$1\" 2>/dev/null); case \"$$old\" in ''|*[!0-9]*) ;; *) kill \"$$old\" 2>/dev/null ;; esac; fi; /usr/bin/say -v Kyoko -r \"$2\" \"$3\" 2>/dev/null & pid=$!; echo \"$$pid\" > \"$1\"; wait \"$$pid\"; rc=$?; if [ \"$$rc\" -ne 0 ] && [ \"$$rc\" -lt 128 ]; then /usr/bin/say -r \"$2\" \"$3\" 2>/dev/null & pid=$!; echo \"$$pid\" > \"$1\"; wait \"$$pid\"; fi"
+}
+
+priv fn stop_tracked_audio() needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let pid_file = audio_pid_path()
     let args: Vec<str> = [
         "-c",
-        "killall afplay say 2>/dev/null; exec /usr/bin/say -v Kyoko -r \"$1\" \"$2\" 2>/dev/null || exec /usr/bin/say -r \"$1\" \"$2\"",
+        stop_audio_sh(),
         "_",
+        pid_file,
+    ]
+    spawn_detached("/bin/sh", move args)
+}
+
+priv fn speak_macos(rate_tenths: u64, text: str, voice_idx: u64, voice_mode: u8) needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    if text.is_empty() { return }
+    let wpm = say_wpm_str(rate_tenths)
+    let pid_file = audio_pid_path()
+
+    if voice_mode != chiren_core.VOICE_SYSTEM {
+        let (primary_voice, alt_voice) = match voice_mode {
+            1 => ("v0", "v1"),
+            2 => ("v1", "v0"),
+            _ => if voice_idx % 2u64 == 0u64 { ("v0", "v1") } else { ("v1", "v0") },
+        }
+        let hash = fnv1a64_hex(text)
+        if resolve_audio_clip(primary_voice, alt_voice, hash) is .Some(mp3_path) {
+            let rate = afplay_rate_str(rate_tenths)
+            // Stop only ChiRen's own tracked audio PID (never killall); fall back to `say`
+            // only on non-signal failure (exit 1..127), never when interrupted by a newer clip.
+            let args: Vec<str> = [
+                "-c",
+                afplay_with_fallback_sh(),
+                "_",
+                pid_file,
+                rate,
+                mp3_path,
+                wpm,
+                text.clone(),
+            ]
+            spawn_detached("/bin/sh", move args)
+            return
+        }
+    }
+
+    // System TTS fallback (or explicit VOICE_SYSTEM mode) — zero shell interpolation.
+    let args: Vec<str> = [
+        "-c",
+        say_only_sh(),
+        "_",
+        pid_file,
         wpm,
         text.clone(),
     ]
     spawn_detached("/bin/sh", move args)
 }
 
-priv fn handle_host_action(act: str, mut voice_idx: u64) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+priv fn handle_host_action(act: str, mut s: DesktopState) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
     if act.starts_with("save:") {
         let rest: view str = act[5..]
         persist_json(rest.to_owned())
+    } else if act.starts_with("voice_mode:") {
+        let rest: view str = act[11..]
+        let parsed = std.num.parse_u64(rest.to_owned().trim()) catch {
+            std.Malformed { .. } => 0u64,
+            std.Overflow { .. } => 0u64,
+        }
+        s.voice_mode = if parsed <= 3 { parsed.to_u8() } else { 0u8 }
+        s.model.apply_host_event(desktop_telemetry_event(s.voice_mode))
     } else if act.starts_with("speak:") {
         let rest: view str = act[6..]
-        let s = rest.to_owned()
-        let current_voice = voice_idx
-        voice_idx = voice_idx.wrapping_add(1u64)
-        let colon = s.find(":") catch {
+        let payload = rest.to_owned()
+        let current_voice = s.voice_idx
+        s.voice_idx = s.voice_idx.wrapping_add(1u64)
+        let colon = payload.find(":") catch {
             std.NotFound => {
-                speak_macos(9, s, current_voice)
+                speak_macos(9, payload, current_voice, s.voice_mode)
                 return
             }
         }
-        let r_view: view str = s[0..colon]
+        let r_view: view str = payload[0..colon]
         let tenths = std.num.parse_u64(r_view.to_owned()) catch {
             std.Malformed { .. } => 9u64,
             std.Overflow { .. } => 9u64,
         }
-        let t_view: view str = s[colon + 1..]
-        speak_macos(tenths, t_view.to_owned(), current_voice)
+        let t_view: view str = payload[colon + 1..]
+        speak_macos(tenths, t_view.to_owned(), current_voice, s.voice_mode)
     } else if act == "speak_stop" {
-        let args: Vec<str> = [
-            "-c",
-            "killall afplay say 2>/dev/null || true",
-        ]
-        spawn_detached("/bin/sh", move args)
+        stop_tracked_audio()
+    } else if act == "listen_start" {
+        // Native macOS desktop build does not embed SpeechRecognition; reply immediately so UI never wedges.
+        s.model.apply_host_event("listen_err:unsupported")
+    } else if act.starts_with("export_state:") {
+        let rest: view str = act[13..]
+        if export_backup_json(rest.to_owned()) is .Some(path) {
+            s.model.status_toast = .Some("Backup saved: ${path}")
+        } else {
+            s.model.status_toast = .Some("Could not write backup file.")
+        }
+    } else if act == "import_state" {
+        match load_backup_json() {
+            .Some(json) => s.model.apply_host_event("import_json:${json}"),
+            .None => s.model.status_toast = .Some("No backup found at ~/.local/share/chiren/chiren-backup.json"),
+        }
     }
 }
 
 pub fn main() -> u8 {
     provide { std.sys.Host, ui.WindowHost } {
-        let now_ts: i64 = std.sys.Clock.wall().ns / 1_000_000_000i64
+        let now_ms: i64 = std.sys.Clock.wall().ns / 1_000_000i64
+        let now_ts: i64 = now_ms / 1_000i64
         let model = chiren_ui.AppModel.new(now_ts)
+        model.apply_host_event("clock_ms:${now_ms}")
+        model.apply_host_event("tz:0")
         if load_saved_json() is .Some(saved) {
             model.hydrate(saved)
         }
+        let vmode = model.state.settings.voice_mode
+        model.apply_host_event(desktop_telemetry_event(vmode))
         let _ = model.drain_actions()
 
         let app_state = DesktopState {
             model: move model,
             voice_idx: 0u64,
+            voice_mode: vmode,
         }
 
         ui.app.run(
@@ -264,12 +400,19 @@ pub fn main() -> u8 {
             move app_state,
             { s, mut v => chiren_ui.draw(s.model, mut v) },
             { mut s, move msg, mut cmds =>
-                let ts: i64 = std.sys.Clock.wall().ns / 1_000_000_000i64
-                if ts > 0 { s.model.now_ts = ts }
+                let ms: i64 = std.sys.Clock.wall().ns / 1_000_000i64
+                if ms > 0 { s.model.set_now_ms(ms) }
                 chiren_ui.on_mut(mut s.model, move msg, mut cmds)
                 let actions = s.model.drain_actions()
                 for act in actions {
-                    handle_host_action(act, mut s.voice_idx)
+                    handle_host_action(act, mut s)
+                }
+                // Drain any follow-up actions produced by host replies (e.g. import_state -> save:)
+                let followups = s.model.drain_actions()
+                for act in followups {
+                    if act.starts_with("save:") || act.starts_with("voice_mode:") {
+                        handle_host_action(act, mut s)
+                    }
                 }
             },
         )
@@ -284,13 +427,28 @@ test "fnv1a64_hex matches Python and JS UTF-8 audio pack hashes" {
     assert fnv1a64_hex("") == "cbf29ce484222325"
 }
 
-test "afplay and say rate mappings stay in valid range" {
-    assert afplay_rate_str(7) == "0.70"
-    assert afplay_rate_str(8) == "0.85"
-    assert afplay_rate_str(9) == "0.95"
-    assert afplay_rate_str(10) == "1.00"
-    assert afplay_rate_str(11) == "1.10"
+test "normalized afplay and raw say rate mappings stay in valid range" {
+    assert afplay_rate_str(7) == "0.74"
+    assert afplay_rate_str(8) == "0.89"
+    assert afplay_rate_str(9) == "1.00"
+    assert afplay_rate_str(10) == "1.05"
+    assert afplay_rate_str(11) == "1.16"
     assert say_wpm_str(7) == "130"
     assert say_wpm_str(9) == "175"
     assert say_wpm_str(11) == "205"
+}
+
+test "shell playback scripts track PID cleanly without killall or double-dollar" {
+    let s1 = stop_audio_sh()
+    let s2 = afplay_with_fallback_sh()
+    let s3 = say_only_sh()
+    assert !s1.contains("killall")
+    assert !s2.contains("killall")
+    assert !s3.contains("killall")
+    assert !s2.contains("$$$$")
+    assert !s3.contains("$$$$")
+    assert s2.contains("rc=$?")
+    assert s2.contains("$$rc")
+    assert s2.contains("$$pid")
+    assert s1.contains("$$old")
 }

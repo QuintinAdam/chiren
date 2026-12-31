@@ -1,7 +1,8 @@
 namespace chiren_ui
 
-// Headless UI tests via ui.FakeShell + ui.OutlineText verifying screens, drills,
-// SpeakCheck self-grading, Constellation spiral, theme switching, and host actions.
+// Headless UI tests via ui.FakeShell + ui.OutlineText verifying screens, drills
+// (AudioPick, KanaBuild, SpeakCheck, KanaMeet), Words library, Constellation Confusion Radar,
+// Settings Voice/Quiet/Goal/Backup/Inspector, host events, and vertical button centering.
 
 priv fn has_action_prefix(actions: [str], prefix: str) -> bool {
     for a in actions {
@@ -19,35 +20,51 @@ priv fn click_id(mut m: AppModel, mut w: ui.Scene<Msg>, mut sh: ui.FakeShell, id
     step_frame(m, mut w, mut sh)
 }
 
-test "home renders readable word count and starts session cleanly" {
+test "home renders readable word count, navigates to words on hero tap, and starts session" {
     let m = AppModel.new(1_767_139_200i64)
     let init_actions = m.drain_actions()
     assert has_action_prefix(init_actions, "theme:")
+    assert has_action_prefix(init_actions, "voice_mode:")
 
-    let w = ui.Scene.open<Msg>(256, 412.0, 915.0)
+    let w = ui.Scene.open<Msg>(512, 412.0, 915.0)
     let sh = ui.FakeShell {}
     step_frame(m, mut w, mut sh)
     assert m.screen == .Home
 
-    // Click Start Session button
-    let start_id = ui.key("app_scroll").child("center_wrap").child("shell").child("home_body").child("start_session_btn")
+    // Tapping Home hero card jumps straight into Readable Word Library
+    let shell_id = ui.key("app_root").child("app_scroll").child("center_wrap").child("shell")
+    let hero_id = shell_id.child("home_body").child("hero_card")
+    click_id(mut m, mut w, mut sh, hero_id)
+    assert m.screen == .Words
+
+    // Return Home and click Start Session button
+    let nav_home_id = shell_id.child("top_chrome").child("nav_bar").child("nav_practice")
+    click_id(mut m, mut w, mut sh, nav_home_id)
+    assert m.screen == .Home
+
+    let start_id = shell_id.child("home_body").child("start_session_btn")
     click_id(mut m, mut w, mut sh, start_id)
     assert m.screen == .Session
     assert m.session.is_some()
 
-    // Also render cleanly at wide desktop viewport (1280x800)
-    let wd = ui.Scene.open<Msg>(256, 1280.0, 800.0)
-    let shd = ui.FakeShell {}
-    step_frame(m, mut wd, mut shd)
-
     let sess_actions = m.drain_actions()
     assert has_action_prefix(sess_actions, "sfx:tap")
+    assert has_action_prefix(sess_actions, "preload:")
+
+    // Also render cleanly at narrow 360px phone and wide 1280px desktop viewports
+    let wn = ui.Scene.open<Msg>(512, 360.0, 780.0)
+    let shn = ui.FakeShell {}
+    step_frame(m, mut wn, mut shn)
+
+    let wd = ui.Scene.open<Msg>(512, 1280.0, 800.0)
+    let shd = ui.FakeShell {}
+    step_frame(m, mut wd, mut shd)
 }
 
-test "session handles pick drills, miss diff, speak check self-grade, and persistence" {
+test "session handles AudioPick, KanaBuild tile assembly + miss diff, SpeakCheck, and persistence" {
     let m = AppModel.new(1_767_139_200i64)
     let _ = m.drain_actions()
-    let w = ui.Scene.open<Msg>(256, 412.0, 915.0)
+    let w = ui.Scene.open<Msg>(512, 412.0, 915.0)
     let sh = ui.FakeShell {}
     step_frame(m, mut w, mut sh)
 
@@ -55,15 +72,18 @@ test "session handles pick drills, miss diff, speak check self-grade, and persis
     apply_msg(mut m, .StartSession)
     step_frame(m, mut w, mut sh)
     assert m.screen == .Session
-    let _ = m.drain_actions()
+    let start_acts = m.drain_actions()
+    assert has_action_prefix(start_acts, "preload:")
 
     let saw_pick = false
+    let saw_build = false
+    let saw_build_miss = false
     let saw_speak = false
     let saw_miss_diff = false
     let saw_save = false
 
     let safety: u64 = 0
-    while m.screen == .Session && safety < 40 {
+    while m.screen == .Session && safety < 48 {
         safety += 1
         let .Some(sess) = m.session else { break }
         if sess.cursor >= sess.items.len() { break }
@@ -71,7 +91,13 @@ test "session handles pick drills, miss diff, speak check self-grade, and persis
 
         assert item.exercise != .MeaningPick
         assert item.exercise != .ReadingPick
-        assert item.exercise == .KanaMeet || item.exercise == .AudioPick || item.exercise == .SpeakCheck
+        assert item.exercise == .KanaMeet
+            || item.exercise == .AudioPick
+            || item.exercise == .KanaBuild
+            || item.exercise == .SpeakCheck
+
+        // Advance ms clock by 850ms so ms-accurate timing is exercised
+        m.apply_host_event("clock_ms:${m.now_ms + 850}")
 
         match item.exercise {
             .KanaMeet => {
@@ -97,9 +123,63 @@ test "session handles pick drills, miss diff, speak check self-grade, and persis
                 apply_msg(mut m, .NextItem)
                 step_frame(m, mut w, mut sh)
             }
+            .KanaBuild => {
+                saw_build = true
+                assert item.tiles.len() >= item.units.len()
+                // Exercise tap + pop + clear ergonomics
+                apply_msg(mut m, .TapBuildTile { tile_idx: 0 })
+                assert m.build_selected_indices.len() == 1
+                // Duplicate tile index is ignored (each tile instance used once)
+                apply_msg(mut m, .TapBuildTile { tile_idx: 0 })
+                assert m.build_selected_indices.len() == 1
+                apply_msg(mut m, .PopBuildTile)
+                assert m.build_selected_indices.is_empty()
+
+                if !saw_build_miss {
+                    // Submit intentionally wrong tile sequence to verify calm DiffWord + confusion tracking
+                    let wrong_idx: u64 = for ti in 0u64..item.tiles.len() {
+                        if item.units.len() > 0 && item.tiles[ti] != item.units[0] {
+                            break ti
+                        }
+                    } else {
+                        0u64
+                    }
+                    apply_msg(mut m, .TapBuildTile { tile_idx: wrong_idx })
+                    step_frame(m, mut w, mut sh)
+                    apply_msg(mut m, .SubmitBuild)
+                    let b_acts = m.drain_actions()
+                    if has_action_prefix(b_acts, "save:") { saw_save = true }
+                    if m.feedback is .Some(fb) {
+                        assert !fb.correct
+                        assert fb.diff.is_some()
+                        saw_build_miss = true
+                    }
+                } else {
+                    // Assemble the exact target units using matching tile indices
+                    let used: Vec<u64> = []
+                    for u in item.units {
+                        for ti in 0u64..item.tiles.len() {
+                            if !used.contains(ti) && item.tiles[ti] == u {
+                                used.push(ti)
+                                apply_msg(mut m, .TapBuildTile { tile_idx: ti })
+                                break
+                            }
+                        }
+                    }
+                    step_frame(m, mut w, mut sh)
+                    apply_msg(mut m, .SubmitBuild)
+                    let b_acts = m.drain_actions()
+                    if has_action_prefix(b_acts, "save:") { saw_save = true }
+                    if m.feedback is .Some(fb) {
+                        assert fb.correct
+                    }
+                }
+                step_frame(m, mut w, mut sh)
+                apply_msg(mut m, .NextItem)
+                step_frame(m, mut w, mut sh)
+            }
             .AudioPick => {
                 saw_pick = true
-                // Intentionally pick a wrong option once to exercise calm DiffWord miss UI!
                 let pick_idx: u64 = if !saw_miss_diff && item.options.len() > 1 {
                     if item.correct_option_idx == 0 { 1 } else { 0 }
                 } else {
@@ -123,6 +203,8 @@ test "session handles pick drills, miss diff, speak check self-grade, and persis
     }
 
     assert saw_pick
+    assert saw_build
+    assert saw_build_miss
     assert saw_speak
     assert saw_miss_diff
     assert saw_save
@@ -130,170 +212,269 @@ test "session handles pick drills, miss diff, speak check self-grade, and persis
     step_frame(m, mut w, mut sh)
 }
 
-test "constellation renders spiral in unlock order and katakana seed toggles cleanly" {
+test "words library filters, sorts, paginates, and plays VOICEVOX on tap" {
     let m = AppModel.new(1_767_139_200i64)
     let _ = m.drain_actions()
-    let w = ui.Scene.open<Msg>(256, 412.0, 915.0)
+    let w = ui.Scene.open<Msg>(512, 412.0, 915.0)
     let sh = ui.FakeShell {}
 
-    apply_msg(mut m, .GoConstellation)
+    apply_msg(mut m, .GoWords)
+    assert m.screen == .Words
     step_frame(m, mut w, mut sh)
+
+    // Cycle filters (All / Hira / Kata / Weak) and sorts (Weakest / Due / Recent / Mastered)
+    apply_msg(mut m, .SetWordsFilter { filter: chiren_core.WORDS_FILTER_HIRA })
+    apply_msg(mut m, .SetWordsSort { sort: chiren_core.WORDS_SORT_DUE })
+    step_frame(m, mut w, mut sh)
+
+    apply_msg(mut m, .SetWordsFilter { filter: chiren_core.WORDS_FILTER_KATA })
+    step_frame(m, mut w, mut sh)
+
+    apply_msg(mut m, .SetWordsFilter { filter: chiren_core.WORDS_FILTER_WEAK })
+    step_frame(m, mut w, mut sh)
+
+    apply_msg(mut m, .SetWordsFilter { filter: chiren_core.WORDS_FILTER_ALL })
+    apply_msg(mut m, .SetWordsSort { sort: chiren_core.WORDS_SORT_MASTERED })
+    step_frame(m, mut w, mut sh)
+
+    // Unlock a couple kana so readable words exceed initial page limit of 30 and exercise Show More
+    apply_msg(mut m, .UnlockNextKana)
+    apply_msg(mut m, .UnlockNextKana)
+    let _ = m.drain_actions()
+    let list = chiren_core.list_readable_words(m.lex, m.state, m.now_ts, m.words_filter, m.words_sort)
+    assert list.len() > 30
+    step_frame(m, mut w, mut sh)
+
+    // Tapping a word row emits speak:<tenths>:<kana>
+    let first_word = list[0].word.clone()
+    apply_msg(mut m, .SpeakWordById { word_id: first_word.id })
+    let sp_acts = m.drain_actions()
+    let spoke_it = for a in sp_acts {
+        if a.starts_with("speak:") && a.ends_with(":${first_word.kana}") { break true }
+    } else {
+        false
+    }
+    assert spoke_it
+
+    // Show more expands pagination by 30
+    assert m.words_page_limit == 30
+    apply_msg(mut m, .LoadMoreWords)
+    assert m.words_page_limit == 60
+    step_frame(m, mut w, mut sh)
+}
+
+test "constellation renders spiral, example words, confusion radar, targeted drill, and rim meet preview" {
+    let m = AppModel.new(1_767_139_200i64)
+    let _ = m.drain_actions()
+    let w = ui.Scene.open<Msg>(512, 360.0, 1400.0)
+    let sh = ui.FakeShell {}
+
+    // Seed a real confusion pair on unlocked kana so Confusion Radar renders pairs
+    if m.state.units.get_view("あ") is .Some(uv) {
+        let st = uv.to_owned()
+        st.confusions.insert("め", 3)
+        m.state.units.insert("あ", move st)
+    }
+
+    // Home shows compact Confusion Radar callout when confusions exist
+    step_frame(m, mut w, mut sh)
+    let shell_id = ui.key("app_root").child("app_scroll").child("center_wrap").child("shell")
+    let home_conf_id = shell_id.child("home_body").child("home_confusion_row")
+    assert find_shown_rect(w, home_conf_id).is_some()
+
+    // Navigate to Constellation via the 4-tab nav bar on narrow 360px phone viewport
+    let nav_map_id = shell_id.child("top_chrome").child("nav_bar").child("nav_constellation")
+    click_id(mut m, mut w, mut sh, nav_map_id)
     assert m.screen == .Constellation
 
-    // Select first unlocked kana node in spiral -> emits speak action
-    apply_msg(mut m, .SelectConstellationNode { idx: 0 })
+    // Responsive spiral frame never overflows 360px viewport (360 - 32 shell pad = 328pt max)
+    let frame_id = shell_id
+        .child("constellation_body")
+        .child("constellation_frame")
+    if find_shown_rect(w, frame_id) is .Some(fr) {
+        assert fr.w <= 328.5
+        assert fr.w >= 260.0
+    } else {
+        assert false
+    }
+
+    // Select first unlocked kana chip -> emits speak action and shows example words
+    let _ = m.drain_actions()
+    let chip0_id = shell_id.child("constellation_body").child("chip_row_0").child("chip_0")
+    click_id(mut m, mut w, mut sh, chip0_id)
     let acts = m.drain_actions()
     assert has_action_prefix(acts, "speak:")
-    step_frame(m, mut w, mut sh)
 
-    // Switch to Katakana tab before enabling seed -> renders empty CTA
-    apply_msg(mut m, .SelectConstellationScript { script: .Kata })
-    step_frame(m, mut w, mut sh)
+    let ex0_id = shell_id
+        .child("constellation_body")
+        .child("inspector_card")
+        .child("insp_examples")
+        .child("insp_ex_0")
+    assert find_shown_rect(w, ex0_id).is_some()
+    click_id(mut m, mut w, mut sh, ex0_id)
+    assert has_action_prefix(m.drain_actions(), "speak:")
 
-    // Enable Katakana seed -> unlocks 5 non-gojuon katakana + 13 loanwords
-    apply_msg(mut m, .ToggleKatakana)
-    let kata_acts = m.drain_actions()
-    assert has_action_prefix(kata_acts, "save:")
-    assert m.state.settings.include_katakana
-    assert chiren_core.unlocked_count_script(m.lex, m.state, .Kata) == 5
-    step_frame(m, mut w, mut sh)
-}
+    // Tap Confusion Radar kana contrast buttons -> emits speak:
+    let cr_a0_id = shell_id
+        .child("constellation_body")
+        .child("confusion_radar")
+        .child("cr_row_0")
+        .child("cr_pair_0")
+        .child("cr_a_0")
+    let cr_b0_id = shell_id
+        .child("constellation_body")
+        .child("confusion_radar")
+        .child("cr_row_0")
+        .child("cr_pair_0")
+        .child("cr_b_0")
+    click_id(mut m, mut w, mut sh, cr_a0_id)
+    assert has_action_prefix(m.drain_actions(), "speak:")
+    click_id(mut m, mut w, mut sh, cr_b0_id)
+    assert has_action_prefix(m.drain_actions(), "speak:")
 
-test "theme toggle, host events, and state hydration round-trip" {
-    let m = AppModel.new(1_767_139_200i64)
-    let _ = m.drain_actions()
-    let w = ui.Scene.open<Msg>(256, 412.0, 915.0)
-    let sh = ui.FakeShell {}
-
-    let was_dark = m.state.settings.dark_mode
-    apply_msg(mut m, .ToggleTheme)
-    assert m.state.settings.dark_mode != was_dark
-    let acts = m.drain_actions()
-    assert has_action_prefix(acts, if m.state.settings.dark_mode { "theme:dark" } else { "theme:light" })
-    assert has_action_prefix(acts, "save:")
-
-    // Check Settings renders in both Light & Dark modes without panic
-    apply_msg(mut m, .GoSettings)
-    step_frame(m, mut w, mut sh)
-
-    // Hydrate saved state into a brand-new AppModel
-    let json = chiren_core.encode_state(m.state)
-    let m2 = AppModel.new(1_767_139_200i64)
-    let _ = m2.drain_actions()
-    m2.hydrate(json)
-    assert m2.state.settings.dark_mode == m.state.settings.dark_mode
-
-    // Host event clock & speech recognition transcript
-    m2.apply_host_event("clock:1767225600")
-    assert m2.now_ts == 1_767_225_600i64
-    m2.apply_host_event("listen_err:not-allowed")
-    assert m2.status_toast.is_some()
-}
-
-test "home meet demo button opens Screen.Meet with real words and TTS without mutating progress" {
-    let m = AppModel.new(1_767_139_200i64)
-    let _ = m.drain_actions()
-
+    // Tap "Preview Meet" on the Rim card -> opens read-only Screen.Meet without mutating progress
     let hira_before = chiren_core.unlocked_count_script(m.lex, m.state, .Hira)
-    let kata_before = chiren_core.unlocked_count_script(m.lex, m.state, .Kata)
-    let order_before = m.state.unlock_order.len()
     let reviews_before = m.state.total_reviews
-    let cards_before = m.state.cards.len()
-    let attempts_before = m.state.attempts.len()
-    let meets_before = m.state.pending_meets.len()
-
-    let w = ui.Scene.open<Msg>(256, 412.0, 915.0)
-    let sh = ui.FakeShell {}
-    step_frame(m, mut w, mut sh)
-    assert m.screen == .Home
-
-    // Click the Home "Preview Meet" button
-    let meet_btn_id = ui.key("app_scroll")
-        .child("center_wrap")
-        .child("shell")
-        .child("home_body")
-        .child("meet_demo_row")
-        .child("meet_demo_btn")
-    click_id(mut m, mut w, mut sh, meet_btn_id)
+    let rim_meet_id = shell_id
+        .child("constellation_body")
+        .child("next_rim")
+        .child("next_rim_actions")
+        .child("rim_preview_meet_btn")
+    click_id(mut m, mut w, mut sh, rim_meet_id)
     assert m.screen == .Meet
     assert m.meet_preview.is_some()
-
-    // Entry emits kana TTS without saving/mutating state
     let open_acts = m.drain_actions()
     assert has_action_prefix(open_acts, "speak:")
     assert !has_action_prefix(open_acts, "save:")
 
-    let .Some(item) = m.meet_preview else {
-        assert false
-        return
-    }
-    assert item.exercise == .KanaMeet
-    assert !item.is_graded
-    assert !item.meet_symbol.is_empty()
-    assert !item.meet_rule.is_empty()
-    assert item.meet_words.len() == 3
-    for mw in item.meet_words {
-        assert !mw.kana.is_empty()
-        assert !mw.gloss.is_empty()
-        assert mw.position_label == "Start" || mw.position_label == "Middle" || mw.position_label == "End"
-    }
-
-    // Also render Screen.Meet cleanly on desktop viewport
-    let wd = ui.Scene.open<Msg>(256, 1280.0, 800.0)
-    let shd = ui.FakeShell {}
-    step_frame(m, mut wd, mut shd)
-
-    // Tap first real word card -> fires speak: TTS for that exact word
-    let word0_kana = item.meet_words[0].kana.clone()
-    let word0_id = ui.key("app_scroll")
-        .child("center_wrap")
-        .child("shell")
-        .child("meet_screen_body")
-        .child("meet_body")
-        .child("meet_w_0")
-    click_id(mut m, mut w, mut sh, word0_id)
-    let word_acts = m.drain_actions()
-    let spoke_word0 = for a in word_acts {
-        if a.starts_with("speak:") && a.ends_with(":${word0_kana}") { break true }
-    } else {
-        false
-    }
-    assert spoke_word0
-    assert !has_action_prefix(word_acts, "save:")
-
-    // Tap stage replay button -> fires speak: TTS
-    let replay_id = ui.key("app_scroll")
-        .child("center_wrap")
-        .child("shell")
-        .child("meet_screen_body")
-        .child("meet_body")
-        .child("word_stage")
-        .child("word_stage_inner")
-        .child("stage_replay")
-    click_id(mut m, mut w, mut sh, replay_id)
-    let replay_acts = m.drain_actions()
-    assert has_action_prefix(replay_acts, "speak:")
-
-    // Tap Done action button -> returns cleanly to Home without mutating unlock/FSRS state
-    let done_id = ui.key("app_scroll")
-        .child("center_wrap")
-        .child("shell")
-        .child("meet_screen_body")
-        .child("meet_body")
-        .child("meet_continue")
+    // Close Meet preview and verify zero mutation
+    let done_id = shell_id.child("meet_screen_body").child("meet_body").child("meet_continue")
     click_id(mut m, mut w, mut sh, done_id)
     assert m.screen == .Home
-    assert m.meet_preview.is_none()
-
-    let exit_acts = m.drain_actions()
-    assert !has_action_prefix(exit_acts, "save:")
     assert chiren_core.unlocked_count_script(m.lex, m.state, .Hira) == hira_before
-    assert chiren_core.unlocked_count_script(m.lex, m.state, .Kata) == kata_before
-    assert m.state.unlock_order.len() == order_before
     assert m.state.total_reviews == reviews_before
-    assert m.state.cards.len() == cards_before
-    assert m.state.attempts.len() == attempts_before
-    assert m.state.pending_meets.len() == meets_before
+
+    // Launch targeted weak-kana mini-session from Constellation
+    click_id(mut m, mut w, mut sh, nav_map_id)
+    let drill_weak_id = shell_id
+        .child("constellation_body")
+        .child("confusion_radar")
+        .child("cr_drill_btn")
+    click_id(mut m, mut w, mut sh, drill_weak_id)
+    assert m.screen == .Session
+    if m.session is .Some(sess) {
+        assert sess.items.len() == 6
+    } else {
+        assert false
+    }
+}
+
+test "settings voice mode, quiet mode, daily goal, backup export/import safety, and blood inspector" {
+    let m = AppModel.new(1_767_139_200i64)
+    let _ = m.drain_actions()
+    let w = ui.Scene.open<Msg>(512, 412.0, 915.0)
+    let sh = ui.FakeShell {}
+
+    // Inject telemetry, tz, clock_ms, and audio_state host events
+    m.apply_host_event("tz:-25200")
+    assert m.state.tz_offset_secs == -25200
+    m.apply_host_event("clock_ms:1767225600450")
+    assert m.now_ms == 1_767_225_600_450i64
+    assert m.now_ts == 1_767_225_600i64
+    m.apply_host_event("audio_state:playing")
+    assert m.audio_playing
+    m.apply_host_event("audio_state:idle")
+    assert !m.audio_playing
+    m.apply_host_event("telemetry:web|WebGPU|988 KB|0|VOICEVOX 2-voice MP3 (2202 clips)")
+    assert m.telemetry_target == "web"
+    assert m.telemetry_renderer == "WebGPU"
+    assert m.telemetry_wasm_size == "988 KB"
+    assert m.telemetry_wasm_imports == "0"
+
+    // Open Settings and verify Voice Mode, Quiet Mode, Daily Goal, and Blood Inspector render cleanly
+    apply_msg(mut m, .GoSettings)
+    step_frame(m, mut w, mut sh)
+    let shell_id = ui.key("app_root").child("app_scroll").child("center_wrap").child("shell")
+    let inspector_id = shell_id.child("settings_body").child("set_inspector")
+    assert find_shown_rect(w, inspector_id).is_some()
+
+    // Change Voice Mode -> emits voice_mode:2 + speak: + save:
+    apply_msg(mut m, .SetVoiceMode { mode: chiren_core.VOICE_TAKEHIRO })
+    let vm_acts = m.drain_actions()
+    assert m.state.settings.voice_mode == chiren_core.VOICE_TAKEHIRO
+    assert has_action_prefix(vm_acts, "voice_mode:2")
+    assert has_action_prefix(vm_acts, "save:")
+
+    // Toggle Quiet Mode -> sessions never schedule SpeakCheck!
+    apply_msg(mut m, .ToggleQuietMode)
+    assert m.state.settings.quiet_mode
+    apply_msg(mut m, .SetDailyGoal { goal: 20 })
+    assert m.state.settings.daily_goal == 20
+    let _ = m.drain_actions()
+
+    apply_msg(mut m, .StartSession)
+    if m.session is .Some(qsess) {
+        for it in qsess.items {
+            assert it.exercise != .SpeakCheck
+        }
+    } else {
+        assert false
+    }
+    apply_msg(mut m, .ExitSession)
+    let _ = m.drain_actions()
+
+    // Return to Settings and verify export + corrupt backup rejection + pinned top toast at 360px
+    apply_msg(mut m, .GoSettings)
+    let _ = m.drain_actions()
+
+    // Export state produces valid JSON action
+    m.state.total_reviews = 17
+    apply_msg(mut m, .ExportState)
+    let exp_acts = m.drain_actions()
+    assert has_action_prefix(exp_acts, "export_state:")
+
+    // Corrupt backup import MUST NOT wipe live progress, and toast renders pinned at top outside scroll!
+    m.apply_host_event("import_json:{not valid json")
+    assert m.state.total_reviews == 17
+    assert m.status_toast is .Some(t) && t == "Invalid backup file — progress kept safe"
+    let _ = m.drain_actions()
+
+    // Render pinned toast on narrow 360px viewport and verify it sits near y=12 outside app_scroll
+    let wt = ui.Scene.open<Msg>(512, 360.0, 780.0)
+    let sht = ui.FakeShell {}
+    step_frame(m, mut wt, mut sht)
+    let toast_id = ui.key("app_root").child("toast_wrap").child("toast_shell").child("toast_banner")
+    if find_shown_rect(wt, toast_id) is .Some(tr) {
+        assert tr.y <= 20.0
+        assert tr.w <= 328.5
+    } else {
+        assert false
+    }
+    let insp_360 = ui.key("app_root").child("app_scroll").child("center_wrap").child("shell").child("settings_body").child("set_inspector")
+    if find_shown_rect(wt, insp_360) is .Some(ir) {
+        assert ir.w <= 328.5
+    } else {
+        assert false
+    }
+
+    // Valid backup import replaces state and emits save:, theme:, voice_mode:, and toast
+    let exported = chiren_core.encode_state(m.state)
+    let m2 = AppModel.new(1_767_139_200i64)
+    let _ = m2.drain_actions()
+    m2.apply_host_event("import_json:${exported}")
+    assert m2.state.total_reviews == 17
+    assert m2.state.settings.voice_mode == chiren_core.VOICE_TAKEHIRO
+    assert m2.status_toast is .Some(t2) && t2 == "Backup imported (17 reviews)"
+    let imp_acts = m2.drain_actions()
+    assert has_action_prefix(imp_acts, "save:")
+    assert has_action_prefix(imp_acts, "theme:")
+    assert has_action_prefix(imp_acts, "voice_mode:2")
+
+    // Shortcuts launch session or constellation directly
+    m2.apply_host_event("shortcut:constellation")
+    assert m2.screen == .Constellation
+    m2.apply_host_event("shortcut:session")
+    assert m2.screen == .Session
 }
 
 priv fn find_shown_rect(w: ui.Scene<Msg>, target_id: ui.Id) -> Option<ui.Rect> {
@@ -399,19 +580,30 @@ priv fn assert_button_vertically_centered(
 test "fixed-height buttons vertically center their text runs inside button quads" {
     let m = AppModel.new(1_767_139_200i64)
     let _ = m.drain_actions()
-    let w = ui.Scene.open<Msg>(256, 412.0, 915.0)
+    let w = ui.Scene.open<Msg>(512, 412.0, 915.0)
     let sh = ui.FakeShell {}
     step_frame(m, mut w, mut sh)
 
-    // 1. Home: Start Session (60pt) & Preview Meet (40pt)
-    let shell_id = ui.key("app_scroll").child("center_wrap").child("shell")
+    // 1. Home: 4-tab nav bar (40pt) & Start Session (60pt)
+    let shell_id = ui.key("app_root").child("app_scroll").child("center_wrap").child("shell")
+    let nav_words_id = shell_id.child("top_chrome").child("nav_bar").child("nav_words")
+    assert_button_vertically_centered(w, nav_words_id, nav_words_id.child("nav_words_lbl"), "Words", 40.0)
+
     let start_id = shell_id.child("home_body").child("start_session_btn")
     assert_button_vertically_centered(w, start_id, start_id.child("start_session_btn_lbl"), "Start Session", 60.0)
 
-    let meet_btn_id = shell_id.child("home_body").child("meet_demo_row").child("meet_demo_btn")
-    assert_button_vertically_centered(w, meet_btn_id, meet_btn_id.child("meet_demo_btn_lbl"), "Preview Meet", 40.0)
+    // 2. Constellation: Preview Meet (40pt) & Unlock (40pt) on Rim card
+    let nav_map_id = shell_id.child("top_chrome").child("nav_bar").child("nav_constellation")
+    click_id(mut m, mut w, mut sh, nav_map_id)
+    assert m.screen == .Constellation
+    let meet_btn_id = shell_id
+        .child("constellation_body")
+        .child("next_rim")
+        .child("next_rim_actions")
+        .child("rim_preview_meet_btn")
+    assert_button_vertically_centered(w, meet_btn_id, meet_btn_id.child("rim_preview_meet_btn_lbl"), "Preview Meet", 40.0)
 
-    // 2. Meet Preview: Done · Back to Home (56pt) & Start Drill Session (48pt)
+    // 3. Meet Preview: Done · Back to Home (56pt) & Start Drill Session (48pt)
     click_id(mut m, mut w, mut sh, meet_btn_id)
     assert m.screen == .Meet
     let done_id = shell_id.child("meet_screen_body").child("meet_body").child("meet_continue")
@@ -419,15 +611,15 @@ test "fixed-height buttons vertically center their text runs inside button quads
     let drill_id = shell_id.child("meet_screen_body").child("meet_body").child("meet_start_session")
     assert_button_vertically_centered(w, drill_id, drill_id.child("meet_start_session_lbl"), "Start Drill Session", 48.0)
 
-    // 3. Session: click Start Drill Session and step through to an AudioPick item
-    //    to verify the 88x88 ▶ 聴く circle button AND Continue → (56pt)
+    // 4. Session: step through AudioPick and KanaBuild to verify 88x88 ▶ 聴く, Check Answer (54pt), & Continue → (56pt)
     click_id(mut m, mut w, mut sh, drill_id)
     assert m.screen == .Session
 
     let checked_play = false
+    let checked_build = false
     let checked_continue = false
     let safety: u64 = 0
-    while m.screen == .Session && safety < 24 && (!checked_play || !checked_continue) {
+    while m.screen == .Session && safety < 24 && (!checked_play || !checked_build || !checked_continue) {
         safety += 1
         let .Some(sess) = m.session else { break }
         if sess.cursor >= sess.items.len() { break }
@@ -444,17 +636,35 @@ test "fixed-height buttons vertically center their text runs inside button quads
             assert_button_vertically_centered(w, play_id, play_id.child("play_audio_btn_lbl"), "▶ 聴く", 88.0)
             checked_play = true
 
-            // Click the correct option card and verify Continue → (56pt)
+            // Click the correct option card and verify unselected distractors collapse & Continue → (56pt) centers cleanly
             let opt_id = shell_id
                 .child("session_body")
                 .child("options_list")
                 .child("opt_${item.correct_option_idx}")
             click_id(mut m, mut w, mut sh, opt_id)
             assert m.feedback.is_some()
+            // Verify at least one unselected wrong option was hidden post-answer
+            let wrong_i: u64 = if item.correct_option_idx == 0 { 1 } else { 0 }
+            let hidden_opt_id = shell_id.child("session_body").child("options_list").child("opt_${wrong_i}")
+            assert find_shown_rect(w, hidden_opt_id).is_none()
+
             let cont_id = shell_id.child("session_body").child("feedback_wrap").child("continue_btn")
             assert_button_vertically_centered(w, cont_id, cont_id.child("continue_btn_lbl"), "Continue  →", 56.0)
             checked_continue = true
-            break
+            click_id(mut m, mut w, mut sh, cont_id)
+            continue
+        }
+
+        if item.exercise == .KanaBuild && !checked_build {
+            let chk_id = shell_id.child("session_body").child("build_check_btn")
+            assert_button_vertically_centered(w, chk_id, chk_id.child("build_check_btn_lbl"), "Check Answer", 54.0)
+            checked_build = true
+            apply_msg(mut m, .TapBuildTile { tile_idx: 0 })
+            apply_msg(mut m, .SubmitBuild)
+            step_frame(m, mut w, mut sh)
+            let cont_id = shell_id.child("session_body").child("feedback_wrap").child("continue_btn")
+            click_id(mut m, mut w, mut sh, cont_id)
+            continue
         }
 
         assert item.exercise != .MeaningPick
@@ -472,6 +682,13 @@ test "fixed-height buttons vertically center their text runs inside button quads
                 let cont_id = shell_id.child("session_body").child("feedback_wrap").child("continue_btn")
                 click_id(mut m, mut w, mut sh, cont_id)
             }
+            .KanaBuild => {
+                apply_msg(mut m, .TapBuildTile { tile_idx: 0 })
+                apply_msg(mut m, .SubmitBuild)
+                step_frame(m, mut w, mut sh)
+                let cont_id = shell_id.child("session_body").child("feedback_wrap").child("continue_btn")
+                click_id(mut m, mut w, mut sh, cont_id)
+            }
             .AudioPick => {
                 let opt_id = shell_id.child("session_body").child("options_list").child("opt_${item.correct_option_idx}")
                 click_id(mut m, mut w, mut sh, opt_id)
@@ -485,5 +702,6 @@ test "fixed-height buttons vertically center their text runs inside button quads
     }
 
     assert checked_play
+    assert checked_build
     assert checked_continue
 }

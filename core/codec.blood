@@ -1,21 +1,128 @@
 namespace chiren_core
 
-// Versioned JSON state persistence via std.json with resilient fallback.
+// Versioned JSON state persistence via std.json with strict import validation
+// and seamless v1 -> current schema migration.
+
+@derive(Copy, Eq, std.Json)
+priv struct LegacySettingsV1 {
+    pub dark_mode: bool = true
+    pub include_katakana: bool = false
+    pub tts_rate: f64 = 0.95
+    pub session_length: u64 = 12
+    pub sound_effects: bool = true
+}
+
+@derive(Eq, std.Json)
+priv struct LegacyLearnerStateV1 {
+    pub version: u64
+    pub created_ts: i64
+    pub last_active_ts: i64
+    pub streak_days: u64
+    pub last_session_day: i64
+    pub total_reviews: u64
+    pub total_correct: u64
+    pub ms_per_mora_hira: f64
+    pub ms_per_mora_kata: f64
+    pub unlock_order: Vec<str>
+    pub units: Map<str, UnitState>
+    pub cards: Vec<Card>
+    pub learner_words: Vec<LearnerWord>
+    pub attempts: Vec<Attempt>
+    pub settings: LegacySettingsV1
+    pub unlocks_today_day: i64
+    pub unlocks_today_count: u64
+    pub last_unlock_ts: Option<i64>
+    pub pending_meets: Vec<str>
+}
+
+priv fn sanitize_state(move st: LearnerState) -> LearnerState {
+    if st.settings.voice_mode > VOICE_SYSTEM {
+        st.settings.voice_mode = VOICE_SHUFFLE
+    }
+    if st.settings.daily_goal == 0 {
+        st.settings.daily_goal = 12
+    }
+    if st.settings.session_length < 6 || st.settings.session_length > 20 {
+        st.settings.session_length = 12
+    }
+    if st.settings.tts_rate < 0.5 || st.settings.tts_rate > 1.5 {
+        st.settings.tts_rate = 0.95
+    }
+    if st.tz_offset_secs < -50_400 || st.tz_offset_secs > 50_400 {
+        st.tz_offset_secs = 0
+    }
+    st
+}
+
+priv fn migrate_v1(move old: LegacyLearnerStateV1) -> LearnerState {
+    let migrated = LearnerState {
+        version: old.version,
+        created_ts: old.created_ts,
+        last_active_ts: old.last_active_ts,
+        streak_days: old.streak_days,
+        last_session_day: old.last_session_day,
+        total_reviews: old.total_reviews,
+        total_correct: old.total_correct,
+        ms_per_mora_hira: old.ms_per_mora_hira,
+        ms_per_mora_kata: old.ms_per_mora_kata,
+        unlock_order: old.unlock_order,
+        units: old.units,
+        cards: old.cards,
+        learner_words: old.learner_words,
+        attempts: old.attempts,
+        settings: Settings {
+            dark_mode: old.settings.dark_mode,
+            include_katakana: old.settings.include_katakana,
+            tts_rate: old.settings.tts_rate,
+            session_length: old.settings.session_length,
+            sound_effects: old.settings.sound_effects,
+            voice_mode: VOICE_SHUFFLE,
+            quiet_mode: false,
+            daily_goal: 12,
+        },
+        unlocks_today_day: old.unlocks_today_day,
+        unlocks_today_count: old.unlocks_today_count,
+        last_unlock_ts: old.last_unlock_ts,
+        pending_meets: old.pending_meets,
+        tz_offset_secs: 0,
+        today_day: -1,
+        today_reviews: 0,
+    }
+    sanitize_state(move migrated)
+}
 
 pub fn encode_state(state: LearnerState) -> str {
     std.json.encode(state)
 }
 
-pub fn decode_state(json_str: str, fallback_now_ts: i64, fallback_seed: u64) -> LearnerState {
+/// Strictly validates and decodes a LearnerState JSON backup (supports both current and legacy v1 saves).
+/// Returns `.None` on corrupt, empty, or structurally invalid JSON so importing a bad backup
+/// never overwrites live learner progress.
+pub fn try_decode_state(json_str: str) -> Option<LearnerState> {
     let trimmed = json_str.trim()
     if trimmed.is_empty() {
-        return LearnerState.new(fallback_now_ts, fallback_seed)
+        return .None
     }
-    let decoded = std.json.decode<LearnerState>(trimmed) catch {
-        std.json.Bad { .. } => return LearnerState.new(fallback_now_ts, fallback_seed),
+    let decoded_cur = std.json.decode<LearnerState>(trimmed) catch {
+        std.json.Bad { .. } => {
+            let decoded_v1 = std.json.decode<LegacyLearnerStateV1>(trimmed) catch {
+                std.json.Bad { .. } => return .None,
+            }
+            if decoded_v1.version != STATE_VERSION || decoded_v1.unlock_order.is_empty() {
+                return .None
+            }
+            return .Some(migrate_v1(move decoded_v1))
+        }
     }
-    if decoded.version != STATE_VERSION || decoded.unlock_order.is_empty() {
-        return LearnerState.new(fallback_now_ts, fallback_seed)
+    if decoded_cur.version != STATE_VERSION || decoded_cur.unlock_order.is_empty() {
+        return .None
     }
-    decoded
+    .Some(sanitize_state(move decoded_cur))
+}
+
+pub fn decode_state(json_str: str, fallback_now_ts: i64, fallback_seed: u64) -> LearnerState {
+    match try_decode_state(json_str) {
+        .Some(st) => st,
+        .None => LearnerState.new(fallback_now_ts, fallback_seed),
+    }
 }

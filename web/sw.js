@@ -1,6 +1,6 @@
 // ChiRen (血練) Offline Service Worker
-// Bump CACHE_VERSION whenever surface.wasm, host/*, or app.js changes.
-const CACHE_VERSION = 'chiren-v6'
+// Bump CACHE_VERSION whenever surface.wasm, host/*, index.html, or app.js changes.
+const CACHE_VERSION = 'chiren-v7'
 const AUDIO_CACHE = 'chiren-audio-v1'
 const PRECACHE = [
   './',
@@ -9,6 +9,7 @@ const PRECACHE = [
   './manifest.json',
   './audio/manifest.json',
   './surface.wasm',
+  './og-card.png',
   './host/abi.js',
   './host/editor.js',
   './host/host.js',
@@ -20,12 +21,13 @@ const PRECACHE = [
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
+  './icons/apple-touch-icon.png',
 ]
 
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_VERSION)
-    // Cache core assets individually so missing optional files during early dev don't break install.
+    // Cache core assets individually so missing optional files during dev never break install.
     await Promise.allSettled(
       PRECACHE.map(async url => {
         try {
@@ -34,8 +36,15 @@ self.addEventListener('install', event => {
         } catch {}
       }),
     )
-    await self.skipWaiting()
+    // Do NOT call self.skipWaiting() automatically here so active sessions never
+    // tear down mid-drill; app.js prompts the user and sends { type: 'SKIP_WAITING' }.
   })())
+})
+
+self.addEventListener('message', event => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting()
+  }
 })
 
 self.addEventListener('activate', event => {
@@ -56,8 +65,8 @@ self.addEventListener('fetch', event => {
   const url = new URL(request.url)
 
   // Cache-first runtime caching for pre-generated VOICEVOX MP3 clips.
-  // Clips are content-addressed by FNV-1a hash and cached lazily as heard so
-  // first-load stays tiny while every heard word works offline forever.
+  // Clips are content-addressed by FNV-1a hash and cached lazily as heard/preloaded
+  // so first-load stays tiny while every heard word works offline forever.
   if (
     url.origin === self.location.origin &&
     url.pathname.includes('/audio/') &&

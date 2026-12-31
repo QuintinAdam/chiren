@@ -1,0 +1,138 @@
+namespace chiren_core
+
+// Statistical benchmark suite for ChiRen's pure-Blood learning engine (`blood bench`).
+// Dead-stripped automatically from WebAssembly release builds (`0` WASM imports, zero size cost).
+
+priv const BENCH_TS: i64 = 1_767_139_200i64
+
+/// Measures FSRS-6 21-parameter review_card + retrievability throughput across all 4 ratings.
+pub fn bench_fsrs6_review(mut b: std.perf.Bencher) -> u64 {
+    let base_card = fresh_card(1, .Listen, BENCH_TS)
+    let (seeded_card, _) = review_card(base_card, .Good, BENCH_TS, DEFAULT_RETENTION)
+    let now_ts = BENCH_TS + (5 * DAY_SECS)
+    let ratings: [Rating; 4] = [.Again, .Hard, .Good, .Easy]
+    let step_idx: u64 = 0u64
+    let acc: u64 = 0u64
+    while b.step() {
+        let r = ratings[step_idx & 3u64]
+        step_idx = step_idx.wrapping_add(1u64)
+        let ret = retrievability(seeded_card, now_ts)
+        let (next, iv) = review_card(seeded_card, r, now_ts, DEFAULT_RETENTION)
+        let bits = iv.wrapping_add((ret * 1000.0).to_u64()).wrapping_add(next.reps)
+        acc = acc.wrapping_add(bits.black_box())
+    }
+    acc
+}
+
+/// Measures full yield-based non-gojuon unlock convergence across all 916 Hiragana + Katakana words.
+pub fn bench_unlock_convergence_916(mut b: std.perf.Bencher) -> u64 {
+    let lex = build_lexicon()
+    let acc: u64 = 0u64
+    while b.step() {
+        let state = LearnerState.new(BENCH_TS, 1)
+        state.settings.include_katakana = true
+        let unlocked: u64 = 0u64
+        let step: u64 = 0u64
+        loop {
+            if step > 220u64 { break }
+            let res = try_unlock_next(lex, mut state, BENCH_TS + step.to_i64() * DAY_SECS, true)
+            if res.is_none() { break }
+            unlocked += 1
+            step += 1
+        }
+        acc = acc.wrapping_add(unlocked.black_box())
+    }
+    acc
+}
+
+/// Measures same-start real-word distractor generation on a ~300-word mid-journey readable pool.
+pub fn bench_distractor_generation(mut b: std.perf.Bencher) -> u64 {
+    let lex = build_lexicon()
+    let state = LearnerState.new(BENCH_TS, 7)
+    for k in 0u64..28u64 {
+        let _ = try_unlock_next(lex, mut state, BENCH_TS + k.to_i64() * DAY_SECS, true)
+    }
+    let pool = readable_words(lex, state)
+    let pickable: Vec<Word> = []
+    for w in pool {
+        if is_pickable(pool, w, false) {
+            pickable.push(w.clone())
+        }
+    }
+    let cfg = OptionConfig { wrong_count: 3, allow_none: true, require_distinct_gloss: false }
+    let rng = std.rand.seeded(4242u64)
+    let idx: u64 = 0u64
+    let acc: u64 = 0u64
+    while b.step() {
+        let target = pickable[idx % pickable.len()].clone()
+        idx = idx.wrapping_add(1u64)
+        let (opts, corr) = generate_options(pool, target, cfg, mut rng)
+        acc = acc.wrapping_add((opts.len() ^ corr).black_box())
+    }
+    acc
+}
+
+/// Measures full 12-item daily session composition (due FSRS cards, AudioPick/KanaBuild/SpeakCheck,
+/// font rotation, tile banks, and starting-kana interleaving).
+pub fn bench_session_compose(mut b: std.perf.Bencher) -> u64 {
+    let lex = build_lexicon()
+    let base_state = LearnerState.new(BENCH_TS, 99)
+    for k in 0u64..18u64 {
+        let _ = try_unlock_next(lex, mut base_state, BENCH_TS + k.to_i64() * DAY_SECS, true)
+    }
+    let pool = readable_words(lex, base_state)
+    let due_past = BENCH_TS - (2 * DAY_SECS)
+    for i in 0u64..16u64 {
+        if i < pool.len() {
+            let sk: Skill = match i % 3u64 {
+                0 => .Listen,
+                1 => .Read,
+                _ => .Speak,
+            }
+            let (c, _) = review_card(fresh_card(pool[i].id, sk, due_past), .Good, due_past, DEFAULT_RETENTION)
+            c.due_ts = due_past
+            base_state.cards.push(move c)
+        }
+    }
+    let seed: u64 = 100u64
+    let acc: u64 = 0u64
+    while b.step() {
+        let st = base_state.clone()
+        seed = seed.wrapping_add(1u64)
+        let sess = start_session(lex, mut st, BENCH_TS + (30 * DAY_SECS), seed)
+        acc = acc.wrapping_add(sess.items.len().black_box())
+    }
+    acc
+}
+
+/// Measures full JSON state encode + decode round-trip throughput (MB/s) on a realistic multi-day state.
+pub fn bench_json_state_roundtrip(mut b: std.perf.Bencher) -> u64 {
+    let lex = build_lexicon()
+    let state = LearnerState.new(BENCH_TS, 13)
+    for k in 0u64..12u64 {
+        let _ = try_unlock_next(lex, mut state, BENCH_TS + k.to_i64() * DAY_SECS, true)
+    }
+    let now_ts = BENCH_TS + (15 * DAY_SECS)
+    let sess = start_session(lex, mut state, now_ts, 777)
+    for item in sess.items {
+        if item.exercise == .KanaMeet {
+            let _ = submit_answer(lex, mut state, item, 0, .None, 2000, now_ts)
+        } else if item.exercise == .KanaBuild {
+            let _ = submit_build_answer(lex, mut state, item, item.units, 2600, now_ts)
+        } else if item.exercise == .SpeakCheck {
+            let _ = submit_answer(lex, mut state, item, 0, .Some(.Good), 1500, now_ts)
+        } else {
+            let _ = submit_answer(lex, mut state, item, item.correct_option_idx, .None, 1700, now_ts)
+        }
+    }
+    let sample_json = encode_state(state)
+    b.set_bytes_per_iter(sample_json.len())
+    let acc: u64 = 0u64
+    while b.step() {
+        let encoded = encode_state(state)
+        let restored = decode_state(encoded, now_ts, 1)
+        let sig = encoded.len().wrapping_add(restored.cards.len()).wrapping_add(restored.attempts.len())
+        acc = acc.wrapping_add(sig.black_box())
+    }
+    acc
+}

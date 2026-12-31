@@ -29,6 +29,7 @@ pub enum Skill {
 pub enum Exercise {
     KanaMeet
     AudioPick
+    KanaBuild
     ReadingPick
     MeaningPick
     SpeakCheck
@@ -181,6 +182,7 @@ pub struct SessionItem {
     pub option_font_idx: u8
     pub options: Vec<PickOption>
     pub correct_option_idx: u64
+    pub tiles: Vec<str>
     pub is_graded: bool
     pub meet_symbol: str
     pub meet_rule: str
@@ -249,6 +251,38 @@ pub struct ConstellationMap {
     pub next_gain: u64
 }
 
+pub const VOICE_SHUFFLE: u8 = 0
+pub const VOICE_TSUMUGI: u8 = 1
+pub const VOICE_TAKEHIRO: u8 = 2
+pub const VOICE_SYSTEM: u8 = 3
+
+pub const WORDS_FILTER_ALL: u8 = 0
+pub const WORDS_FILTER_HIRA: u8 = 1
+pub const WORDS_FILTER_KATA: u8 = 2
+pub const WORDS_FILTER_WEAK: u8 = 3
+
+pub const WORDS_SORT_WEAKEST: u8 = 0
+pub const WORDS_SORT_DUE: u8 = 1
+pub const WORDS_SORT_RECENT: u8 = 2
+pub const WORDS_SORT_MASTERED: u8 = 3
+
+@derive(Eq)
+pub struct ConfusionPair {
+    pub a: str
+    pub b: str
+    pub count: u64
+}
+
+@derive(Eq)
+pub struct WordStrength {
+    pub word: Word
+    pub retrievability_pct: u64
+    pub due_in_days: i64
+    pub reps: u64
+    pub exposure_count: u64
+    pub is_weak: bool
+}
+
 @derive(Copy, Eq, std.Json)
 pub struct Settings {
     pub dark_mode: bool = true
@@ -256,6 +290,9 @@ pub struct Settings {
     pub tts_rate: f64 = 0.95
     pub session_length: u64 = 12
     pub sound_effects: bool = true
+    pub voice_mode: u8 = 0
+    pub quiet_mode: bool = false
+    pub daily_goal: u64 = 12
 }
 
 @derive(Eq)
@@ -278,6 +315,8 @@ pub struct StatsSummary {
     pub total_kata_units: u64
     pub streak_days: u64
     pub total_reviews: u64
+    pub today_reviews: u64
+    pub daily_goal: u64
     pub accuracy_pct: u64
     pub ms_per_mora_hira: f64
     pub ms_per_mora_kata: f64
@@ -306,4 +345,7 @@ pub struct LearnerState {
     pub unlocks_today_count: u64
     pub last_unlock_ts: Option<i64>
     pub pending_meets: Vec<str>
+    pub tz_offset_secs: i64 = 0
+    pub today_day: i64 = -1
+    pub today_reviews: u64 = 0
 }

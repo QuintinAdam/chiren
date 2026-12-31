@@ -1,0 +1,146 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.ref_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  BLOOD_VERSION: "0.0.28"
+  BLOOD_SHA256: "6722f48ec0407017595c0539682077132385607710f1657e3766884a6483365b"
+
+jobs:
+  check-test-wasm:
+    name: Blood check, lint, test, bench & WASM build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install Clang and lld (wasm-ld)
+        run: |
+          set -euo pipefail
+          sudo DEBIAN_FRONTEND=noninteractive apt-get \
+            -o Acquire::Retries=3 \
+            -o Acquire::http::Timeout=30 \
+            -o Acquire::https::Timeout=30 \
+            update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get \
+            -o Acquire::Retries=3 \
+            -o Acquire::http::Timeout=30 \
+            -o Acquire::https::Timeout=30 \
+            install -y -qq --no-install-recommends clang lld jq
+
+      - name: Cache Blood toolchain & package store
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/blood
+            ~/.blood/toolchains/v0.0.28
+          key: blood-${{ env.BLOOD_VERSION }}-linux-x86_64-${{ hashFiles('package.lock') }}
+          restore-keys: |
+            blood-${{ env.BLOOD_VERSION }}-linux-x86_64-
+
+      - name: Install Blood v${{ env.BLOOD_VERSION }}
+        run: |
+          set -euo pipefail
+          tc_dir="$HOME/.blood/toolchains/v${BLOOD_VERSION}"
+          if [[ ! -x "$tc_dir/blood" ]]; then
+            archive="$RUNNER_TEMP/blood-${BLOOD_VERSION}-linux-x86_64.tar.gz"
+            curl --fail --location --retry 3 --max-time 180 \
+              "https://github.com/anomalyco/blood/releases/download/v${BLOOD_VERSION}/blood-${BLOOD_VERSION}-linux-x86_64.tar.gz" \
+              -o "$archive"
+            echo "${BLOOD_SHA256}  ${archive}" | sha256sum -c -
+            mkdir -p "$tc_dir"
+            tar -xzf "$archive" -C "$tc_dir"
+            chmod 755 "$tc_dir/blood"
+          fi
+          echo "$tc_dir" >> "$GITHUB_PATH"
+          {
+            echo "BLOOD_CC=$(command -v clang)"
+            echo "BLOOD_WASM_LD=$(command -v wasm-ld)"
+            echo "BLOOD_CACHE_DIR=$HOME/.cache/blood"
+            echo "BLOOD_DB=$RUNNER_TEMP/blood-store"
+          } >> "$GITHUB_ENV"
+
+      - name: Verify toolchain & fetch locked packages
+        run: |
+          set -euo pipefail
+          blood --version
+          clang --version | head -n 1
+          wasm-ld --version | head -n 1
+          blood pkg fetch --frozen
+
+      - name: Blood check & lint
+        run: |
+          set -euo pipefail
+          blood check
+          blood lint
+
+      - name: Blood test (unit, pkg/verify properties & model check, headless UI)
+        run: |
+          set -euo pipefail
+          blood test
+
+      - name: Blood bench smoke run
+        run: |
+          set -euo pipefail
+          blood bench --samples 3 --warmup-ms 20 --min-ms 10
+
+      - name: Build WebAssembly PWA cdylib & verify 0 imports
+        run: |
+          set -euo pipefail
+          ./scripts/build-web.sh
+          python3 - <<'PY'
+          import pathlib, sys
+          data = pathlib.Path("web/surface.wasm").read_bytes()
+          assert data[:4] == b"\x00asm", "invalid WASM magic"
+          pos = 8
+          imports = 0
+          while pos < len(data):
+              sec = data[pos]; pos += 1
+              size = 0; shift = 0
+              while True:
+                  b = data[pos]; pos += 1
+                  size |= (b & 0x7f) << shift
+                  if not (b & 0x80):
+                      break
+                  shift += 7
+              if sec == 2:
+                  p = pos; cnt = 0; sh = 0
+                  while p < pos + size:
+                      b = data[p]; p += 1
+                      cnt |= (b & 0x7f) << sh
+                      if not (b & 0x80):
+                          break
+                      sh += 7
+                  imports = cnt
+                  break
+              pos += size
+          print(f"web/surface.wasm: {len(data)} bytes raw, {imports} imports")
+          if imports != 0:
+              sys.exit(f"expected 0 WASM imports, got {imports}")
+          PY
+
+      - name: Validate web JS, JSON & shell scripts
+        run: |
+          set -euo pipefail
+          node --check web/app.js
+          node --check web/sw.js
+          node --check web/host/host.js
+          jq . web/manifest.json > /dev/null
+          jq . web/audio/manifest.json > /dev/null
+          bash -n scripts/build-web.sh
+          bash -n scripts/build-desktop.sh
+          bash -n scripts/bundle-macos-app.sh

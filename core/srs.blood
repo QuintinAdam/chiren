@@ -12,6 +12,7 @@ pub const FSRS_PARAMS: [f64; 21] = [
 pub const STABILITY_MIN: f64 = 0.001
 pub const MAX_INTERVAL_DAYS: u64 = 36_500
 pub const DAY_SECS: i64 = 86_400
+pub const ROLLOVER_OFFSET_SECS: i64 = 14_400
 pub const DEFAULT_RETENTION: f64 = 0.90
 
 pub const CARD_STATE_NEW: u8 = 0
@@ -21,20 +22,35 @@ pub const DEFAULT_MS_PER_MORA: f64 = 900.0
 pub const SLOW_RATIO: f64 = 1.4
 pub const FAST_RATIO: f64 = 0.7
 
-pub fn day_index(ts: i64) -> i64 {
-    if ts >= 0 {
-        ts / DAY_SECS
+/// Computes the learner day index using a 4:00 AM local-time rollover so late-evening
+/// study sessions never split streaks or FSRS daily review caps across midnight.
+pub fn local_day_index(ts: i64, tz_offset_secs: i64) -> i64 {
+    let shifted = ts + tz_offset_secs - ROLLOVER_OFFSET_SECS
+    if shifted >= 0 {
+        shifted / DAY_SECS
     } else {
-        (ts - DAY_SECS + 1) / DAY_SECS
+        (shifted - DAY_SECS + 1) / DAY_SECS
     }
 }
 
+pub fn local_same_day(a: i64, b: i64, tz_offset_secs: i64) -> bool {
+    local_day_index(a, tz_offset_secs) == local_day_index(b, tz_offset_secs)
+}
+
+pub fn local_day_end_ts(ts: i64, tz_offset_secs: i64) -> i64 {
+    (local_day_index(ts, tz_offset_secs) + 1) * DAY_SECS - tz_offset_secs + ROLLOVER_OFFSET_SECS
+}
+
+pub fn day_index(ts: i64) -> i64 {
+    local_day_index(ts, 0)
+}
+
 pub fn same_day(a: i64, b: i64) -> bool {
-    day_index(a) == day_index(b)
+    local_same_day(a, b, 0)
 }
 
 pub fn day_end_ts(ts: i64) -> i64 {
-    (day_index(ts) + 1) * DAY_SECS
+    local_day_end_ts(ts, 0)
 }
 
 pub fn rating_num(r: Rating) -> u64 {
@@ -208,12 +224,18 @@ pub fn review_card(card: Card, rating: Rating, now_ts: i64, desired_retention: f
     (updated, interval_days)
 }
 
-/// Checks the review-vs-exposure invariant: due by end of learner day AND not already reviewed today.
-pub fn can_review_today(card: Card, now_ts: i64) -> bool {
-    if card.last_review_ts is .Some(last_ts) && same_day(last_ts, now_ts) {
+/// Checks the review-vs-exposure invariant in a specific local timezone (4:00 AM rollover):
+/// due by end of learner day AND not already reviewed today.
+pub fn can_review_today_tz(card: Card, now_ts: i64, tz_offset_secs: i64) -> bool {
+    if card.last_review_ts is .Some(last_ts) && local_same_day(last_ts, now_ts, tz_offset_secs) {
         return false
     }
-    card.state == CARD_STATE_NEW || card.due_ts < day_end_ts(now_ts)
+    card.state == CARD_STATE_NEW || card.due_ts < local_day_end_ts(now_ts, tz_offset_secs)
+}
+
+/// Checks the review-vs-exposure invariant at UTC offset 0 (4:00 AM rollover).
+pub fn can_review_today(card: Card, now_ts: i64) -> bool {
+    can_review_today_tz(card, now_ts, 0)
 }
 
 pub fn onset_base_ms(exercise: Exercise) -> u64 {
@@ -222,6 +244,7 @@ pub fn onset_base_ms(exercise: Exercise) -> u64 {
         .ReadingPick => 600,
         .AudioPick => 900,
         .MeaningPick => 1000,
+        .KanaBuild => 1400,
         .KanaMeet => 600,
     }
 }
@@ -254,8 +277,8 @@ pub fn grade_response(correct: bool, hint_level: u8, actual_ms: u64, expected: u
     }
 }
 
-/// Deterministic FSRS replay over an attempt log (proves replay invariance).
-pub fn replay_attempts(attempts: [Attempt]) -> Vec<Card> {
+/// Deterministic FSRS replay over an attempt log in a given timezone (proves replay invariance).
+pub fn replay_attempts_tz(attempts: [Attempt], tz_offset_secs: i64) -> Vec<Card> {
     let cards: Vec<Card> = []
     for att in attempts {
         if att.is_exposure || att.exercise == .KanaMeet {
@@ -271,13 +294,18 @@ pub fn replay_attempts(attempts: [Attempt]) -> Vec<Card> {
             },
         }
         let cur = cards[idx].clone()
-        if can_review_today(cur, att.ts) {
+        if can_review_today_tz(cur, att.ts, tz_offset_secs) {
             let (next, _) = review_card(cur, att.rating, att.ts, DEFAULT_RETENTION)
             next.last_exercise = .Some(att.exercise)
             let _ = std.mem.replace(mut cards[idx], move next)
         }
     }
     cards
+}
+
+/// Deterministic FSRS replay over an attempt log at UTC offset 0.
+pub fn replay_attempts(attempts: [Attempt]) -> Vec<Card> {
+    replay_attempts_tz(attempts, 0)
 }
 
 pub fn find_card_index(cards: [Card], word_id: u64, skill: Skill) -> Option<u64> {

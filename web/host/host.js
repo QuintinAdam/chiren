@@ -963,6 +963,34 @@ export async function start(opts = {}) {
   if (renRes.status === 'rejected') { removeCreatedOverlays(); throw renRes.reason }
   if (startupLoss) { destroyRenderer(); removeCreatedOverlays(); throw startupLoss }
   const bytes = wasmRes.value
+  const wasmBytes = bytes.byteLength
+  let wasmImports = 0
+  try {
+    const u8 = new Uint8Array(bytes)
+    let pos = 8
+    while (pos < u8.length) {
+      const sec = u8[pos++]
+      let size = 0, shift = 0
+      while (pos < u8.length) {
+        const b = u8[pos++]
+        size |= (b & 0x7f) << shift
+        if (!(b & 0x80)) break
+        shift += 7
+      }
+      if (sec === 2) {
+        let p = pos, cnt = 0, sh = 0
+        while (p < pos + size && p < u8.length) {
+          const b = u8[p++]
+          cnt |= (b & 0x7f) << sh
+          if (!(b & 0x80)) break
+          sh += 7
+        }
+        wasmImports = cnt
+        break
+      }
+      pos += size
+    }
+  } catch {}
   const [kind, draw] = renRes.value
   let width = 0, height = fixedHeight || posFinite(surface.clientHeight) || 134
   let scale = 1, serial = 0, sendSeq = 0, raf = 0, timer = 0, pointer = null, pointerCaptured = false
@@ -996,7 +1024,7 @@ export async function start(opts = {}) {
   let ui
   try {
     ui = await openWindow(bytes, posFinite(surface.clientWidth), height, matchMedia('(prefers-reduced-motion: reduce)').matches)
-    if (typeof opts?.onWindowOpen === 'function') opts.onWindowOpen(ui)
+    if (typeof opts?.onWindowOpen === 'function') opts.onWindowOpen(ui, { kind, wasmBytes, wasmImports })
   } catch (err) {
     destroyRenderer()
     removeCreatedOverlays()
@@ -1425,6 +1453,8 @@ export async function start(opts = {}) {
     teardown.announce = announcer.announce
     teardown.ui = ui
     teardown.kind = kind
+    teardown.wasmBytes = wasmBytes
+    teardown.wasmImports = wasmImports
     teardown.send = send
     teardown.repaint = () => {
       if (lastFrame && !tornDown && !ui.dead && width > 0 && height > 0) paint(lastFrame)
@@ -1438,7 +1468,7 @@ export async function start(opts = {}) {
     if (!showLabels) applyLabelsVis()
     resize()
     if (typeof opts?.onReady === 'function') {
-      opts.onReady({ ui, kind, send, repaint: teardown.repaint, teardown })
+      opts.onReady({ ui, kind, wasmBytes, wasmImports, send, repaint: teardown.repaint, teardown })
     }
     return teardown
   } catch (err) {

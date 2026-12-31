@@ -1,0 +1,222 @@
+namespace chiren_ui
+
+// Readable Word Library: browse ONLY unlocked readable words (NEVER gojuon order!).
+// Filtered by script or weak status; sorted by Weakest, Due Soon, Recently Practiced, or Mastered.
+
+priv fn due_badge_text(ws: chiren_core.WordStrength) -> str {
+    if ws.reps == 0 {
+        if ws.exposure_count > 0 { "Seen" } else { "New" }
+    } else if ws.due_in_days <= 0 {
+        "Due"
+    } else {
+        "in ${ws.due_in_days}d"
+    }
+}
+
+priv fn strength_bar_color(ws: chiren_core.WordStrength, p: Palette) -> ui.Color {
+    if ws.reps == 0 {
+        p.border_strong
+    } else if ws.retrievability_pct >= 85 {
+        p.ok
+    } else if ws.retrievability_pct >= 60 {
+        p.warn
+    } else {
+        p.danger
+    }
+}
+
+pub fn draw_words_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
+    let rows = chiren_core.list_readable_words(s.lex, s.state, s.now_ts, s.words_filter, s.words_sort)
+    let total = rows.len()
+    let shown = if total < s.words_page_limit { total } else { s.words_page_limit }
+
+    let heading_st = v.style(ui.Style {
+        color: .Some(p.ink),
+        font: ui.Font.sized(28.0, FACE_SERIF),
+    })
+    let sub_st = v.style(ui.Style {
+        color: .Some(p.muted),
+        font: ui.Font.sized(14.0, FACE_SERIF_ITALIC),
+    })
+    let mono_lbl = v.style(ui.Style {
+        color: .Some(p.subtle),
+        font: ui.Font.sized(11.0, FACE_MONO),
+    })
+    let pill_on = ui.Style {
+        bg: .Some(p.press),
+        color: .Some(p.press_ink),
+        radius: 8.0,
+        font: ui.Font.aligned(12.0, FACE_UI_SEMI, .Center),
+    }
+    let pill_off = ui.Style {
+        bg: .Some(p.surface),
+        hover_bg: .Some(p.surface_hover),
+        pressed_bg: .Some(p.surface_pressed),
+        border: .Some(p.border),
+        border_w: 1.0,
+        radius: 8.0,
+        color: .Some(p.muted),
+        font: ui.Font.aligned(12.0, FACE_UI_MED, .Center),
+    }
+    let sort_on = ui.Style {
+        bg: .Some(p.accent),
+        color: .Some(p.accent_ink),
+        radius: 8.0,
+        font: ui.Font.aligned(11.5, FACE_MONO, .Center),
+    }
+    let sort_off = ui.Style {
+        bg: .Some(p.surface),
+        hover_bg: .Some(p.surface_hover),
+        pressed_bg: .Some(p.surface_pressed),
+        border: .Some(p.border),
+        border_w: 1.0,
+        radius: 8.0,
+        color: .Some(p.ink),
+        font: ui.Font.aligned(11.5, FACE_MONO, .Center),
+    }
+    let more_btn = ui.Style {
+        bg: .Some(p.surface),
+        hover_bg: .Some(p.surface_hover),
+        pressed_bg: .Some(p.surface_pressed),
+        border: .Some(p.border),
+        border_w: 1.0,
+        radius: 10.0,
+        color: .Some(p.ink),
+        font: ui.Font.aligned(14.0, FACE_UI_MED, .Center),
+    }
+
+    v.col("words_body", ui.Box { gap: 12.0 }) { mut v =>
+        v.col("words_hdr", ui.Box { gap: 4.0 }) { mut v =>
+            v.text_box("w_title", "Readable Words", .Fill, .Hug, heading_st)
+            v.text_box("w_sub", "${total} unlocked words · tap any word to hear VOICEVOX.", .Fill, .Hug, sub_st)
+        }
+
+        // Filter pills: All | Hira | Kata | Weak
+        v.row("words_filters", ui.Box { gap: 6.0 }) { mut v =>
+            let f = s.words_filter
+            draw_centered_button(mut v, "wf_all", "All", .Fill, .Fixed { pt: 38.0 }, if f == chiren_core.WORDS_FILTER_ALL { pill_on } else { pill_off }, .SetWordsFilter { filter: chiren_core.WORDS_FILTER_ALL })
+            draw_centered_button(mut v, "wf_hira", "Hira", .Fill, .Fixed { pt: 38.0 }, if f == chiren_core.WORDS_FILTER_HIRA { pill_on } else { pill_off }, .SetWordsFilter { filter: chiren_core.WORDS_FILTER_HIRA })
+            draw_centered_button(mut v, "wf_kata", "Kata", .Fill, .Fixed { pt: 38.0 }, if f == chiren_core.WORDS_FILTER_KATA { pill_on } else { pill_off }, .SetWordsFilter { filter: chiren_core.WORDS_FILTER_KATA })
+            draw_centered_button(mut v, "wf_weak", "Weak", .Fill, .Fixed { pt: 38.0 }, if f == chiren_core.WORDS_FILTER_WEAK { pill_on } else { pill_off }, .SetWordsFilter { filter: chiren_core.WORDS_FILTER_WEAK })
+        }
+
+        // Sort pills: Weakest | Due | Recent | Mastered (NEVER gojuon!)
+        v.col("words_sort_wrap", ui.Box { gap: 6.0 }) { mut v =>
+            v.text_box("ws_lbl", "SORT BY MEMORY (NEVER GOJUON)", .Fill, .Hug, mono_lbl)
+            v.row("words_sorts", ui.Box { gap: 6.0 }) { mut v =>
+                let sm = s.words_sort
+                draw_centered_button(mut v, "ws_weak", "Weakest", .Fill, .Fixed { pt: 36.0 }, if sm == chiren_core.WORDS_SORT_WEAKEST { sort_on } else { sort_off }, .SetWordsSort { sort: chiren_core.WORDS_SORT_WEAKEST })
+                draw_centered_button(mut v, "ws_due", "Due", .Fill, .Fixed { pt: 36.0 }, if sm == chiren_core.WORDS_SORT_DUE { sort_on } else { sort_off }, .SetWordsSort { sort: chiren_core.WORDS_SORT_DUE })
+                draw_centered_button(mut v, "ws_rec", "Recent", .Fill, .Fixed { pt: 36.0 }, if sm == chiren_core.WORDS_SORT_RECENT { sort_on } else { sort_off }, .SetWordsSort { sort: chiren_core.WORDS_SORT_RECENT })
+                draw_centered_button(mut v, "ws_mas", "Mastered", .Fill, .Fixed { pt: 36.0 }, if sm == chiren_core.WORDS_SORT_MASTERED { sort_on } else { sort_off }, .SetWordsSort { sort: chiren_core.WORDS_SORT_MASTERED })
+            }
+        }
+
+        if total == 0 {
+            let empty_st = v.style(ui.Style {
+                bg: .Some(p.card),
+                border: .Some(p.border),
+                border_w: 1.0,
+                radius: 12.0,
+                pad: ui.Insets.all(18.0),
+            })
+            let body_st = v.style(ui.Style {
+                color: .Some(p.muted),
+                font: ui.Font.sized(14.0, FACE_UI_REG),
+            })
+            let empty_msg = if s.words_filter == chiren_core.WORDS_FILTER_KATA {
+                "Enable Katakana in Practice or Map to unlock loanwords."
+            } else if s.words_filter == chiren_core.WORDS_FILTER_WEAK {
+                "No weak words flagged right now — keep drilling to track recall."
+            } else {
+                "No words match this filter yet."
+            }
+            v.col("words_empty", ui.Box { style: empty_st }) { mut v =>
+                v.text_box("we_txt", empty_msg, .Fill, .Hug, body_st)
+            }
+        } else {
+            let row_st = v.style(ui.Style {
+                bg: .Some(p.card),
+                hover_bg: .Some(p.surface_hover),
+                pressed_bg: .Some(p.surface_pressed),
+                border: .Some(p.border),
+                border_w: 1.0,
+                radius: 10.0,
+                pad: ui.Insets.xy(14.0, 10.0),
+            })
+            let kana_st = v.style(ui.Style {
+                color: .Some(p.ink),
+                font: ui.Font.sized(22.0, kana_face(0)),
+            })
+            let gloss_st = v.style(ui.Style {
+                color: .Some(p.muted),
+                font: ui.Font.sized(13.0, FACE_UI_REG),
+            })
+            let due_st = v.style(ui.Style {
+                color: .Some(p.subtle),
+                font: ui.Font.aligned(11.0, FACE_MONO, .Right),
+            })
+            let due_hot_st = v.style(ui.Style {
+                color: .Some(p.accent),
+                font: ui.Font.aligned(11.0, FACE_MONO, .Right),
+            })
+            let pct_st = v.style(ui.Style {
+                color: .Some(p.subtle),
+                font: ui.Font.aligned(11.0, FACE_TABULAR, .Right),
+            })
+            let track_st = v.style(ui.Style {
+                bg: .Some(p.border),
+                radius: 3.0,
+            })
+
+            v.col("words_list", ui.Box { gap: 8.0 }) { mut v =>
+                for i in 0u64..shown {
+                    let ws = rows[i].clone()
+                    let bar_w: f32 = if ws.reps == 0 {
+                        0.0
+                    } else {
+                        (ws.retrievability_pct.to_f32() / 100.0) * 64.0
+                    }
+                    let fill_st = v.style(ui.Style {
+                        bg: .Some(strength_bar_color(ws, p)),
+                        radius: 3.0,
+                    })
+                    let due_txt = due_badge_text(ws)
+                    let is_due = ws.reps > 0 && ws.due_in_days <= 0
+                    let pct_txt = if ws.reps == 0 { "—" } else { "${ws.retrievability_pct}%" }
+
+                    v.row("word_row_${i}", ui.Box { style: row_st, gap: 10.0, align: .Center, justify: .SpaceBetween }) { mut v =>
+                        v.on_click(.SpeakWordById { word_id: ws.word.id })
+                        v.describe_label("Hear ${ws.word.kana} — ${ws.word.gloss}")
+                        v.col("wr_l_${i}", ui.Box { gap: 2.0 }) { mut v =>
+                            v.text_box("wr_k_${i}", ws.word.kana, .Fill, .Hug, kana_st)
+                            v.text_box("wr_g_${i}", ws.word.gloss, .Fill, .Hug, gloss_st)
+                        }
+                        v.col("wr_r_${i}", ui.Box { w: .Fixed { pt: 76.0 }, gap: 4.0, align: .End }) { mut v =>
+                            v.text_box("wr_d_${i}", due_txt, .Fill, .Hug, if is_due { due_hot_st } else { due_st })
+                            v.stack("wr_bar_${i}", ui.Box { style: track_st, w: .Fixed { pt: 64.0 }, h: .Fixed { pt: 5.0 } }) { mut v =>
+                                if bar_w > 0.5 {
+                                    v.rect("wr_fill_${i}", ui.Box { style: fill_st, w: .Fixed { pt: bar_w }, h: .Fixed { pt: 5.0 } })
+                                }
+                            }
+                            v.text_box("wr_p_${i}", pct_txt, .Fill, .Hug, pct_st)
+                        }
+                    }
+                }
+            }
+
+            if total > shown {
+                let remaining = total - shown
+                draw_centered_button(
+                    mut v,
+                    "words_show_more",
+                    "Show more (${remaining} remaining)",
+                    .Fill,
+                    .Fixed { pt: 46.0 },
+                    more_btn,
+                    .LoadMoreWords,
+                )
+            }
+        }
+    }
+}

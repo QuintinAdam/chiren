@@ -2,30 +2,51 @@
 //
 // Wires Blood's zero-import WebAssembly UI (`surface.wasm`) to:
 //   - Pre-generated 2-voice VOICEVOX neural MP3 audio pack (`./audio/{v0,v1}/<fnv1a64>.mp3`)
-//     with automatic voice shuffling and seamless Web Speech API (`ja-JP`) fallback
+//     with voice mode selection, low-priority clip preloading, /0.95 speed normalization,
+//     and seamless Web Speech API (`ja-JP`) fallback
 //   - Synthesized Instrument-style Web Audio tactile SFX (zero external SFX files)
-//   - `localStorage` state persistence (`chiren.state.v1`)
+//   - `localStorage` state persistence (`chiren.state.v1`) + JSON backup export/import
 //   - Optional progressive SpeechRecognition (`listen_start` / `listen_stop`)
+//   - Live runtime telemetry (`WebGPU` vs `Canvas 2D`, WASM size & 0 imports, audio engine)
 //   - Dynamic `<meta name="theme-color">` syncing (`theme:light` / `theme:dark`)
-//   - Offline PWA Service Worker + `beforeinstallprompt` install button
+//   - Offline PWA Service Worker with graceful "Update ready · Reload" toast
 //
 // Host Action Protocol (newline-delimited lines from `take_host_actions` WASM export):
-//   speak:<rate_tenths>:<kana>   e.g. "speak:9:あめ" (rate 0.9) or "speak:あめ" (rate 0.95)
+//   speak:<rate_tenths>:<kana>    e.g. "speak:9:あめ" (rate 0.9) or "speak:あめ" (rate 0.95)
 //   speak_stop
+//   voice_mode:<0|1|2|3>          0=Shuffle v0/v1, 1=Tsumugi (v0), 2=Takehiro (v1), 3=Browser TTS
+//   preload:<kana1>\t<kana2>...   Prefetch upcoming drill MP3 URLs silently into cache
 //   sfx:<tap|ok|miss|unlock|complete>
 //   save:<single-line-json>
+//   export_state:<json>           Trigger browser download `chiren-backup-YYYY-MM-DD.json`
+//   import_state                  Open file picker and push `import_json:<single-line-json>`
 //   theme:<light|dark>
 //   listen_start
 //   listen_stop
 //   set_voice:<voice_uri>
 //   copy:<text>
+//
+// Host Event Protocol (delivered via `push_host_event` WASM export):
+//   tz:<offset_secs>              Local timezone offset east of UTC (`-getTimezoneOffset() * 60`)
+//   clock_ms:<unix_ms>            Millisecond wall clock (`Date.now()`)
+//   clock:<unix_secs>             Legacy second wall clock (compat)
+//   telemetry:web|<renderer>|<wasm_kb>|<wasm_imports>|<audio_label>
+//   audio_state:<playing|idle>
+//   import_json:<single-line-json>
+//   heard:<transcript>
+//   listen_err:<code>
+//   shortcut:<session|constellation>
 
 import { start } from './host/host.js'
 import { EV } from './host/abi.js'
 
 const STATE_KEY = 'chiren.state.v1'
 const VOICE_KEY = 'chiren.voice.v1'
+const VOICE_MODE_KEY = 'chiren.voice_mode.v1'
 const THEME_KEY = 'chiren.theme.v1'
+const VOICEVOX_BASE_SPEED = 0.95
+const MAX_IMPORT_BYTES = 5 * 1024 * 1024
+const MANIFEST_BOOT_TIMEOUT_MS = 1500
 const THEME_COLORS = {
   light: '#f5f2eb',
   dark: '#141311',
@@ -132,10 +153,18 @@ function fnv1a64Hex(str) {
   return h.toString(16).padStart(16, '0')
 }
 
+function clampVoiceMode(mode) {
+  const n = Number(mode)
+  if (!Number.isFinite(n)) return 0
+  const i = Math.trunc(n)
+  return i >= 0 && i <= 3 ? i : 0
+}
+
 class JapaneseTts {
   constructor() {
     this.voices = []
     this.selectedUri = safeGetStorage(VOICE_KEY) || ''
+    this.voiceMode = clampVoiceMode(safeGetStorage(VOICE_MODE_KEY) ?? 0)
     this.warnedMissing = false
     this.clipSet = new Set()
     this.packVoices = ['v0', 'v1']
@@ -144,19 +173,32 @@ class JapaneseTts {
     this.voiceCursor = Math.floor(Math.random() * 2)
     this.currentAudio = null
     this.playSeq = 0
+    this.playing = false
+    this.preloadedUrls = new Set()
+    this.onStateChange = null
+    this.onPackLoaded = null
 
-    this.loadAudioManifest()
+    this.manifestPromise = this.loadAudioManifest()
     this.refreshVoices()
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.addEventListener?.('voiceschanged', () => this.refreshVoices())
     }
   }
 
+  setPlaying(next) {
+    const val = !!next
+    if (this.playing === val) return
+    this.playing = val
+    try {
+      this.onStateChange?.(val)
+    } catch {}
+  }
+
   async loadAudioManifest() {
-    if (typeof fetch !== 'function') return
+    if (typeof fetch !== 'function') return false
     try {
       const resp = await fetch('./audio/manifest.json')
-      if (!resp.ok) return
+      if (!resp.ok) return false
       const data = await resp.json()
       if (Array.isArray(data?.clips)) {
         this.clipSet = new Set(data.clips)
@@ -169,9 +211,28 @@ class JapaneseTts {
         this.packExt = data.ext
       }
       this.packReady = this.clipSet.size > 0
+      if (this.packReady) {
+        try { this.onPackLoaded?.() } catch {}
+      }
+      return this.packReady
     } catch {
       // Manifest absent or offline before first cache — fall back silently to Web Speech API.
+      return false
     }
+  }
+
+  audioEngineLabel() {
+    if (this.voiceMode === 3) return 'Web Speech API (forced)'
+    if (!this.packReady) return 'Web Speech fallback'
+    const totalClips = this.clipSet.size * this.packVoices.length
+    if (this.voiceMode === 1) return `VOICEVOX Tsumugi (${this.clipSet.size} clips)`
+    if (this.voiceMode === 2) return `VOICEVOX Takehiro (${this.clipSet.size} clips)`
+    return `VOICEVOX 2-voice MP3 (${totalClips} clips)`
+  }
+
+  setVoiceMode(mode) {
+    this.voiceMode = clampVoiceMode(mode)
+    safeSetStorage(VOICE_MODE_KEY, String(this.voiceMode))
   }
 
   refreshVoices() {
@@ -209,9 +270,42 @@ class JapaneseTts {
 
   pickPackVoice() {
     const list = this.packVoices.length ? this.packVoices : ['v0', 'v1']
+    if (this.voiceMode === 1 && list.includes('v0')) return 'v0'
+    if (this.voiceMode === 2 && list.includes('v1')) return 'v1'
     const idx = this.voiceCursor % list.length
     this.voiceCursor = (this.voiceCursor + 1) % list.length
     return list[idx]
+  }
+
+  preloadKanaList(rawList) {
+    if (!this.packReady || this.voiceMode === 3 || typeof fetch !== 'function') return
+    const items = Array.isArray(rawList) ? rawList : String(rawList || '').split('\t')
+    const voices = this.voiceMode === 1
+      ? ['v0']
+      : this.voiceMode === 2
+        ? ['v1']
+        : (this.packVoices.length ? this.packVoices : ['v0', 'v1'])
+
+    for (const raw of items) {
+      const kana = String(raw || '').trim()
+      if (!kana) continue
+      const hash = fnv1a64Hex(kana)
+      if (!this.clipSet.has(hash)) continue
+      for (const vid of voices) {
+        const url = `./audio/${vid}/${hash}.${this.packExt}`
+        if (this.preloadedUrls.has(url)) continue
+        this.preloadedUrls.add(url)
+        try {
+          fetch(url, { priority: 'low', cache: 'default' }).catch(() => {
+            this.preloadedUrls.delete(url)
+          })
+        } catch {
+          fetch(url).catch(() => {
+            this.preloadedUrls.delete(url)
+          })
+        }
+      }
+    }
   }
 
   setVoice(uri) {
@@ -238,12 +332,14 @@ class JapaneseTts {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try { window.speechSynthesis.cancel() } catch {}
     }
+    this.setPlaying(false)
   }
 
-  speakSystemTts(text, clampedRate) {
+  speakSystemTts(text, clampedRate, seq) {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
       this.showMissingVoiceNotice()
       sfx.play('tts_fallback')
+      if (seq === this.playSeq) this.setPlaying(false)
       return false
     }
     const voice = this.pickVoice()
@@ -262,10 +358,21 @@ class JapaneseTts {
           if (!this.refreshVoices().length) this.showMissingVoiceNotice()
         }, 600)
       }
+      utt.onstart = () => {
+        if (seq === this.playSeq) this.setPlaying(true)
+      }
+      utt.onend = () => {
+        if (seq === this.playSeq) this.setPlaying(false)
+      }
+      utt.onerror = () => {
+        if (seq === this.playSeq) this.setPlaying(false)
+      }
+      this.setPlaying(true)
       window.speechSynthesis.speak(utt)
       return true
     } catch {
       sfx.play('tts_fallback')
+      if (seq === this.playSeq) this.setPlaying(false)
       return false
     }
   }
@@ -276,9 +383,12 @@ class JapaneseTts {
     sfx.ensure()
     const clampedRate = Math.min(1.5, Math.max(0.5, Number.isFinite(rate) ? rate : 0.95))
     const hash = fnv1a64Hex(text)
+    const seq = ++this.playSeq
 
-    if (this.clipSet.has(hash) && typeof Audio !== 'undefined') {
-      const seq = ++this.playSeq
+    if (this.voiceMode !== 3 && this.clipSet.has(hash) && typeof Audio !== 'undefined') {
+      // VOICEVOX MP3 clips were pre-synthesized at speedScale=0.95; normalize playbackRate
+      // by / 0.95 so 0.95x plays at crisp natural 1.00x instead of double-slowing to 0.9025x.
+      const mp3Rate = Math.min(1.5, Math.max(0.5, clampedRate / VOICEVOX_BASE_SPEED))
       this.stopAudioElement()
       if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
         try { window.speechSynthesis.cancel() } catch {}
@@ -288,7 +398,7 @@ class JapaneseTts {
       const src = `./audio/${voiceId}/${hash}.${this.packExt}`
       const audio = new Audio(src)
       audio.preload = 'auto'
-      audio.playbackRate = clampedRate
+      audio.playbackRate = mp3Rate
       audio.preservesPitch = true
       if ('mozPreservesPitch' in audio) audio.mozPreservesPitch = true
       if ('webkitPreservesPitch' in audio) audio.webkitPreservesPitch = true
@@ -299,18 +409,20 @@ class JapaneseTts {
         if (fellBack || seq !== this.playSeq) return
         fellBack = true
         if (this.currentAudio === audio) this.currentAudio = null
-        this.speakSystemTts(text, clampedRate)
+        this.speakSystemTts(text, clampedRate, seq)
       }
 
       audio.onloadedmetadata = () => {
         if (seq !== this.playSeq) return
-        try { audio.playbackRate = clampedRate } catch {}
+        try { audio.playbackRate = mp3Rate } catch {}
       }
       audio.onerror = triggerFallback
       audio.onended = () => {
         if (this.currentAudio === audio) this.currentAudio = null
+        if (seq === this.playSeq) this.setPlaying(false)
       }
 
+      this.setPlaying(true)
       try {
         const playPromise = audio.play()
         if (playPromise && typeof playPromise.catch === 'function') {
@@ -323,9 +435,8 @@ class JapaneseTts {
       }
     }
 
-    this.playSeq += 1
     this.stopAudioElement()
-    return this.speakSystemTts(text, clampedRate)
+    return this.speakSystemTts(text, clampedRate, seq)
   }
 
   showMissingVoiceNotice() {
@@ -401,7 +512,7 @@ class OptionalRecognizer {
 const recognizer = new OptionalRecognizer()
 
 // ---------------------------------------------------------------------------
-// 4. Storage, Theme & Host Action Dispatcher
+// 4. Storage, Backup Export/Import, Telemetry & Host Action Dispatcher
 // ---------------------------------------------------------------------------
 
 function safeGetStorage(key) {
@@ -433,13 +544,99 @@ function parseSpeakPayload(rest) {
   return { rate: 0.95, kana: rest }
 }
 
+function localDateStamp() {
+  const d = new Date()
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+
+function downloadStateBackup(jsonText) {
+  const payload = String(jsonText || '').trim()
+  if (!payload) return
+  try {
+    const blob = new Blob([payload + '\n'], { type: 'application/json;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `chiren-backup-${localDateStamp()}.json`
+    a.rel = 'noopener'
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  } catch (err) {
+    console.warn('[ChiRen export_state failed]', err)
+  }
+}
+
+function formatWasmSize(bytes) {
+  if (!Number.isFinite(bytes) || bytes <= 0) return 'unknown'
+  return `${Math.round(bytes / 1024)} KB`
+}
+
 let activeBridge = null
+let runtimeInfo = { kind: 'Canvas 2D', wasmBytes: 0, wasmImports: 0 }
+
+function buildTelemetryEvent(info = runtimeInfo) {
+  const renderer = info?.kind || 'Canvas 2D'
+  const wasmKb = formatWasmSize(info?.wasmBytes || 0)
+  const wasmImports = Number.isFinite(info?.wasmImports) ? info.wasmImports : 0
+  const audioLabel = tts.audioEngineLabel()
+  return `telemetry:web|${renderer}|${wasmKb}|${wasmImports}|${audioLabel}`
+}
 
 function deliverHostEvent(evtStr) {
   if (!activeBridge || !activeBridge.ui || activeBridge.ui.dead) return
   if (activeBridge.ui.pushHostEvent(evtStr)) {
     activeBridge.send(EV.tick)
   }
+}
+
+tts.onStateChange = playing => {
+  deliverHostEvent(playing ? 'audio_state:playing' : 'audio_state:idle')
+}
+
+tts.onPackLoaded = () => {
+  if (activeBridge) deliverHostEvent(buildTelemetryEvent(runtimeInfo))
+}
+
+function setupImportPicker() {
+  const input = document.getElementById('import-state-input')
+  if (!input) return
+  input.addEventListener('change', async () => {
+    const file = input.files?.[0]
+    input.value = ''
+    if (!file) return
+    if (file.size === 0 || file.size > MAX_IMPORT_BYTES) {
+      deliverHostEvent('import_json:')
+      return
+    }
+    try {
+      const raw = (await file.text()).trim()
+      if (!raw) {
+        deliverHostEvent('import_json:')
+        return
+      }
+      let singleLine = raw
+      try {
+        singleLine = JSON.stringify(JSON.parse(raw))
+      } catch {
+        singleLine = raw.replace(/[\r\n]+/g, ' ')
+      }
+      deliverHostEvent(`import_json:${singleLine}`)
+    } catch {
+      deliverHostEvent('import_json:')
+    }
+  })
+}
+
+function openImportPicker() {
+  const input = document.getElementById('import-state-input')
+  if (!input) return
+  input.value = ''
+  input.click()
 }
 
 function dispatchHostActions(raw) {
@@ -452,10 +649,19 @@ function dispatchHostActions(raw) {
       tts.speak(kana, rate)
     } else if (line === 'speak_stop') {
       tts.stop()
+    } else if (line.startsWith('voice_mode:')) {
+      tts.setVoiceMode(line.slice(11).trim())
+      if (activeBridge) deliverHostEvent(buildTelemetryEvent(runtimeInfo))
+    } else if (line.startsWith('preload:')) {
+      tts.preloadKanaList(line.slice(8))
     } else if (line.startsWith('sfx:')) {
       sfx.play(line.slice(4).trim())
     } else if (line.startsWith('save:')) {
       safeSetStorage(STATE_KEY, line.slice(5))
+    } else if (line.startsWith('export_state:')) {
+      downloadStateBackup(line.slice(13))
+    } else if (line === 'import_state') {
+      openImportPicker()
     } else if (line.startsWith('theme:')) {
       applyTheme(line.slice(6).trim())
     } else if (line === 'listen_start') {
@@ -471,10 +677,65 @@ function dispatchHostActions(raw) {
 }
 
 // ---------------------------------------------------------------------------
-// 5. PWA Install Prompt, Voice Notice & Service Worker
+// 5. PWA Install Prompt, Voice Notice, Backup Picker & Graceful SW Updates
 // ---------------------------------------------------------------------------
 
+function setupServiceWorkerUpdates() {
+  if (!('serviceWorker' in navigator)) return
+  const secure = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1'
+  if (!secure) return
+
+  const toast = document.getElementById('update-toast')
+  const reloadBtn = document.getElementById('update-reload-btn')
+  const dismissBtn = document.getElementById('update-dismiss-btn')
+  let waitingWorker = null
+  let reloading = false
+
+  const showUpdateToast = worker => {
+    if (!worker || !toast) return
+    waitingWorker = worker
+    toast.hidden = false
+  }
+
+  reloadBtn?.addEventListener('click', () => {
+    if (!waitingWorker) return
+    if (toast) toast.hidden = true
+    try {
+      waitingWorker.postMessage({ type: 'SKIP_WAITING' })
+    } catch {
+      location.reload()
+    }
+  })
+
+  dismissBtn?.addEventListener('click', () => {
+    if (toast) toast.hidden = true
+  })
+
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (reloading) return
+    reloading = true
+    location.reload()
+  })
+
+  navigator.serviceWorker.register('./sw.js').then(reg => {
+    if (reg.waiting && navigator.serviceWorker.controller) {
+      showUpdateToast(reg.waiting)
+    }
+    reg.addEventListener('updatefound', () => {
+      const installing = reg.installing
+      if (!installing) return
+      installing.addEventListener('statechange', () => {
+        if (installing.state === 'installed' && navigator.serviceWorker.controller) {
+          showUpdateToast(reg.waiting || installing)
+        }
+      })
+    })
+  }).catch(() => {})
+}
+
 function setupPwaChrome() {
+  setupImportPicker()
+
   const dismissBtn = document.getElementById('voice-notice-dismiss')
   dismissBtn?.addEventListener('click', () => {
     const notice = document.getElementById('voice-notice')
@@ -505,9 +766,15 @@ function setupPwaChrome() {
   window.addEventListener('pointerdown', unlock, { once: true, passive: true })
   window.addEventListener('keydown', unlock, { once: true, passive: true })
 
-  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
-    navigator.serviceWorker.register('./sw.js').catch(() => {})
-  }
+  setupServiceWorkerUpdates()
+}
+
+function readBootShortcutAction() {
+  try {
+    const action = new URLSearchParams(location.search).get('action')
+    if (action === 'session' || action === 'constellation') return action
+  } catch {}
+  return null
 }
 
 // ---------------------------------------------------------------------------
@@ -521,16 +788,32 @@ async function boot() {
   const errBanner = document.getElementById('error-banner')
   const errText = document.getElementById('error')
 
+  // Await audio manifest before booting the UI (bounded by a 1.5s safety timeout)
+  // so the very first tap plays VOICEVOX MP3 immediately without racing manifest fetch.
+  await Promise.race([
+    tts.manifestPromise,
+    new Promise(resolve => setTimeout(resolve, MANIFEST_BOOT_TIMEOUT_MS)),
+  ])
+
   try {
     const teardown = await start({
       wasmUrl: './surface.wasm',
       captureScroll: true,
-      onWindowOpen(ui) {
-        const unixTs = Math.floor(Date.now() / 1000)
-        try { ui.pushHostEvent(`clock:${unixTs}`) } catch {}
+      onWindowOpen(ui, info) {
+        runtimeInfo = info || runtimeInfo
+        const nowMs = Date.now()
+        const tzOffsetSecs = -new Date().getTimezoneOffset() * 60
+        try { ui.pushHostEvent(`tz:${tzOffsetSecs}`) } catch {}
+        try { ui.pushHostEvent(`clock_ms:${nowMs}`) } catch {}
+        try { ui.pushHostEvent(`clock:${Math.floor(nowMs / 1000)}`) } catch {}
+        try { ui.pushHostEvent(buildTelemetryEvent(runtimeInfo)) } catch {}
         const saved = safeGetStorage(STATE_KEY)
         if (saved) {
           try { ui.hydrateState(saved) } catch {}
+        }
+        const shortcut = readBootShortcutAction()
+        if (shortcut) {
+          try { ui.pushHostEvent(`shortcut:${shortcut}`) } catch {}
         }
       },
       onAfterStep(ui) {
@@ -539,17 +822,32 @@ async function boot() {
       },
       onReady(bridge) {
         activeBridge = bridge
+        runtimeInfo = {
+          kind: bridge.kind,
+          wasmBytes: bridge.wasmBytes,
+          wasmImports: bridge.wasmImports,
+        }
         // Drain any startup actions emitted during initial frame/hydration (e.g. saved theme).
         const actions = bridge.ui.takeHostActions()
         if (actions) dispatchHostActions(actions)
         if (overlay) overlay.classList.add('ready')
         window.__chiren = {
           rendererKind: bridge.kind,
+          wasmBytes: bridge.wasmBytes,
+          wasmImports: bridge.wasmImports,
           ui: bridge.ui,
           voices: () => tts.refreshVoices().map(v => ({ name: v.name, lang: v.lang, uri: v.voiceURI, local: v.localService })),
-          audioPack: () => ({ ready: tts.packReady, clips: tts.clipSet.size, voices: [...tts.packVoices], ext: tts.packExt }),
+          audioPack: () => ({
+            ready: tts.packReady,
+            clips: tts.clipSet.size,
+            voices: [...tts.packVoices],
+            ext: tts.packExt,
+            voiceMode: tts.voiceMode,
+            label: tts.audioEngineLabel(),
+          }),
           fnv1a64Hex,
           speak: (kana, rate = 0.95) => tts.speak(kana, rate),
+          preload: list => tts.preloadKanaList(list),
           sfx: kind => sfx.play(kind),
           state: () => safeGetStorage(STATE_KEY),
           clearState: () => { try { localStorage.removeItem(STATE_KEY) } catch {} },

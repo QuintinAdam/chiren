@@ -50,6 +50,12 @@ pub fn fresh_unit_state(symbol: str, status: UnitStatus, unlocked_at: Option<i64
     }
 }
 
+priv fn is_kata_symbol(sym: str) -> bool {
+    if sym.is_empty() { return false }
+    let dec = std.text.decode_char(sym, 0)
+    dec.c >= 0x30A0 && dec.c <= 0x30FF
+}
+
 pub fn is_unit_unlocked(state: LearnerState, symbol: str) -> bool {
     let .Some(st) = state.units.get_view(symbol) else { return false }
     st.status != .Locked
@@ -60,13 +66,20 @@ pub fn is_unit_fluent(state: LearnerState, symbol: str) -> bool {
     st.status == .Fluent
 }
 
-pub fn is_word_readable(word: Word, state: LearnerState) -> bool {
+pub fn all_units_unlocked(word: Word, state: LearnerState) -> bool {
     for u in word.units {
         if !is_unit_unlocked(state, u) {
             return false
         }
     }
     true
+}
+
+pub fn is_word_readable(word: Word, state: LearnerState) -> bool {
+    if word.script == .Kata && !state.settings.include_katakana {
+        return false
+    }
+    all_units_unlocked(word, state)
 }
 
 pub fn readable_words(lex: Lexicon, state: LearnerState) -> Vec<Word> {
@@ -260,7 +273,7 @@ pub fn unit_fluent_check(lex: Lexicon, state: LearnerState, symbol: str, now_ts:
     let median = median_unit_pace(state)
     if st.ewma_ms_per_mora > UNIT_MAX_PACE_RATIO * median { return false }
     match st.unlocked_at {
-        .Some(t) => !same_day(t, now_ts),
+        .Some(t) => !local_same_day(t, now_ts, state.tz_offset_secs),
         .None => false,
     }
 }
@@ -506,7 +519,7 @@ pub fn next_unlock_candidate(lex: Lexicon, state: LearnerState) -> Option<(str, 
         return .Some(("イ", gain))
     }
     let hira = best_candidate_for_script(lex, state, .Hira)
-    let kata: Option<(str, u64)> = if unlocked_count_script(lex, state, .Kata) > 0 {
+    let kata: Option<(str, u64)> = if state.settings.include_katakana && unlocked_count_script(lex, state, .Kata) > 0 {
         best_candidate_for_script(lex, state, .Kata)
     } else {
         .None
@@ -534,7 +547,10 @@ pub fn next_unlock_candidate(lex: Lexicon, state: LearnerState) -> Option<(str, 
 
 pub fn learning_unit_count(state: LearnerState) -> u64 {
     let n: u64 = 0
-    state.units.for_each { _, st =>
+    state.units.for_each { sym, st =>
+        if !state.settings.include_katakana && is_kata_symbol(sym) {
+            return
+        }
         if st.status == .Meeting || st.status == .Learning {
             n += 1
         }
@@ -543,7 +559,7 @@ pub fn learning_unit_count(state: LearnerState) -> u64 {
 }
 
 pub fn can_unlock_now(state: LearnerState, now_ts: i64) -> bool {
-    let today = day_index(now_ts)
+    let today = local_day_index(now_ts, state.tz_offset_secs)
     if state.unlocks_today_day == today && state.unlocks_today_count >= MAX_UNLOCKS_PER_DAY {
         return false
     }
@@ -560,7 +576,7 @@ pub fn try_unlock_next(lex: Lexicon, mut state: LearnerState, now_ts: i64, force
     if !force && !can_unlock_now(state, now_ts) {
         return .None
     }
-    if kata_seed_ready(lex, state) && unlocked_count_script(lex, state, .Kata) == 0 && (state.settings.include_katakana || force) {
+    if kata_seed_ready(lex, state) && unlocked_count_script(lex, state, .Kata) == 0 && state.settings.include_katakana {
         if unlock_katakana_seed(lex, mut state, now_ts) {
             return .Some(("イ", 13))
         }
@@ -569,7 +585,7 @@ pub fn try_unlock_next(lex: Lexicon, mut state: LearnerState, now_ts: i64, force
     state.units.insert(sym.clone(), fresh_unit_state(sym, .Meeting, .Some(now_ts)))
     state.unlock_order.push(sym.clone())
     state.pending_meets.push(sym.clone())
-    let today = day_index(now_ts)
+    let today = local_day_index(now_ts, state.tz_offset_secs)
     if state.unlocks_today_day == today {
         state.unlocks_today_count += 1
     } else {
@@ -683,4 +699,281 @@ pub fn build_constellation(lex: Lexicon, state: LearnerState, script: Script) ->
     }
 
     ConstellationMap { nodes, links, next_symbol, next_gain }
+}
+
+/// Aggregates top confused kana pairs from `UnitState.confusions`, deduplicating `(a, b)` and `(b, a)`.
+pub fn top_confusions(state: LearnerState, limit: u64) -> Vec<ConfusionPair> {
+    if limit == 0 {
+        return []
+    }
+    let totals: Map<str, (str, str, u64)> = Map.new()
+    state.units.for_each { sym, st =>
+        if !state.settings.include_katakana && is_kata_symbol(sym) {
+            return
+        }
+        st.confusions.for_each { other, cnt =>
+            if cnt == 0 || sym == other { return }
+            if !state.settings.include_katakana && is_kata_symbol(other) { return }
+            let (lo, hi) = if sym.cmp(other) == .Less {
+                (sym.clone(), other.clone())
+            } else {
+                (other.clone(), sym.clone())
+            }
+            let key = "${lo}\t${hi}"
+            let prev = match totals.get_view(key) {
+                .Some(entry) => entry.2,
+                .None => 0u64,
+            }
+            totals.insert(move key, (lo, hi, prev + cnt))
+        }
+    }
+    let out: Vec<ConfusionPair> = []
+    totals.for_each { _, entry =>
+        out.push(ConfusionPair { a: entry.0.clone(), b: entry.1.clone(), count: entry.2 })
+    }
+    out.sort_by { x, y =>
+        if x.count != y.count {
+            if x.count > y.count { .Less } else { .Greater }
+        } else {
+            let ca = x.a.cmp(y.a)
+            if ca != .Equal { ca } else { x.b.cmp(y.b) }
+        }
+    }
+    if out.len() > limit {
+        out.truncate(limit)
+    }
+    out
+}
+
+/// Returns up to `limit` unlocked real words containing `sym`, sorted by frequency (never gojuon).
+pub fn unit_example_words(lex: Lexicon, state: LearnerState, sym: str, limit: u64) -> Vec<Word> {
+    if limit == 0 || sym.is_empty() {
+        return []
+    }
+    let matches: Vec<Word> = []
+    for w in lex.words {
+        if !all_units_unlocked(w, state) { continue }
+        if w.units.contains(sym) {
+            matches.push(w.clone())
+        }
+    }
+    matches.sort_by { a, b =>
+        if a.freq != b.freq {
+            if a.freq > b.freq { .Less } else { .Greater }
+        } else if a.mora != b.mora {
+            a.mora.cmp(b.mora)
+        } else {
+            a.id.cmp(b.id)
+        }
+    }
+    if matches.len() > limit {
+        matches.truncate(limit)
+    }
+    matches
+}
+
+@derive(Copy)
+priv struct WordCardAgg {
+    pub reps: u64
+    pub lapses: u64
+    pub min_ret: f64
+    pub min_stab: f64
+    pub min_due_ts: i64
+    pub max_last_ts: i64
+    pub has_card: bool
+    pub has_reviewed: bool
+}
+
+/// Lists unlocked readable words with FSRS memory strength for the Readable Word Library.
+/// `script_filter`: 0=All, 1=Hiragana, 2=Katakana, 3=Weak.
+/// `sort_mode`: 0=Weakest, 1=Due Soon, 2=Recently Practiced, 3=Mastered (NEVER gojuon order!).
+pub fn list_readable_words(
+    lex: Lexicon,
+    state: LearnerState,
+    now_ts: i64,
+    script_filter: u8,
+    sort_mode: u8
+) -> Vec<WordStrength> {
+    let agg_by_word: Map<u64, WordCardAgg> = Map.new()
+    for c in state.cards {
+        let is_rev = c.state != CARD_STATE_NEW && c.stability > 0.0
+        let r = if is_rev { retrievability(c, now_ts) } else { 0.0 }
+        let last_t = c.last_review_ts ?? 0i64
+        let updated = match agg_by_word.get_view(c.word_id) {
+            .Some(prev) => {
+                let next_min_ret = if is_rev {
+                    if prev.has_reviewed { std.f64.min(prev.min_ret, r) } else { r }
+                } else {
+                    prev.min_ret
+                }
+                let next_min_stab = if is_rev {
+                    if prev.has_reviewed { std.f64.min(prev.min_stab, c.stability) } else { c.stability }
+                } else {
+                    prev.min_stab
+                }
+                let next_due = if c.due_ts < prev.min_due_ts { c.due_ts } else { prev.min_due_ts }
+                let next_last = if last_t > prev.max_last_ts { last_t } else { prev.max_last_ts }
+                WordCardAgg {
+                    reps: prev.reps + c.reps,
+                    lapses: prev.lapses + c.lapses,
+                    min_ret: next_min_ret,
+                    min_stab: next_min_stab,
+                    min_due_ts: next_due,
+                    max_last_ts: next_last,
+                    has_card: true,
+                    has_reviewed: prev.has_reviewed || is_rev,
+                }
+            },
+            .None => WordCardAgg {
+                reps: c.reps,
+                lapses: c.lapses,
+                min_ret: if is_rev { r } else { 0.0 },
+                min_stab: if is_rev { c.stability } else { 0.0 },
+                min_due_ts: c.due_ts,
+                max_last_ts: last_t,
+                has_card: true,
+                has_reviewed: is_rev,
+            },
+        }
+        agg_by_word.insert(c.word_id, updated)
+    }
+
+    let lw_by_word: Map<u64, (u64, i64)> = Map.new()
+    for lw in state.learner_words {
+        lw_by_word.insert(lw.word_id, (lw.exposure_count, lw.introduced_at ?? 0i64))
+    }
+
+    let weak_syms: Set<str> = Set.new()
+    state.units.for_each { sym, st =>
+        let low_acc = st.n_reads >= 2 && ((st.n_correct * 100) / st.n_reads) < 75
+        let has_conf = false
+        st.confusions.for_each { _, cnt =>
+            if cnt > 0 { has_conf = true }
+        }
+        if low_acc || has_conf {
+            let _ = weak_syms.insert(sym.clone())
+        }
+    }
+
+    let rows: Vec<(WordStrength, u64, f64, i64, bool)> = []
+    for w in lex.words {
+        if !is_word_readable(w, state) { continue }
+        if script_filter == WORDS_FILTER_HIRA && w.script != .Hira { continue }
+        if script_filter == WORDS_FILTER_KATA && w.script != .Kata { continue }
+
+        let (reps, lapses, ret_pct, stab, due_in_days, last_ts, has_reviewed): (u64, u64, u64, f64, i64, i64, bool) =
+            match agg_by_word.get_view(w.id) {
+                .Some(a) => {
+                    let rp = if a.has_reviewed {
+                        std.f64.round(std.f64.clamp(a.min_ret * 100.0, 0.0, 100.0)).to_u64()
+                    } else {
+                        0u64
+                    }
+                    let delta = a.min_due_ts - now_ts
+                    let d_days = if delta >= 0 {
+                        delta / DAY_SECS
+                    } else {
+                        (delta - DAY_SECS + 1) / DAY_SECS
+                    }
+                    (a.reps, a.lapses, rp, a.min_stab, d_days, a.max_last_ts, a.has_reviewed)
+                },
+                .None => (0u64, 0u64, 0u64, 0.0, 0i64, 0i64, false),
+            }
+
+        let (exp_count, intro_ts): (u64, i64) = match lw_by_word.get_view(w.id) {
+            .Some(pair) => (pair.0, pair.1),
+            .None => (0u64, 0i64),
+        }
+        let recent_ts = if last_ts > intro_ts { last_ts } else { intro_ts }
+
+        let has_weak_unit = for u in w.units {
+            if weak_syms.contains(u) { break true }
+        } else {
+            false
+        }
+        let is_weak = lapses > 0 || (has_reviewed && ret_pct < 75) || has_weak_unit
+        if script_filter == WORDS_FILTER_WEAK && !is_weak { continue }
+
+        let ws = WordStrength {
+            word: w.clone(),
+            retrievability_pct: ret_pct,
+            due_in_days,
+            reps,
+            exposure_count: exp_count,
+            is_weak,
+        }
+        rows.push((ws, lapses, stab, recent_ts, has_reviewed))
+    }
+
+    rows.sort_by { a, b =>
+        let wa = a.0.word
+        let wb = b.0.word
+        if sort_mode == WORDS_SORT_DUE {
+            // Due Soon: reviewed overdue/due first, then unseen words by freq, then future due ascending
+            let a_bucket: u8 = if a.4 && a.0.due_in_days <= 0 { 0 } else if !a.4 { 1 } else { 2 }
+            let b_bucket: u8 = if b.4 && b.0.due_in_days <= 0 { 0 } else if !b.4 { 1 } else { 2 }
+            if a_bucket != b_bucket {
+                a_bucket.cmp(b_bucket)
+            } else if a.0.due_in_days != b.0.due_in_days {
+                a.0.due_in_days.cmp(b.0.due_in_days)
+            } else if wa.freq != wb.freq {
+                if wa.freq > wb.freq { .Less } else { .Greater }
+            } else {
+                wa.id.cmp(wb.id)
+            }
+        } else if sort_mode == WORDS_SORT_RECENT {
+            // Recently Practiced: latest review/intro timestamp desc, then exposure desc, then freq desc
+            if a.3 != b.3 {
+                if a.3 > b.3 { .Less } else { .Greater }
+            } else if a.0.exposure_count != b.0.exposure_count {
+                if a.0.exposure_count > b.0.exposure_count { .Less } else { .Greater }
+            } else if wa.freq != wb.freq {
+                if wa.freq > wb.freq { .Less } else { .Greater }
+            } else {
+                wa.id.cmp(wb.id)
+            }
+        } else if sort_mode == WORDS_SORT_MASTERED {
+            // Mastered: reviewed words first by highest stability then retrievability desc
+            if a.4 != b.4 {
+                if a.4 { .Less } else { .Greater }
+            } else if a.2 != b.2 {
+                if a.2 > b.2 { .Less } else { .Greater }
+            } else if a.0.retrievability_pct != b.0.retrievability_pct {
+                if a.0.retrievability_pct > b.0.retrievability_pct { .Less } else { .Greater }
+            } else if a.0.reps != b.0.reps {
+                if a.0.reps > b.0.reps { .Less } else { .Greater }
+            } else if wa.freq != wb.freq {
+                if wa.freq > wb.freq { .Less } else { .Greater }
+            } else {
+                wa.id.cmp(wb.id)
+            }
+        } else {
+            // Weakest (default, 0): weak first, lapses desc, reviewed-low-ret before strong, freq desc
+            if a.0.is_weak != b.0.is_weak {
+                if a.0.is_weak { .Less } else { .Greater }
+            } else if a.1 != b.1 {
+                if a.1 > b.1 { .Less } else { .Greater }
+            } else if a.4 != b.4 {
+                // Practiced weak words before brand-new unseen words
+                if a.0.is_weak {
+                    if a.4 { .Less } else { .Greater }
+                } else {
+                    // Among non-weak: unseen (0% ret) before strong reviewed words
+                    if !a.4 { .Less } else { .Greater }
+                }
+            } else if a.0.retrievability_pct != b.0.retrievability_pct {
+                a.0.retrievability_pct.cmp(b.0.retrievability_pct)
+            } else if wa.freq != wb.freq {
+                if wa.freq > wb.freq { .Less } else { .Greater }
+            } else {
+                wa.id.cmp(wb.id)
+            }
+        }
+    }
+
+    let out: Vec<WordStrength> = []
+    for row in rows {
+        out.push(row.0.clone())
+    }
+    out
 }

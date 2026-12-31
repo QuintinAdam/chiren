@@ -6,6 +6,7 @@ namespace chiren_core
 pub const STATE_VERSION: u64 = 1
 pub const FONT_COUNT: u8 = 5
 pub const MAX_SCAFFOLD_LEVEL: u8 = 4
+pub const MAX_ATTEMPTS: u64 = 2000
 
 /// Creates a brand-new LearnerState ready for Lesson 1 immediately (5 non-gojuon Hiragana seed
 /// unlocking 23 real everyday Japanese words — zero onboarding wall!).
@@ -18,6 +19,7 @@ pub fn LearnerState.new(now_ts: i64, seed: u64) -> LearnerState {
         units.insert(sym.clone(), fresh_unit_state(sym, .Learning, .Some(now_ts)))
         unlock_order.push(sym.clone())
     }
+    let today = local_day_index(now_ts, 0)
     LearnerState {
         version: STATE_VERSION,
         created_ts: now_ts,
@@ -34,10 +36,13 @@ pub fn LearnerState.new(now_ts: i64, seed: u64) -> LearnerState {
         learner_words: [],
         attempts: [],
         settings: Settings {},
-        unlocks_today_day: day_index(now_ts),
+        unlocks_today_day: today,
         unlocks_today_count: 0,
         last_unlock_ts: .Some(now_ts),
         pending_meets: [],
+        tz_offset_secs: 0,
+        today_day: today,
+        today_reviews: 0,
     }
 }
 
@@ -189,6 +194,7 @@ priv fn build_meet_words(lex: Lexicon, pool: [Word], symbol: str, mut rng: std.r
 priv fn skill_for_exercise(ex: Exercise) -> Skill {
     match ex {
         .AudioPick => .Listen,
+        .KanaBuild => .Read,
         .ReadingPick => .Read,
         .MeaningPick => .Meaning,
         .SpeakCheck => .Speak,
@@ -197,6 +203,7 @@ priv fn skill_for_exercise(ex: Exercise) -> Skill {
 }
 
 priv fn make_drill_item(
+    lex: Lexicon,
     id: u64,
     word: Word,
     exercise: Exercise,
@@ -225,6 +232,30 @@ priv fn make_drill_item(
                 option_font_idx,
                 options: [],
                 correct_option_idx: 0,
+                tiles: [],
+                is_graded,
+                meet_symbol: "",
+                meet_rule: "",
+                meet_words: [],
+            }
+        },
+        .KanaBuild => {
+            let tiles = generate_build_tiles(lex, state, word, mut rng)
+            SessionItem {
+                id,
+                exercise,
+                skill,
+                word_id: word.id,
+                kana: word.kana.clone(),
+                gloss: word.gloss.clone(),
+                units: word.units.clone(),
+                script: word.script,
+                scaffold_level: scaf,
+                font_idx,
+                option_font_idx,
+                options: [],
+                correct_option_idx: 0,
+                tiles,
                 is_graded,
                 meet_symbol: "",
                 meet_rule: "",
@@ -249,6 +280,7 @@ priv fn make_drill_item(
                 option_font_idx,
                 options: opts,
                 correct_option_idx: corr_idx,
+                tiles: [],
                 is_graded,
                 meet_symbol: "",
                 meet_rule: "",
@@ -346,6 +378,7 @@ pub fn preview_meet_item(lex: Lexicon, state: LearnerState, seed: u64) -> Sessio
         option_font_idx: (f_idx + 1) % FONT_COUNT,
         options: [],
         correct_option_idx: 0,
+        tiles: [],
         is_graded: false,
         meet_symbol: sym.clone(),
         meet_rule: meet_rule_for(sym),
@@ -397,6 +430,7 @@ pub fn start_session(lex: Lexicon, mut state: LearnerState, now_ts: i64, seed: u
                 option_font_idx: (f_idx + 1) % FONT_COUNT,
                 options: [],
                 correct_option_idx: 0,
+                tiles: [],
                 is_graded: false,
                 meet_symbol: sym.clone(),
                 meet_rule: meet_rule_for(sym),
@@ -406,13 +440,13 @@ pub fn start_session(lex: Lexicon, mut state: LearnerState, now_ts: i64, seed: u
         }
     }
 
-    // 2. Collect due FSRS review words (max 1 card per word per day, most overdue first)
+    // 2. Collect due FSRS review words (max 1 card per word per session, most overdue first)
     let drill_items: Vec<SessionItem> = []
-    let used_review_words: Set<u64> = Set.new()
+    let used_word_ids: Set<u64> = Set.new()
     let due_list: Vec<(i64, u64)> = []
     for ci in 0u64..state.cards.len() {
         let c = state.cards[ci].clone()
-        if can_review_today(c, now_ts) {
+        if can_review_today_tz(c, now_ts, state.tz_offset_secs) {
             let overdue = now_ts - c.due_ts
             due_list.push((overdue, ci))
         }
@@ -425,30 +459,33 @@ pub fn start_session(lex: Lexicon, mut state: LearnerState, now_ts: i64, seed: u
         }
     }
 
+    let quiet = state.settings.quiet_mode
     let max_reviews = (target_len * 2) / 3
     for pair in due_list {
         if drill_items.len() >= max_reviews { break }
         let card = state.cards[pair.1].clone()
-        if used_review_words.contains(card.word_id) { continue }
+        if used_word_ids.contains(card.word_id) { continue }
         let .Some(w) = lex.find_word(card.word_id) else { continue }
         if !is_word_readable(w, state) { continue }
         let ex: Exercise = match card.skill {
             .Listen | .Meaning => .AudioPick,
-            .Read | .Speak => .SpeakCheck,
+            .Read => .KanaBuild,
+            .Speak => if quiet { .KanaBuild } else { .SpeakCheck },
         }
-        if ex == .AudioPick && !is_pickable(pool, w, false) {
-            let item = make_drill_item(next_id, w, .SpeakCheck, pool, state, true, mut rng)
-            drill_items.push(move item)
+        let actual_ex: Exercise = if ex == .AudioPick && !is_pickable(pool, w, false) {
+            .KanaBuild
         } else {
-            let item = make_drill_item(next_id, w, ex, pool, state, true, mut rng)
-            drill_items.push(move item)
+            ex
         }
-        used_review_words.insert(card.word_id)
+        let item = make_drill_item(lex, next_id, w, actual_ex, pool, state, true, mut rng)
+        drill_items.push(move item)
+        used_word_ids.insert(card.word_id)
         next_id += 1
     }
 
-    // 3. Fill remaining session slots with real-word kana drills (~2/3 AudioPick, ~1/3 SpeakCheck)
-    // Prefer words containing learning units and unseen/low-exposure words
+    // 3. Fill remaining session slots with real-word kana drills:
+    // Normal: ~50% AudioPick, ~25% KanaBuild, ~25% SpeakCheck
+    // Quiet Mode: 50% AudioPick, 50% KanaBuild (zero speaking required)
     let cand_words: Vec<Word> = []
     for w in pool {
         cand_words.push(w.clone())
@@ -481,25 +518,26 @@ pub fn start_session(lex: Lexicon, mut state: LearnerState, now_ts: i64, seed: u
         }
     }
 
-    let exercise_cycle: [Exercise; 3] = [.AudioPick, .SpeakCheck, .AudioPick]
+    let normal_cycle: [Exercise; 4] = [.AudioPick, .KanaBuild, .SpeakCheck, .AudioPick]
+    let quiet_cycle: [Exercise; 2] = [.AudioPick, .KanaBuild]
     let cycle_pos: u64 = 0
-    let word_cursor: u64 = 0
-    let safety: u64 = 0
-    loop {
-        if drill_items.len() >= target_len || cand_words.is_empty() || safety > 200 { break }
-        safety += 1
-        let w = cand_words[scored_words[word_cursor % scored_words.len()].2].clone()
-        word_cursor += 1
-        let ex = exercise_cycle[cycle_pos % 3]
+    for idx in 0u64..scored_words.len() {
+        if drill_items.len() >= target_len { break }
+        let w = cand_words[scored_words[idx].2].clone()
+        if used_word_ids.contains(w.id) { continue }
+        let ex: Exercise = if quiet {
+            quiet_cycle[cycle_pos % 2]
+        } else {
+            normal_cycle[cycle_pos % 4]
+        }
         cycle_pos += 1
         let actual_ex: Exercise = if ex == .AudioPick && !is_pickable(pool, w, false) {
-            .SpeakCheck
+            .KanaBuild
         } else {
             ex
         }
-        let is_graded = !used_review_words.contains(w.id)
-        if is_graded { used_review_words.insert(w.id) }
-        let item = make_drill_item(next_id, w, actual_ex, pool, state, is_graded, mut rng)
+        used_word_ids.insert(w.id)
+        let item = make_drill_item(lex, next_id, w, actual_ex, pool, state, true, mut rng)
         drill_items.push(move item)
         next_id += 1
     }
@@ -522,11 +560,120 @@ pub fn start_session(lex: Lexicon, mut state: LearnerState, now_ts: i64, seed: u
     }
 }
 
-priv fn update_unit_stats(
+/// Composes a focused 6-item real-word mini-session targeting specific weak or confused kana.
+/// Strictly real words (never single-kana quizzes), respects `quiet_mode` and FSRS daily caps.
+pub fn start_targeted_session(
+    lex: Lexicon,
+    mut state: LearnerState,
+    focus_symbols: [str],
+    now_ts: i64,
+    seed: u64
+) -> Session {
+    settle_unit_fluency(lex, mut state, now_ts)
+    let rng = std.rand.seeded(seed)
+    let pool = readable_words(lex, state)
+    let focus_set: Set<str> = Set.new()
+    for sym in focus_symbols {
+        if !sym.is_empty() {
+            focus_set.insert(sym.clone())
+        }
+    }
+    // If no explicit symbols passed, focus on top confused pairs + weakest learning units
+    if focus_set.is_empty() {
+        let confs = top_confusions(state, 3)
+        for cp in confs {
+            focus_set.insert(cp.a.clone())
+            focus_set.insert(cp.b.clone())
+        }
+        state.units.for_each { sym, st =>
+            if st.status == .Learning || st.status == .Meeting {
+                let low_acc = st.n_reads >= 2 && ((st.n_correct * 100) / st.n_reads) < 80
+                if low_acc || focus_set.len() < 4 {
+                    let _ = focus_set.insert(sym.clone())
+                }
+            }
+        }
+    }
+
+    let due_words: Set<u64> = Set.new()
+    let lapsed_words: Set<u64> = Set.new()
+    for c in state.cards {
+        if can_review_today_tz(c, now_ts, state.tz_offset_secs) {
+            due_words.insert(c.word_id)
+        }
+        if c.lapses > 0 {
+            lapsed_words.insert(c.word_id)
+        }
+    }
+
+    let scored: Vec<(u64, u64)> = []
+    for i in 0u64..pool.len() {
+        let w = pool[i].clone()
+        let focus_hits: u64 = 0
+        for u in w.units {
+            if focus_set.contains(u) {
+                focus_hits += 1
+            }
+        }
+        let score: u64 = (focus_hits * 500) + w.freq + rng.below(30)
+        if focus_hits >= 2 { score += 250 }
+        if due_words.contains(w.id) { score += 150 }
+        if lapsed_words.contains(w.id) { score += 180 }
+        scored.push((score, i))
+    }
+    scored.sort_by { a, b =>
+        if a.0 != b.0 {
+            if a.0 > b.0 { .Less } else { .Greater }
+        } else {
+            a.1.cmp(b.1)
+        }
+    }
+
+    let target_len: u64 = 6
+    let quiet = state.settings.quiet_mode
+    let normal_cycle: [Exercise; 3] = [.AudioPick, .KanaBuild, .SpeakCheck]
+    let quiet_cycle: [Exercise; 2] = [.AudioPick, .KanaBuild]
+    let drill_items: Vec<SessionItem> = []
+    let used_word_ids: Set<u64> = Set.new()
+    let next_id: u64 = 1
+    let cycle_pos: u64 = 0
+
+    for pair in scored {
+        if drill_items.len() >= target_len { break }
+        let w = pool[pair.1].clone()
+        if used_word_ids.contains(w.id) { continue }
+        let ex: Exercise = if quiet {
+            quiet_cycle[cycle_pos % 2]
+        } else {
+            normal_cycle[cycle_pos % 3]
+        }
+        cycle_pos += 1
+        let actual_ex: Exercise = if ex == .AudioPick && !is_pickable(pool, w, false) {
+            .KanaBuild
+        } else {
+            ex
+        }
+        used_word_ids.insert(w.id)
+        let item = make_drill_item(lex, next_id, w, actual_ex, pool, state, true, mut rng)
+        drill_items.push(move item)
+        next_id += 1
+    }
+
+    let ordered = interleave_items(move drill_items)
+    Session {
+        items: ordered,
+        cursor: 0,
+        correct_count: 0,
+        total_answered: 0,
+        started_ts: now_ts,
+    }
+}
+
+priv fn update_unit_stats_units(
     mut state: LearnerState,
     word: Word,
     correct: bool,
-    chosen_opt: Option<Word>,
+    chosen_units: [str],
     response_ms: u64,
     exercise: Exercise
 ) {
@@ -567,8 +714,8 @@ priv fn update_unit_stats(
             }
         } else {
             st.kana_correct = st.kana_correct * UNIT_READ_DECAY
-            if chosen_opt is .Some(cw) && cw.units.len() == word.units.len() && cw.units[i] != u {
-                let wrong_u = cw.units[i].clone()
+            if i < chosen_units.len() && chosen_units[i] != u && !chosen_units[i].is_empty() {
+                let wrong_u = chosen_units[i].clone()
                 let prev_c = st.confusions.get_view(wrong_u) ?? 0
                 st.confusions.insert(move wrong_u, prev_c + 1)
             }
@@ -577,8 +724,23 @@ priv fn update_unit_stats(
     }
 }
 
+priv fn update_unit_stats(
+    mut state: LearnerState,
+    word: Word,
+    correct: bool,
+    chosen_opt: Option<Word>,
+    response_ms: u64,
+    exercise: Exercise
+) {
+    let chosen_units: Vec<str> = match chosen_opt {
+        .Some(cw) if cw.units.len() == word.units.len() => cw.units,
+        _ => [],
+    }
+    update_unit_stats_units(mut state, word, correct, chosen_units, response_ms, exercise)
+}
+
 priv fn update_streak(mut state: LearnerState, now_ts: i64) {
-    let today = day_index(now_ts)
+    let today = local_day_index(now_ts, state.tz_offset_secs)
     if state.last_session_day < 0 {
         state.streak_days = 1
         state.last_session_day = today
@@ -592,6 +754,28 @@ priv fn update_streak(mut state: LearnerState, now_ts: i64) {
         state.last_session_day = today
     }
     state.last_active_ts = now_ts
+}
+
+priv fn bump_today_reviews(mut state: LearnerState, now_ts: i64) {
+    let today = local_day_index(now_ts, state.tz_offset_secs)
+    if state.today_day != today {
+        state.today_day = today
+        state.today_reviews = 1
+    } else {
+        state.today_reviews += 1
+    }
+}
+
+priv fn push_attempt_bounded(mut state: LearnerState, att: Attempt) {
+    state.attempts.push(att)
+    if state.attempts.len() > MAX_ATTEMPTS {
+        let drop_n = state.attempts.len() - MAX_ATTEMPTS
+        let kept: Vec<Attempt> = []
+        for i in drop_n..state.attempts.len() {
+            kept.push(state.attempts[i])
+        }
+        state.attempts = move kept
+    }
 }
 
 /// Processes one answered SessionItem, updating FSRS-6 cards (at most 1 graded review per card/day),
@@ -684,7 +868,7 @@ pub fn submit_answer(
         }
     }
 
-    // Update card (FSRS-6) respecting 1 graded review per card per day
+    // Update card (FSRS-6) respecting 1 graded review per card per learner day
     let card_idx = match find_card_index(state.cards, word.id, item.skill) {
         .Some(i) => i,
         .None => {
@@ -694,7 +878,7 @@ pub fn submit_answer(
         },
     }
     let cur_card = state.cards[card_idx].clone()
-    let counted_as_review = item.is_graded && can_review_today(cur_card, now_ts)
+    let counted_as_review = item.is_graded && can_review_today_tz(cur_card, now_ts, state.tz_offset_secs)
     let next_due_days: u64 = 1
     if counted_as_review {
         let (updated_card, days) = review_card(cur_card, rating, now_ts, DEFAULT_RETENTION)
@@ -703,8 +887,8 @@ pub fn submit_answer(
         next_due_days = days
     }
 
-    // Record attempt for deterministic replay
-    state.attempts.push(Attempt {
+    // Record attempt (bounded to most recent MAX_ATTEMPTS for crisp localStorage saves)
+    push_attempt_bounded(mut state, Attempt {
         word_id: word.id,
         skill: item.skill,
         exercise: item.exercise,
@@ -719,6 +903,7 @@ pub fn submit_answer(
 
     state.total_reviews += 1
     if correct { state.total_correct += 1 }
+    bump_today_reviews(mut state, now_ts)
 
     // Update LearnerWord exposure & 0..4 scaffold
     let lw_idx = ensure_learner_word(mut state, word.id)
@@ -762,13 +947,134 @@ pub fn submit_answer(
     }
 }
 
+/// Processes one answered `Exercise.KanaBuild` tile-assembly drill, updating FSRS-6 cards,
+/// exact positional unit confusions, streak/daily counts, and returning calm diff feedback on miss.
+pub fn submit_build_answer(
+    lex: Lexicon,
+    mut state: LearnerState,
+    item: SessionItem,
+    built_units: [str],
+    response_ms: u64,
+    now_ts: i64
+) -> AnswerFeedback {
+    update_streak(mut state, now_ts)
+
+    let .Some(word) = lex.find_word(item.word_id) else {
+        return AnswerFeedback {
+            correct: false,
+            rating: .Again,
+            counted_as_review: false,
+            next_due_days: 1,
+            diff: .None,
+            unlocked_symbol: .None,
+            unlocked_gain: 0,
+            target_kana: item.kana.clone(),
+            target_gloss: item.gloss.clone(),
+        }
+    }
+
+    let correct = if built_units.len() == word.units.len() {
+        for i in 0u64..word.units.len() {
+            if built_units[i] != word.units[i] { break false }
+        } else {
+            true
+        }
+    } else {
+        false
+    }
+
+    let pace = if word.script == .Hira { state.ms_per_mora_hira } else { state.ms_per_mora_kata }
+    let exp_ms = expected_ms(.KanaBuild, word.mora, pace)
+    let rating = grade_response(correct, 0, response_ms, exp_ms)
+    let diff_opt: Option<DiffResult> = if correct {
+        .None
+    } else {
+        .Some(diff_built_units(lex, built_units, word))
+    }
+
+    let card_idx = match find_card_index(state.cards, word.id, item.skill) {
+        .Some(i) => i,
+        .None => {
+            let pos = state.cards.len()
+            state.cards.push(fresh_card(word.id, item.skill, now_ts))
+            pos
+        },
+    }
+    let cur_card = state.cards[card_idx].clone()
+    let counted_as_review = item.is_graded && can_review_today_tz(cur_card, now_ts, state.tz_offset_secs)
+    let next_due_days: u64 = 1
+    if counted_as_review {
+        let (updated_card, days) = review_card(cur_card, rating, now_ts, DEFAULT_RETENTION)
+        updated_card.last_exercise = .Some(.KanaBuild)
+        let _ = std.mem.replace(mut state.cards[card_idx], move updated_card)
+        next_due_days = days
+    }
+
+    push_attempt_bounded(mut state, Attempt {
+        word_id: word.id,
+        skill: item.skill,
+        exercise: .KanaBuild,
+        correct,
+        rating,
+        chosen_word_id: .None,
+        response_ms,
+        hint_level: 0,
+        ts: now_ts,
+        is_exposure: !counted_as_review,
+    })
+
+    state.total_reviews += 1
+    if correct { state.total_correct += 1 }
+    bump_today_reviews(mut state, now_ts)
+
+    let lw_idx = ensure_learner_word(mut state, word.id)
+    let lw = state.learner_words[lw_idx]
+    if lw.introduced_at.is_none() {
+        lw.introduced_at = .Some(now_ts)
+    }
+    lw.exposure_count += 1
+    if !correct {
+        lw.scaffold_level = if lw.scaffold_level > 0 { lw.scaffold_level - 1 } else { 0 }
+        lw.scaffold_streak = 0
+    } else if lw.scaffold_level < MAX_SCAFFOLD_LEVEL {
+        lw.scaffold_streak += 1
+        if lw.scaffold_streak >= 2 {
+            lw.scaffold_level += 1
+            lw.scaffold_streak = 0
+        }
+    }
+    let _ = std.mem.replace(mut state.learner_words[lw_idx], move lw)
+
+    update_unit_stats_units(mut state, word, correct, built_units, response_ms, .KanaBuild)
+    settle_unit_fluency(lex, mut state, now_ts)
+
+    let (unlocked_symbol, unlocked_gain): (Option<str>, u64) = match try_unlock_next(lex, mut state, now_ts, false) {
+        .Some((sym, gain)) => (.Some(sym), gain),
+        .None => (.None, 0),
+    }
+
+    AnswerFeedback {
+        correct,
+        rating,
+        counted_as_review,
+        next_due_days,
+        diff: diff_opt,
+        unlocked_symbol,
+        unlocked_gain,
+        target_kana: word.kana.clone(),
+        target_gloss: word.gloss.clone(),
+    }
+}
+
 /// Computes summary stats for the Today / Progress dashboards.
 pub fn stats_summary(lex: Lexicon, state: LearnerState, now_ts: i64) -> StatsSummary {
     let readable = readable_count(lex, state)
     let due: u64 = 0
     for c in state.cards {
-        if can_review_today(c, now_ts) {
-            due += 1
+        if can_review_today_tz(c, now_ts, state.tz_offset_secs) {
+            if lex.find_word(c.word_id) is .Some(w) && is_word_readable(w, state) {
+                due += 1
+            }
         }
     }
     let total_hira: u64 = 0
@@ -785,6 +1091,9 @@ pub fn stats_summary(lex: Lexicon, state: LearnerState, now_ts: i64) -> StatsSum
         .Some((s, g)) => (.Some(s), g),
         .None => (.None, 0),
     }
+    let today = local_day_index(now_ts, state.tz_offset_secs)
+    let today_rev = if state.today_day == today { state.today_reviews } else { 0 }
+    let goal = if state.settings.daily_goal == 0 { 12 } else { state.settings.daily_goal }
     StatsSummary {
         readable_words: readable,
         total_words: lex.words.len(),
@@ -795,6 +1104,8 @@ pub fn stats_summary(lex: Lexicon, state: LearnerState, now_ts: i64) -> StatsSum
         total_kata_units: total_kata,
         streak_days: state.streak_days,
         total_reviews: state.total_reviews,
+        today_reviews: today_rev,
+        daily_goal: goal,
         accuracy_pct: acc,
         ms_per_mora_hira: state.ms_per_mora_hira,
         ms_per_mora_kata: state.ms_per_mora_kata,

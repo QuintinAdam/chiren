@@ -5,7 +5,7 @@ struct WebState {
     model: chiren_ui.AppModel
     surface: ui.web.Surface<chiren_ui.Msg>
     staged_actions: str = ""
-    base_unix_ts: i64 = 1_767_139_200i64
+    base_unix_ms: i64 = 1_767_139_200_000i64
     base_now_ns: u64 = 0u64
     has_base_ns: bool = false
     last_now_ns: u64 = 0u64
@@ -16,12 +16,12 @@ priv fn sync_clock_from_step(mut s: WebState, now_ns: u64) {
     if !s.has_base_ns {
         s.base_now_ns = now_ns
         s.has_base_ns = true
-        s.base_unix_ts = s.model.now_ts
+        s.base_unix_ms = s.model.now_ms
         return
     }
     if now_ns >= s.base_now_ns {
-        let elapsed_s = (now_ns - s.base_now_ns) / 1_000_000_000u64
-        s.model.now_ts = s.base_unix_ts + elapsed_s.to_i64()
+        let elapsed_ms = (now_ns - s.base_now_ns) / 1_000_000u64
+        s.model.set_now_ms(s.base_unix_ms + elapsed_ms.to_i64())
     }
 }
 
@@ -219,22 +219,31 @@ pub fn hydrate_state(handle: u64, data: [u8]) -> bool {
     defer { std.hot.box_put<WebState>(handle, move s) }
     let text = std.text.from_utf8_slice(data) catch { std.Malformed { .. } => return false }
     s.model.hydrate(text)
+    s.surface.win.pending = s.surface.win.pending.join(
+        ui.engine.FrameKind.Rebuild { cause: ui.engine.Cause.Msg },
+    )
     collect_staged_actions(mut s)
     true
 }
 
-/// Delivers asynchronous browser host events (`clock:<ts>`, `heard:<kana>`, `listen_err:<code>`).
+/// Delivers asynchronous browser host events:
+/// `tz:<secs>`, `clock_ms:<ms>`, `clock:<secs>`, `telemetry:...`, `audio_state:<playing|idle>`,
+/// `import_json:<json>`, `shortcut:<session|constellation>`, `heard:<kana>`, `listen_err:<code>`.
 @export("push_host_event")
 pub fn push_host_event(handle: u64, data: [u8]) -> bool {
     let .Some(s) = std.hot.try_box_take<WebState>(handle) else { return false }
     defer { std.hot.box_put<WebState>(handle, move s) }
     let text = std.text.from_utf8_slice(data) catch { std.Malformed { .. } => return false }
+    let trimmed = text.trim()
     s.model.apply_host_event(text)
-    if text.trim().starts_with("clock:") {
-        s.base_unix_ts = s.model.now_ts
+    if trimmed.starts_with("clock_ms:") || trimmed.starts_with("clock:") {
+        s.base_unix_ms = s.model.now_ms
         s.base_now_ns = s.last_now_ns
         s.has_base_ns = true
     }
+    s.surface.win.pending = s.surface.win.pending.join(
+        ui.engine.FrameKind.Rebuild { cause: ui.engine.Cause.Msg },
+    )
     collect_staged_actions(mut s)
     true
 }

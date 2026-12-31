@@ -1,0 +1,138 @@
+name: Deploy PWA to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  BLOOD_VERSION: "0.0.28"
+  BLOOD_SHA256: "6722f48ec0407017595c0539682077132385607710f1657e3766884a6483365b"
+
+jobs:
+  build:
+    name: Build ChiRen WASM PWA
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Install Clang and lld (wasm-ld)
+        run: |
+          set -euo pipefail
+          sudo DEBIAN_FRONTEND=noninteractive apt-get \
+            -o Acquire::Retries=3 \
+            -o Acquire::http::Timeout=30 \
+            -o Acquire::https::Timeout=30 \
+            update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get \
+            -o Acquire::Retries=3 \
+            -o Acquire::http::Timeout=30 \
+            -o Acquire::https::Timeout=30 \
+            install -y -qq --no-install-recommends clang lld
+
+      - name: Cache Blood toolchain & package store
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/blood
+            ~/.blood/toolchains/v0.0.28
+          key: blood-${{ env.BLOOD_VERSION }}-linux-x86_64-${{ hashFiles('package.lock') }}
+          restore-keys: |
+            blood-${{ env.BLOOD_VERSION }}-linux-x86_64-
+
+      - name: Install Blood v${{ env.BLOOD_VERSION }}
+        run: |
+          set -euo pipefail
+          tc_dir="$HOME/.blood/toolchains/v${BLOOD_VERSION}"
+          if [[ ! -x "$tc_dir/blood" ]]; then
+            archive="$RUNNER_TEMP/blood-${BLOOD_VERSION}-linux-x86_64.tar.gz"
+            curl --fail --location --retry 3 --max-time 180 \
+              "https://github.com/anomalyco/blood/releases/download/v${BLOOD_VERSION}/blood-${BLOOD_VERSION}-linux-x86_64.tar.gz" \
+              -o "$archive"
+            echo "${BLOOD_SHA256}  ${archive}" | sha256sum -c -
+            mkdir -p "$tc_dir"
+            tar -xzf "$archive" -C "$tc_dir"
+            chmod 755 "$tc_dir/blood"
+          fi
+          echo "$tc_dir" >> "$GITHUB_PATH"
+          {
+            echo "BLOOD_CC=$(command -v clang)"
+            echo "BLOOD_WASM_LD=$(command -v wasm-ld)"
+            echo "BLOOD_CACHE_DIR=$HOME/.cache/blood"
+            echo "BLOOD_DB=$RUNNER_TEMP/blood-store"
+          } >> "$GITHUB_ENV"
+
+      - name: Fetch locked packages & build web/surface.wasm
+        run: |
+          set -euo pipefail
+          blood pkg fetch --frozen
+          ./scripts/build-web.sh
+          python3 - <<'PY'
+          import pathlib, sys
+          data = pathlib.Path("web/surface.wasm").read_bytes()
+          assert data[:4] == b"\x00asm", "invalid WASM magic"
+          pos = 8
+          while pos < len(data):
+              sec = data[pos]; pos += 1
+              size = 0; shift = 0
+              while True:
+                  b = data[pos]; pos += 1
+                  size |= (b & 0x7f) << shift
+                  if not (b & 0x80):
+                      break
+                  shift += 7
+              if sec == 2:
+                  sys.exit("expected 0 WASM imports in web/surface.wasm")
+              pos += size
+          print(f"Verified 0-import web/surface.wasm ({len(data)} bytes)")
+          PY
+
+      - name: Stage static PWA into _site
+        run: |
+          set -euo pipefail
+          rm -rf _site
+          mkdir -p _site
+          for f in index.html app.js manifest.json sw.js surface.wasm og-card.png; do
+            cp "web/$f" "_site/$f"
+          done
+          cp -R web/host _site/host
+          cp -R web/icons _site/icons
+          cp -R web/audio _site/audio
+          if [[ -d web/screenshots ]]; then
+            cp -R web/screenshots _site/screenshots
+          fi
+          touch _site/.nojekyll
+          du -sh _site
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
