@@ -107,8 +107,8 @@ jobs:
         run: |
           set -euo pipefail
           rm -rf _site
-          mkdir -p _site
-          for f in index.html app.js manifest.json sw.js surface.wasm og-card.png; do
+          mkdir -p _site _site/docs/promo _site/guide
+          for f in index.html app.js audio-compare.js manifest.json sw.js surface.wasm og-card.png favicon.ico; do
             cp "web/$f" "_site/$f"
           done
           cp -R web/host _site/host
@@ -117,6 +117,27 @@ jobs:
           if [[ -d web/screenshots ]]; then
             cp -R web/screenshots _site/screenshots
           fi
+          cp -R docs/guide _site/docs/guide
+          cp docs/hero-banner.png _site/docs/hero-banner.png
+          cp -R docs/screenshots _site/docs/screenshots
+          cp docs/promo/chiren-preview.gif _site/docs/promo/chiren-preview.gif
+          cat > _site/guide/index.html <<'HTML'
+          <!doctype html>
+          <html lang="en">
+          <head>
+            <meta charset="utf-8">
+            <meta http-equiv="refresh" content="0; url=../docs/guide/">
+            <link rel="canonical" href="../docs/guide/">
+            <title>ChiRen Guide &amp; Download Hub</title>
+          </head>
+          <body>
+            <p>Redirecting to <a href="../docs/guide/">ChiRen Guide &amp; Download Hub</a>…</p>
+          </body>
+          </html>
+          HTML
+          for req in audio-compare.js favicon.ico surface.wasm audio/manifest.json docs/guide/index.html guide/index.html; do
+            test -f "_site/$req" || { echo "Missing staged file: _site/$req" >&2; exit 1; }
+          done
           touch _site/.nojekyll
           du -sh _site
 

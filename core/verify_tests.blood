@@ -897,7 +897,7 @@ test "bridging phrases gate on threshold and を via お and never mutate learne
     let before_reviews = state.total_reviews
     let before_streak = state.streak_days
     let before_units = state.units.len()
-    let fb = submit_answer(lex, mut state, last.clone(), 0, .None, 2000, BASE_TS + 2 * DAY_SECS)
+    let fb = submit_answer(lex, mut state, last, 0, .None, 2000, BASE_TS + 2 * DAY_SECS)
     assert fb.correct
     assert !fb.counted_as_review
     assert state.cards.len() == before_cards

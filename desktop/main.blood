@@ -390,6 +390,13 @@ priv fn handle_host_action(act: str, mut s: DesktopState) needs { std.sys.Env, s
         s.model.apply_host_event("rec_err:unsupported")
     } else if act == "rec_stop" || act == "rec_clear" {
         // No-op on native desktop build.
+    } else if act == "audio_pack_status"
+        || act == "audio_pack_download"
+        || act == "audio_pack_cancel"
+        || act == "audio_pack_clear"
+    {
+        // All VOICEVOX MP3 clips are bundled locally inside ChiRen.app / web/audio/.
+        s.model.apply_host_event("audio_pack:bundled|0|0|0|all")
     } else if act.starts_with("export_state:") {
         let rest: view str = act[13..]
         if export_backup_json(rest.to_owned()) is .Some(path) {
@@ -419,6 +426,7 @@ pub fn main() -> u8 {
         let rmode = model.state.settings.audio_repeat_mode
         model.apply_host_event(desktop_telemetry_event(vmode))
         model.apply_host_event("rec_cap:0")
+        model.apply_host_event("audio_pack:bundled|0|0|0|all")
         let _ = model.drain_actions()
 
         let app_state = DesktopState {

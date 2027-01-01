@@ -1,6 +1,6 @@
 // ChiRen (血練) Offline Service Worker
 // Bump CACHE_VERSION whenever surface.wasm, host/*, index.html, or app.js changes.
-const CACHE_VERSION = 'chiren-v14'
+const CACHE_VERSION = 'chiren-v15'
 const AUDIO_CACHE = 'chiren-audio-v2'
 const PRECACHE = [
   './',
@@ -62,6 +62,34 @@ self.addEventListener('activate', event => {
   })())
 })
 
+async function serveAudioWithRange(request, response) {
+  const rangeHeader = request.headers.get('range')
+  if (!rangeHeader) return response
+  const buf = await response.arrayBuffer()
+  const total = buf.byteLength
+  const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader.trim())
+  if (!match) return response
+  const start = match[1] === '' ? Math.max(0, total - Number(match[2])) : Number(match[1])
+  const end = match[2] === '' ? total - 1 : Math.min(total - 1, Number(match[2]))
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start > end || start < 0 || start >= total) {
+    return new Response(null, {
+      status: 416,
+      headers: { 'Content-Range': `bytes */${total}` },
+    })
+  }
+  const chunk = buf.slice(start, end + 1)
+  return new Response(chunk, {
+    status: 206,
+    statusText: 'Partial Content',
+    headers: {
+      'Content-Type': response.headers.get('content-type') || 'audio/mpeg',
+      'Content-Length': String(chunk.byteLength),
+      'Content-Range': `bytes ${start}-${end}/${total}`,
+      'Accept-Ranges': 'bytes',
+    },
+  })
+}
+
 self.addEventListener('fetch', event => {
   const { request } = event
   if (request.method !== 'GET') return
@@ -69,7 +97,8 @@ self.addEventListener('fetch', event => {
 
   // Cache-first runtime caching for pre-generated VOICEVOX MP3 clips.
   // Clips are content-addressed by FNV-1a hash and cached lazily as heard/preloaded
-  // so first-load stays tiny while every heard word works offline forever.
+  // (or bulk-downloaded in Settings) so every heard word works offline forever.
+  // Synthesize 206 Partial Content for iOS Safari <audio> Range probes.
   if (
     url.origin === self.location.origin &&
     url.pathname.includes('/audio/') &&
@@ -79,11 +108,12 @@ self.addEventListener('fetch', event => {
       const cache = await caches.open(AUDIO_CACHE)
       const cacheKey = url.href
       const cached = await cache.match(cacheKey)
-      if (cached) return cached
+      if (cached) return serveAudioWithRange(request, cached)
       try {
         const net = await fetch(cacheKey)
         if (net && net.ok && net.status === 200) {
           await cache.put(cacheKey, net.clone())
+          return serveAudioWithRange(request, net)
         }
         return net
       } catch {

@@ -858,19 +858,61 @@ class AudioPackManager {
   }
 
   async fetchAndCacheClip(cache, cacheKey, signal) {
-    const resp = await fetch(cacheKey, { signal })
-    if (!resp || !resp.ok || resp.status !== 200) {
-      throw new Error(`HTTP ${resp ? resp.status : 'error'} for ${cacheKey}`)
+    const retryDelays = [250, 750]
+    let lastErr = null
+    for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
+      try {
+        const resp = await fetch(cacheKey, { signal })
+        if (!resp || !resp.ok || resp.status !== 200) {
+          const status = resp ? resp.status : 0
+          const err = new Error(`HTTP ${status || 'error'} for ${cacheKey}`)
+          // Fail immediately on non-transient client errors (except 429 rate limit).
+          if (status >= 400 && status < 500 && status !== 429) {
+            err.nonRetryable = true
+            throw err
+          }
+          throw err
+        }
+        const rawLength = Number(resp.headers.get('content-length'))
+        let clipSize = (Number.isFinite(rawLength) && rawLength > 0) ? Math.trunc(rawLength) : 0
+        const existing = await cache.match(cacheKey)
+        if (!existing) {
+          if (clipSize > 0) {
+            await cache.put(cacheKey, resp)
+          } else {
+            const clone = resp.clone()
+            const [blob] = await Promise.all([resp.blob(), cache.put(cacheKey, clone)])
+            clipSize = blob.size
+          }
+        } else if (clipSize === 0) {
+          const blob = await resp.blob()
+          clipSize = blob.size
+        }
+        return clipSize
+      } catch (err) {
+        if (
+          signal?.aborted ||
+          err?.name === 'AbortError' ||
+          err?.name === 'QuotaExceededError' ||
+          err?.nonRetryable
+        ) {
+          throw err
+        }
+        lastErr = err
+        if (attempt < retryDelays.length) {
+          await new Promise((resolve, reject) => {
+            const timer = setTimeout(resolve, retryDelays[attempt])
+            if (signal) {
+              signal.addEventListener('abort', () => {
+                clearTimeout(timer)
+                reject(Object.assign(new Error('Aborted'), { name: 'AbortError' }))
+              }, { once: true })
+            }
+          })
+        }
+      }
     }
-    const rawLength = Number(resp.headers.get('content-length'))
-    if (Number.isFinite(rawLength) && rawLength > 0) {
-      const clipSize = Math.trunc(rawLength)
-      await cache.put(cacheKey, resp)
-      return clipSize
-    }
-    const clone = resp.clone()
-    const [blob] = await Promise.all([resp.blob(), cache.put(cacheKey, clone)])
-    return blob.size
+    throw lastErr || new Error(`Failed downloading ${cacheKey}`)
   }
 
   async download() {

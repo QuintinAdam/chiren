@@ -486,6 +486,7 @@ pub fn AppModel.apply_host_event(mut m: AppModel, ev: str) {
             let valid_state = st == "idle"
                 || st == "downloading"
                 || st == "ready"
+                || st == "bundled"
                 || st == "error"
                 || st == "unavailable"
             let sc = parts[4].trim()

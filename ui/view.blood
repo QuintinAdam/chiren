@@ -2172,7 +2172,7 @@ priv fn draw_settings_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
             draw_prose(
                 mut v,
                 "st_audio_credit",
-                "Audio: Pre-generated VOICEVOX (春日部つむぎ · 玄野武宏) with system TTS fallback",
+                "Audio: VOICEVOX:春日部つむぎ · VOICEVOX:玄野武宏 (offline MP3 + system TTS fallback)",
                 44,
                 credit_st,
             )
@@ -2235,6 +2235,14 @@ priv fn draw_settings_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
                     desc_st,
                 )
                 draw_centered_button(mut v, "off_clear_btn", "Clear offline audio", .Fill, .Fixed { pt: 48.0 }, danger_btn, .ClearAudioPack)
+            } else if s.audio_pack_state == "bundled" {
+                draw_prose(
+                    mut v,
+                    "off_status",
+                    "Bundled locally · all VOICEVOX MP3 clips ready offline",
+                    42,
+                    desc_st,
+                )
             } else if s.audio_pack_state == "unavailable" {
                 v.text_box(
                     "off_status",
