@@ -1,4 +1,4 @@
-// ChiRen (血練) — Local In-Memory Voice Recording, A/B & Overlap Playback,
+// ChiRen (知練) — Local In-Memory Voice Recording, A/B & Overlap Playback,
 // Silence Trimming, and Speaker-Independent Pitch Contour / Waveform Compare.
 //
 // Zero external dependencies; audio stays strictly in RAM and is never uploaded

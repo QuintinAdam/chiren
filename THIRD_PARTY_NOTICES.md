@@ -1,6 +1,6 @@
 # Third-Party Notices & Attributions
 
-ChiRen (血練) is released under the [MIT License](./LICENSE). It incorporates or builds upon the following third-party software, voice libraries, and typefaces:
+ChiRen (知練) is released under the [MIT License](./LICENSE). It incorporates or builds upon the following third-party software, voice libraries, and typefaces:
 
 ---
 
@@ -10,7 +10,7 @@ ChiRen (血練) is released under the [MIT License](./LICENSE). It incorporates 
 - **License**: MIT License
 - **Usage**:
   - ChiRen's core engine, shared UI, macOS desktop binary, and WebAssembly cdylib are built with the Blood compiler, standard library, and packages (`ui`, `ui.app`, `ui.desktop`, `ui.web`, `ui.tokens`, `abi`, `color`, `gpu`, `motion`, `verify`).
-  - `web/host/` (`abi.js`, `editor.js`, `host.js`, `render.js`, `trap.js`, `ui.wgsl`, `window.js`) is adapted from `anomalyco/blood` (`v0.0.28`, `pkg/ui/web/js/`) with CJK typography, high-DPR mobile support, touch scrolling, and host-bridge extensions.
+  - `web/host/` (`abi.js`, `editor.js`, `host.js`, `render.js`, `trap.js`, `ui.wgsl`, `window.js`) is adapted from `anomalyco/blood` (`v0.0.28`, `pkg/ui/web/js/`; the 6 JS host files are unchanged in `v0.0.30`) with CJK typography, high-DPR mobile support, touch scrolling, and host-bridge extensions.
 - **Notice**: Copyright (c) Blood Contributors. Licensed under the MIT License. See <https://github.com/anomalyco/blood/blob/v0.0.30/LICENSE> and <https://github.com/anomalyco/blood/blob/v0.0.30/THIRD-PARTY-NOTICES.md>.
 
 ---
@@ -24,7 +24,7 @@ ChiRen (血練) is released under the [MIT License](./LICENSE). It incorporates 
 - **Terms of Use**:
   - VOICEVOX general terms: <https://voicevox.hiroshiba.jp/term/>
   - 春日部つむぎ (Kasukabe Tsumugi) character & voice terms: <https://tsukushinyoki10.wixsite.com/ktsumugiofficial/利用規約>
-  - 玄野武宏 (Kurono Takehiro) character & voice terms: <https://virvoxproject.wixsite.com/official/玄野武宏の利用規約>
+  - 玄野武宏 (Kurono Takehiro) character & voice terms: <https://virvoxproject.wixsite.com/official/voicevoxの利用規約>
 - **Usage**: The pre-generated 48 kbps mono 24 kHz MP3 clips under `web/audio/{v0,v1}/` were synthesized offline with VOICEVOX for Japanese kana, word, and phrase pronunciation drills. Any redistribution, fork, or deployment that includes these audio clips **must retain the speaker credits** (`VOICEVOX:春日部つむぎ` and `VOICEVOX:玄野武宏`) and comply with each speaker's published terms of use.
 
 ---

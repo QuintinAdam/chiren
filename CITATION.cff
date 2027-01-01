@@ -1,6 +1,6 @@
 cff-version: 1.2.0
 message: "If you use or reference ChiRen in your work, please cite it using this metadata."
-title: "ChiRen (血練): Audio-First Japanese Kana Trainer in Blood and WebAssembly"
+title: "ChiRen (知練): Audio-First Japanese Kana Trainer in Blood and WebAssembly"
 type: software
 authors:
   - given-names: Quintin

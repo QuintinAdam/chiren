@@ -1,4 +1,4 @@
-# ChiRen (血練) — Engineering Guide
+# ChiRen (知練) — Engineering Guide
 
 Audio-first Japanese Hiragana & Katakana real-word trainer written in **[Blood](https://github.com/anomalyco/blood) `v0.0.30` (pre-alpha)** and Blood UI (`pkg/ui`). One shared codebase compiles to both a **zero-import WebAssembly PWA** and a **native macOS Metal / CoreText `.app` bundle**, with zero backend, zero accounts, and 100% same-origin/local offline audio.
 
@@ -55,9 +55,10 @@ Every change must preserve these five pedagogy invariants (verified by `core/ver
 ```sh
 export PATH="$HOME/.blood/bin:$PATH"
 
-# Full Blood quality gate (0 errors, 0 lint findings, 42/42 tests)
-blood pkg fetch --frozen
-blood check && blood lint && blood test
+# Full Blood quality gate (0 errors, 0 lint findings, 0 dead defs, 43/43 tests)
+blood pkg fetch
+blood pkg graph --json > /dev/null
+blood check && blood lint && blood lint --dead && blood test
 
 # Microbenchmarks (-O3)
 blood bench --samples 3 --warmup-ms 20 --min-ms 10

@@ -1,6 +1,6 @@
 namespace chiren_ui
 
-// ChiRen (血練) "Written in Blood" Design System:
+// ChiRen (知練) "Written in Blood" Design System:
 // Sleek obsidian sumi-ink + deep arterial crimson hanko lacquer + warm bone-washi highlights.
 // Every foreground/background token pair is WCAG AA verified (>= 5.1:1 contrast).
 // Font face IDs match web/host/render.js and fall back cleanly to CoreText on macOS.
@@ -19,16 +19,6 @@ pub const CONTENT_MAX_W: f32 = 448.0
 pub fn kana_face(font_idx: u8) -> u8 {
     let slot: u8 = font_idx % 5u8
     18u8 + slot
-}
-
-pub fn kana_font_name(font_idx: u8) -> str {
-    match font_idx % 5u8 {
-        0 => "Noto Sans JP",
-        1 => "Noto Serif JP",
-        2 => "Klee One",
-        3 => "Zen Maru Gothic",
-        _ => "Yomogi",
-    }
 }
 
 pub fn stage_kana_pt(mora: u64) -> f32 {

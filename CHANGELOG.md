@@ -1,13 +1,15 @@
 # Changelog
 
-All notable changes to ChiRen (血練) are documented in this file. The project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) conventions.
+All notable changes to ChiRen (知練) are documented in this file. The project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) conventions.
 
 > **Pre-Alpha Note:** ChiRen is built on **Blood `v0.0.30` (pre-alpha)**. Toolchain upgrades before Blood 1.0 may require source compatibility updates.
 
 ## [Unreleased]
 
 ### Changed
+- **Kanji branding update (`血練` → `知練`):** updated displayed kanji to `知練` (*chi* = knowledge, *ren* = training, "honing knowledge") across the in-app hanko header, hero banner, OG card, promo video/GIF, screenshots, docs, and macOS bundle while keeping the hiragana `ち` app icon and Blood-language theme/tagline intact (`chiren-v19`).
 - **Blood toolchain upgrade (`v0.0.28` → `v0.0.30`):** refreshed `package.lock`, added required `allow_ffi: true` on `ui.web` in `web/package.blood`, updated CI/Pages/Release pins and SHA-256 verification, and bumped `web/sw.js` (`chiren-v18`). Zero-import `web/surface.wasm` shrunk from `1,289,417` B raw / `514,607` B gzip to `1,263,673` B raw (`-2.00%`) / `506,277` B gzip (`-1.62%`).
+- **Blood `v0.0.30` feature adoption & cleanup:** sealed 22 invariant-bearing `chiren_core` structs with `@sealed`; removed 4 dead definitions (`day_index`, `day_end_ts`, `SEED_SIZE`, `kana_font_name`); simplified `unit_example_words` and `list_readable_phrases` sorting with `Vec.sorted_by_key`; added structured `std.Log` telemetry on host/lifecycle boundaries (with `std.Log.Sim` test coverage and `std.Log.Null` on zero-import WASM); upgraded tests to `std.test.{assert_ne, assert_close, assert_contains}` (`43/43` passing); renamed `bench_unlock_convergence_916` → `bench_unlock_convergence` (guard `260`) and refreshed `README.md` benchmarks for the full `1,975`-word curriculum; aligned `blood pkg fetch` doc snippets with CI; and bumped `web/sw.js` (`chiren-v19`). `web/surface.wasm` is `1,262,647` B raw / `508,070` B gzip (`0` imports).
 
 ### Added
 - **GitHub Pages Guide & Download Hub** (`docs/guide/index.html`, staged at `/guide/` and `/docs/guide/`) in Obsidian Dark / Bone-Washi Light design.
@@ -31,7 +33,7 @@ All notable changes to ChiRen (血練) are documented in this file. The project 
 - **Non-graded `PhraseBridge` card** (unlocks at `15+` Hiragana) and **Word Bank `Phrases` filter** (`12+` Hiragana).
 - **One-tap Offline Audio download** in Settings (`chiren-audio-v2`), caching `2,269` clips per voice (`4,538` total, `18.5 MiB` at `48 kbps`).
 - **Optional voice recording, A/B playback (`You → Native`), and local pitch/waveform compare** (`web/audio-compare.js`, RAM only).
-- Full-bleed crimson lacquer hiragana `血` app icon set.
+- Full-bleed crimson lacquer hiragana `ち` app icon set.
 
 ## [0.1.0] — Initial Blood Release
 

@@ -1,9 +1,9 @@
-# ChiRen (血練) Wiki
+# ChiRen (知練) Wiki
 
 > [!WARNING]
 > **Pre-Alpha Language Notice:** ChiRen is built with a **pre-alpha version of the [Blood](https://github.com/anomalyco/blood) programming language (`v0.0.30`)**. The compiled WebAssembly web app runs reliably in modern browsers with no toolchain required, but Blood's language syntax, standard library, `pkg/ui`, and build flags are actively changing before 1.0.
 
-Welcome to the **ChiRen (血練)** documentation — your guide to learning Japanese Hiragana & Katakana through real words, audio-first drills, FSRS-6 scheduling, and zero-backend offline software.
+Welcome to the **ChiRen (知練)** documentation — your guide to learning Japanese Hiragana & Katakana through real words, audio-first drills, FSRS-6 scheduling, and zero-backend offline software.
 
 ---
 

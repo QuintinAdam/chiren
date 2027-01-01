@@ -1,4 +1,4 @@
-// ChiRen (血練) — Local-First PWA Host Bridge for Blood `ui.web`
+// ChiRen (知練) — Local-First PWA Host Bridge for Blood `ui.web`
 //
 // Wires Blood's zero-import WebAssembly UI (`surface.wasm`) to:
 //   - Pre-generated 2-voice VOICEVOX neural MP3 audio pack (`./audio/{v0,v1}/<fnv1a64>.mp3`)

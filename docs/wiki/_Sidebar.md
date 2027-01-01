@@ -1,4 +1,4 @@
-### ChiRen (血練) Wiki
+### ChiRen (知練) Wiki
 
 - [Home](Home)
 - [How ChiRen Works](How-ChiRen-Works)
