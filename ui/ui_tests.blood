@@ -462,13 +462,14 @@ test "settings voice mode, quiet mode, daily goal, backup export/import safety, 
     assert m.status_toast is .Some(t) && t == "Invalid backup file — progress kept safe"
     let _ = m.drain_actions()
 
-    // Render pinned toast on narrow 360px viewport and verify it sits near y=12 outside app_scroll
+    // Render pinned toast on narrow 360px viewport anchored at bottom outside app_scroll
     let wt = ui.Scene.open<Msg>(512, 360.0, 780.0)
     let sht = ui.FakeShell {}
     step_frame(m, mut wt, mut sht)
-    let toast_id = ui.key("app_root").child("toast_wrap").child("toast_shell").child("toast_banner")
+    let toast_id = ui.key("app_root").child("toast_wrap").child("toast_row").child("toast_shell").child("toast_banner")
     if find_shown_rect(wt, toast_id) is .Some(tr) {
-        assert tr.y <= 20.0
+        assert tr.y >= 600.0
+        assert tr.y + tr.h <= 780.0
         assert tr.w <= 328.5
     } else {
         assert false
@@ -1248,4 +1249,250 @@ test "words library phrases filter shows empty state early and lists readable ph
         false
     }
     assert spoke_phrase
+}
+
+priv fn advance_to_speak_check(mut m: AppModel) -> bool {
+    if m.screen != .Session {
+        apply_msg(mut m, .StartSession)
+    }
+    let safety: u64 = 0
+    while m.screen == .Session && safety < 32 {
+        safety += 1
+        let .Some(sess) = m.session else { return false }
+        if sess.cursor >= sess.items.len() { return false }
+        let item = sess.items[sess.cursor].clone()
+        if item.exercise == .SpeakCheck { return true }
+        match item.exercise {
+            .KanaMeet => apply_msg(mut m, .CompleteMeet),
+            .KanaBuild => {
+                apply_msg(mut m, .TapBuildTile { tile_idx: 0 })
+                apply_msg(mut m, .SubmitBuild)
+                apply_msg(mut m, .NextItem)
+            }
+            .PhraseBridge => apply_msg(mut m, .ContinuePhraseBridge),
+            .AudioPick | .ReadingPick | .MeaningPick => {
+                apply_msg(mut m, .ChooseOption { idx: item.correct_option_idx })
+                apply_msg(mut m, .NextItem)
+            }
+            .SpeakCheck => return true,
+        }
+    }
+    false
+}
+
+priv fn action_index(actions: [str], prefix: str) -> i64 {
+    for i in 0u64..actions.len() {
+        if actions[i].starts_with(prefix) { return i.to_i64() }
+    }
+    -1i64
+}
+
+test "voice recording UI hides on rec_cap:0 and preserves locked geometry on rec_cap:1" {
+    let m = AppModel.new(1_767_139_200i64)
+    assert !m.can_record_audio
+    m.apply_host_event("rec_cap:0")
+    assert !m.can_record_audio
+    assert advance_to_speak_check(mut m)
+    let _ = m.drain_actions()
+
+    let shell_id = ui.key("app_root").child("app_frame").child("app_scroll").child("center_wrap").child("shell")
+    let footer_wrap_id = ui.key("app_root").child("app_frame").child("footer_wrap")
+    let footer_id = footer_wrap_id.child("footer_center").child("footer_inner")
+    let stage_kana_id = shell_id.child("session_body").child("word_stage").child("word_stage_inner").child("stage_kana")
+    let sp_rec_id = shell_id.child("session_body").child("speak_stage1").child("sp_rec_btn")
+    let cmp_panel_id = shell_id.child("session_body").child("speak_stage2").child("rec_compare_panel")
+
+    // With rec_cap:0, Record & Compare controls are completely hidden
+    let w0 = ui.Scene.open<Msg>(512, 360.0, 780.0)
+    let sh0 = ui.FakeShell {}
+    step_frame(m, mut w0, mut sh0)
+    assert find_shown_rect(w0, sp_rec_id).is_none()
+    let footer_r0 = find_shown_rect(w0, footer_wrap_id)
+    assert footer_r0.is_some()
+
+    // Reveal under rec_cap:0 still hides compare panel
+    apply_msg(mut m, .RevealSpeak)
+    let _ = m.drain_actions()
+    w0.pending = .Rebuild(.Msg)
+    step_frame(m, mut w0, mut sh0)
+    assert find_shown_rect(w0, cmp_panel_id).is_none()
+
+    // Enable rec_cap:1 on a fresh SpeakCheck and verify locked stage_kana.y & footer_wrap geometry
+    let m1 = AppModel.new(1_767_139_200i64)
+    m1.apply_host_event("rec_cap:1")
+    assert m1.can_record_audio
+    assert advance_to_speak_check(mut m1)
+    let _ = m1.drain_actions()
+
+    let w360 = ui.Scene.open<Msg>(512, 360.0, 780.0)
+    let sh360 = ui.FakeShell {}
+    step_frame(m1, mut w360, mut sh360)
+    assert find_shown_rect(w360, sp_rec_id).is_some()
+    let kana_before = find_shown_rect(w360, stage_kana_id)
+    let foot_before = find_shown_rect(w360, footer_wrap_id)
+    assert kana_before.is_some() && foot_before.is_some()
+
+    // Start recording in Stage 1, then tap RevealSpeak -> rec_stop emitted BEFORE speak: without clearing clip
+    apply_msg(mut m1, .ToggleRecord)
+    assert m1.rec_active
+    assert has_action_prefix(m1.drain_actions(), "rec_start")
+    m1.apply_host_event("rec_state:recording")
+    assert m1.rec_active
+
+    apply_msg(mut m1, .RevealSpeak)
+    let rev_acts = m1.drain_actions()
+    let stop_ix = action_index(rev_acts, "rec_stop")
+    let speak_ix = action_index(rev_acts, "speak:")
+    assert stop_ix >= 0 && speak_ix > stop_ix
+    assert !rev_acts.contains("rec_clear")
+
+    // Inject compact pitch & waveform CSV (with unvoiced -1 gaps) and verify Stage 2 renders at 360px & 412px
+    m1.apply_host_event("rec_state:ready")
+    m1.apply_host_event("rec_meta:840|-1,42,50,61,72,68,-1,38,32,28|-1,45,52,65,70,62,-1,40,30,25|0,20,65,92,85,54,12,48,30,8|0,18,60,90,88,60,15,44,28,10")
+    assert m1.rec_has_clip
+    assert m1.rec_duration_ms == 840
+    assert m1.rec_native_ok
+    assert m1.pitch_user.len() == 10
+    assert m1.pitch_native.len() == 10
+    assert m1.wave_user.len() == 10
+    assert m1.wave_native.len() == 10
+
+    w360.pending = .Rebuild(.Msg)
+    step_frame(m1, mut w360, mut sh360)
+    let kana_after = find_shown_rect(w360, stage_kana_id)
+    let foot_after = find_shown_rect(w360, footer_wrap_id)
+    if kana_before is .Some(kb) && kana_after is .Some(ka) {
+        assert kb.y == ka.y
+    } else {
+        assert false
+    }
+    if foot_before is .Some(fb) && foot_after is .Some(fa) {
+        assert fb.y == fa.y && fb.h == fa.h
+    } else {
+        assert false
+    }
+    let vis_id = cmp_panel_id.child("rec_visual_card")
+    if find_shown_rect(w360, vis_id) is .Some(vr) {
+        assert vr.w <= 328.5
+    } else {
+        assert false
+    }
+    assert find_shown_rect(w360, vis_id.child("rec_pitch_canvas")).is_some()
+    assert find_shown_rect(w360, vis_id.child("rec_wave_canvas")).is_some()
+
+    // Check 412px Pixel 10 Pro XL viewport overflow & footer lock
+    let w412 = ui.Scene.open<Msg>(512, 412.0, 915.0)
+    let sh412 = ui.FakeShell {}
+    step_frame(m1, mut w412, mut sh412)
+    if find_shown_rect(w412, vis_id) is .Some(vr4) {
+        assert vr4.w <= 380.5
+    } else {
+        assert false
+    }
+    if find_shown_rect(w412, footer_wrap_id) is .Some(f4) {
+        assert f4.h == 81.0
+    } else {
+        assert false
+    }
+
+    // rec_err:no_native_pcm and decode_fail show friendly toast while keeping rec_has_clip intact
+    // and anchoring the toast cleanly above footer_wrap (never covering top bar or word_stage).
+    m1.apply_host_event("rec_err:no_native_pcm")
+    assert m1.rec_has_clip
+    assert m1.status_toast.is_some()
+    w412.pending = .Rebuild(.Msg)
+    step_frame(m1, mut w412, mut sh412)
+    let sp_toast_id = ui.key("app_root").child("toast_wrap").child("toast_row").child("toast_shell").child("toast_banner")
+    let sp_foot_r = find_shown_rect(w412, footer_wrap_id)
+    if find_shown_rect(w412, sp_toast_id) is .Some(tr) && sp_foot_r is .Some(fr) {
+        assert tr.y > 400.0
+        assert tr.y + tr.h <= fr.y + 0.5
+    } else {
+        assert false
+    }
+    m1.apply_host_event("rec_err:decode_fail")
+    assert m1.rec_has_clip
+
+    // Feedback screen retains compare panel when clip exists without moving footer_wrap
+    let good_id = footer_id.child("sp_grade_row").child("grade_gotit")
+    click_id(mut m1, mut w412, mut sh412, good_id)
+    assert m1.feedback.is_some()
+    assert find_shown_rect(w412, shell_id.child("session_body").child("rec_compare_panel")).is_some()
+    if find_shown_rect(w412, footer_wrap_id) is .Some(f4b) {
+        assert f4b.h == 81.0
+    } else {
+        assert false
+    }
+
+    // Advancing session resets ephemeral recording state and emits rec_clear
+    let _ = m1.drain_actions()
+    apply_msg(mut m1, .NextItem)
+    let adv_acts = m1.drain_actions()
+    assert adv_acts.contains("rec_clear")
+    assert !m1.rec_has_clip
+    assert !m1.rec_active
+    assert m1.rec_duration_ms == 0
+    assert m1.pitch_user.is_empty()
+    assert m1.pitch_native.is_empty()
+    assert m1.wave_user.is_empty()
+    assert m1.wave_native.is_empty()
+
+    // ExitSession also emits rec_clear and resets clip state
+    m1.apply_host_event("rec_state:ready")
+    m1.apply_host_event("rec_meta:500|50,55||40,60|")
+    assert m1.rec_has_clip
+    let _ = m1.drain_actions()
+    apply_msg(mut m1, .ExitSession)
+    let exit_acts = m1.drain_actions()
+    assert exit_acts.contains("rec_clear")
+    assert !m1.rec_has_clip
+    assert m1.pitch_user.is_empty()
+    assert m1.screen == .Home
+}
+
+test "voice recording keyboard shortcuts v, y, a, o emit expected actions without breaking Space/3/Enter/Esc" {
+    let m = AppModel.new(1_767_139_200i64)
+    m.apply_host_event("rec_cap:1")
+    assert advance_to_speak_check(mut m)
+    let _ = m.drain_actions()
+
+    let w = ui.Scene.open<Msg>(512, 1280.0, 800.0)
+    let sh = ui.FakeShell {}
+    step_frame(m, mut w, mut sh)
+
+    // Stage 1: v toggles rec_start / rec_stop
+    press_key(mut m, mut w, mut sh, .Char { ch: 'v' })
+    assert m.rec_active
+    assert m.drain_actions().contains("rec_start")
+    press_key(mut m, mut w, mut sh, .Char { ch: 'v' })
+    assert !m.rec_active
+    assert m.drain_actions().contains("rec_stop")
+
+    // Space still reveals SpeakCheck cleanly
+    press_key(mut m, mut w, mut sh, .Space)
+    assert m.speak_revealed
+    let _ = m.drain_actions()
+
+    // Once clip is ready, y / a / o emit rec_play_you / rec_play_ab: / rec_play_overlap:
+    m.apply_host_event("rec_state:ready")
+    m.apply_host_event("rec_meta:620|40,55,60|42,56,62|20,80,45|22,78,40")
+    w.pending = .Rebuild(.Msg)
+    step_frame(m, mut w, mut sh)
+
+    press_key(mut m, mut w, mut sh, .Char { ch: 'y' })
+    assert m.drain_actions().contains("rec_play_you")
+    press_key(mut m, mut w, mut sh, .Char { ch: 'a' })
+    assert has_action_prefix(m.drain_actions(), "rec_play_ab:")
+    press_key(mut m, mut w, mut sh, .Char { ch: 'o' })
+    assert has_action_prefix(m.drain_actions(), "rec_play_overlap:")
+
+    // Grade with '3' -> Enter advances -> Esc exits cleanly
+    press_key(mut m, mut w, mut sh, .Char { ch: '3' })
+    assert m.feedback.is_some()
+    let _ = m.drain_actions()
+    press_key(mut m, mut w, mut sh, .Enter)
+    assert m.feedback.is_none()
+    let _ = m.drain_actions()
+    press_key(mut m, mut w, mut sh, .Escape)
+    assert m.screen == .Home
 }

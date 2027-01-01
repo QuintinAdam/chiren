@@ -1211,6 +1211,269 @@ priv fn draw_kana_build(s: AppModel, item: chiren_core.SessionItem, mut v: ui.Vi
     }
 }
 
+priv fn format_rec_dur(ms: u64) -> str {
+    if ms == 0 { return "" }
+    let tenths = (ms + 50u64) / 100u64
+    let whole = tenths / 10u64
+    let frac = tenths % 10u64
+    "${whole}.${frac}s"
+}
+
+priv fn draw_pitch_series(
+    mut ctx: ui.canvas.Ctx,
+    points: [i64],
+    w: f32,
+    h: f32,
+    st: ui.canvas.StrokeStyle,
+) {
+    let n = points.len()
+    if n == 0 { return }
+    let cap = if n > 48 { 48u64 } else { n }
+    let pad_x: f32 = 4.0
+    let pad_y: f32 = 6.0
+    let usable_w = if w > pad_x * 2.0 { w - pad_x * 2.0 } else { 1.0 }
+    let usable_h = if h > pad_y * 2.0 { h - pad_y * 2.0 } else { 1.0 }
+    let denom: f32 = if cap > 1 { (cap - 1).to_f32() } else { 1.0 }
+
+    let prev_voiced = false
+    let prev_pt = ui.canvas.Pt.new(0.0, 0.0)
+    for i in 0u64..cap {
+        let val = points[i]
+        if val < 0 {
+            prev_voiced = false
+            continue
+        }
+        let clamped = if val > 100 { 100i64 } else { val }
+        let x = pad_x + (i.to_f32() / denom) * usable_w
+        let y = pad_y + (1.0 - (clamped.to_f32() / 100.0)) * usable_h
+        let pt = ui.canvas.Pt.new(x, y)
+        if prev_voiced {
+            ctx.line(prev_pt, pt, st)
+        } else {
+            let next_voiced = i + 1 < cap && points[i + 1] >= 0
+            if !next_voiced {
+                ctx.line(ui.canvas.Pt.new(x - 1.5, y), ui.canvas.Pt.new(x + 1.5, y), st)
+            }
+        }
+        prev_pt = pt
+        prev_voiced = true
+    }
+}
+
+priv fn draw_wave_bars(
+    mut ctx: ui.canvas.Ctx,
+    points: [i64],
+    w: f32,
+    mid_y: f32,
+    max_amp: f32,
+    upward: bool,
+    st: ui.canvas.StrokeStyle,
+) {
+    let n = points.len()
+    if n == 0 { return }
+    let cap = if n > 48 { 48u64 } else { n }
+    let pad_x: f32 = 4.0
+    let usable_w = if w > pad_x * 2.0 { w - pad_x * 2.0 } else { 1.0 }
+    let denom: f32 = if cap > 1 { (cap - 1).to_f32() } else { 1.0 }
+    for i in 0u64..cap {
+        let raw = points[i]
+        let clamped = if raw < 0 { 0i64 } else if raw > 100 { 100i64 } else { raw }
+        if clamped == 0 { continue }
+        let x = pad_x + (i.to_f32() / denom) * usable_w
+        let mag = (clamped.to_f32() / 100.0) * max_amp
+        let h_mag = if mag < 1.5 { 1.5 } else { mag }
+        let y2 = if upward { mid_y - h_mag } else { mid_y + h_mag }
+        ctx.line(ui.canvas.Pt.new(x, mid_y), ui.canvas.Pt.new(x, y2), st)
+    }
+}
+
+priv fn draw_speak_compare_panel(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
+    let has_visual = !s.pitch_user.is_empty()
+        || !s.pitch_native.is_empty()
+        || !s.wave_user.is_empty()
+        || !s.wave_native.is_empty()
+    let playing_ab = s.rec_playing_mode == "playing_ab"
+    let playing_you = s.rec_playing_mode == "playing_you"
+    let playing_overlap = s.rec_playing_mode == "playing_overlap"
+
+    let ab_st = ui.Style {
+        bg: .Some(if playing_ab { p.freeze_soft } else { p.surface }),
+        hover_bg: .Some(p.surface_hover),
+        border: .Some(if playing_ab { p.freeze } else { p.accent }),
+        border_w: 1.5,
+        radius: 10.0,
+        color: .Some(if playing_ab { p.freeze } else { p.ink }),
+        font: ui.Font.aligned(13.5, FACE_UI_SEMI, .Center),
+    }
+    let you_st = ui.Style {
+        bg: .Some(if playing_you { p.freeze_soft } else { p.surface }),
+        hover_bg: .Some(p.surface_hover),
+        border: .Some(if playing_you { p.freeze } else { p.border }),
+        border_w: 1.0,
+        radius: 10.0,
+        color: .Some(if playing_you { p.freeze } else { p.ink }),
+        font: ui.Font.aligned(13.0, FACE_UI_MED, .Center),
+    }
+    let rec_st = ui.Style {
+        bg: .Some(if s.rec_active { p.accent_soft } else { p.surface }),
+        hover_bg: .Some(p.surface_hover),
+        border: .Some(if s.rec_active { p.accent } else { p.border }),
+        border_w: if s.rec_active { 1.5 } else { 1.0 },
+        radius: 10.0,
+        color: .Some(if s.rec_active { p.accent_text } else { p.ink }),
+        font: ui.Font.aligned(13.0, FACE_UI_MED, .Center),
+    }
+    let ov_st = ui.Style {
+        bg: .Some(if playing_overlap { p.ok_soft } else { p.surface }),
+        hover_bg: .Some(p.surface_hover),
+        border: .Some(if playing_overlap { p.ok } else { p.border }),
+        border_w: 1.0,
+        radius: 10.0,
+        color: .Some(if playing_overlap { p.ok } else { p.ink }),
+        font: ui.Font.aligned(13.0, FACE_UI_MED, .Center),
+    }
+
+    v.col("rec_compare_panel", ui.Box { gap: 8.0 }) { mut v =>
+        if s.rec_has_clip {
+            v.row("rec_ctrl_row_1", ui.Box { gap: 6.0 }) { mut v =>
+                draw_centered_button(
+                    mut v,
+                    "rec_play_ab_btn",
+                    if playing_ab { "Playing A/B…" } else { "▶ You → Native" },
+                    .Fill,
+                    .Fixed { pt: 44.0 },
+                    ab_st,
+                    .PlayCompareAB,
+                )
+                draw_centered_button(
+                    mut v,
+                    "rec_play_you_btn",
+                    if playing_you { "Playing…" } else { "▶ You" },
+                    .Fixed { pt: 96.0 },
+                    .Fixed { pt: 44.0 },
+                    you_st,
+                    .PlayUserClip,
+                )
+            }
+        }
+        v.row("rec_ctrl_row_2", ui.Box { gap: 6.0 }) { mut v =>
+            let rec_lbl = if s.rec_active {
+                "■ Stop"
+            } else if s.rec_has_clip {
+                "● Re-record"
+            } else {
+                "● Record to compare"
+            }
+            draw_centered_button(mut v, "rec_toggle_btn", rec_lbl, .Fill, .Fixed { pt: 44.0 }, rec_st, .ToggleRecord)
+            if s.rec_has_clip {
+                draw_centered_button(
+                    mut v,
+                    "rec_play_overlap_btn",
+                    if playing_overlap { "Playing…" } else { "Together" },
+                    .Fill,
+                    .Fixed { pt: 44.0 },
+                    ov_st,
+                    .PlayCompareOverlap,
+                )
+            }
+        }
+
+        if has_visual {
+            let card_st = v.style(ui.Style {
+                bg: .Some(p.card),
+                border: .Some(p.border),
+                border_w: 1.0,
+                radius: 12.0,
+                pad: ui.Insets.xy(12.0, 10.0),
+            })
+            let hdr_st = v.style(ui.Style {
+                color: .Some(p.muted),
+                font: ui.Font.sized(10.0, FACE_MONO),
+            })
+            let dur_st = v.style(ui.Style {
+                color: .Some(p.muted),
+                font: ui.Font.aligned(10.5, FACE_TABULAR, .Right),
+            })
+            let leg_native_st = v.style(ui.Style {
+                color: .Some(p.ok),
+                font: ui.Font.sized(10.5, FACE_MONO),
+            })
+            let leg_you_st = v.style(ui.Style {
+                color: .Some(p.freeze),
+                font: ui.Font.sized(10.5, FACE_MONO),
+            })
+            let leg_axis_st = v.style(ui.Style {
+                color: .Some(p.muted),
+                font: ui.Font.aligned(10.0, FACE_MONO, .Right),
+            })
+            let cw = stage_width_for(v) - 24.0
+            let safe_cw = if cw < 220.0 { 220.0 } else { cw }
+            let dur_txt = format_rec_dur(s.rec_duration_ms)
+
+            v.col("rec_visual_card", ui.Box { style: card_st, gap: 6.0 }) { mut v =>
+                v.row("rec_vis_hdr", ui.Box { align: .Center, justify: .SpaceBetween, gap: 8.0 }) { mut v =>
+                    v.text_box("rec_vis_title", "PITCH & TIMING (LOCAL)", .Fill, .Hug, hdr_st)
+                    if !dur_txt.is_empty() {
+                        v.text_box("rec_vis_dur", dur_txt, .Fixed { pt: 64.0 }, .Hug, dur_st)
+                    }
+                }
+                v.row("rec_vis_legend", ui.Box { align: .Center, justify: .SpaceBetween, gap: 8.0 }) { mut v =>
+                    v.row("rec_leg_left", ui.Box { w: .Hug, gap: 10.0, align: .Center }) { mut v =>
+                        v.text_box("rec_leg_native", "- - Native", .Fixed { pt: 80.0 }, .Hug, leg_native_st)
+                        v.text_box("rec_leg_you", "─── You", .Fixed { pt: 64.0 }, .Hug, leg_you_st)
+                    }
+                    v.text_box("rec_leg_axis", "±8 st", .Fixed { pt: 48.0 }, .Hug, leg_axis_st)
+                }
+                v.canvas_static("rec_pitch_canvas", ui.Size { w: safe_cw, h: 68.0 }) { mut ctx =>
+                    let guide_st = ui.canvas.StrokeStyle {
+                        width: 1.0,
+                        ink: p.border.with_alpha(0.75),
+                    }
+                    let mid_st = ui.canvas.StrokeStyle {
+                        width: 1.0,
+                        ink: p.border_strong.with_alpha(0.6),
+                        dash_period: 4.0,
+                        dash_duty: 0.5,
+                    }
+                    ctx.line(ui.canvas.Pt.new(0.0, 6.0), ui.canvas.Pt.new(safe_cw, 6.0), guide_st)
+                    ctx.line(ui.canvas.Pt.new(0.0, 34.0), ui.canvas.Pt.new(safe_cw, 34.0), mid_st)
+                    ctx.line(ui.canvas.Pt.new(0.0, 62.0), ui.canvas.Pt.new(safe_cw, 62.0), guide_st)
+                    let nat_st = ui.canvas.StrokeStyle {
+                        width: 2.5,
+                        ink: p.ok,
+                        dash_period: 8.0,
+                        dash_duty: 0.60,
+                    }
+                    let you_line_st = ui.canvas.StrokeStyle {
+                        width: 2.4,
+                        ink: p.freeze,
+                    }
+                    draw_pitch_series(mut ctx, s.pitch_native, safe_cw, 68.0, nat_st)
+                    draw_pitch_series(mut ctx, s.pitch_user, safe_cw, 68.0, you_line_st)
+                }
+                v.canvas_static("rec_wave_canvas", ui.Size { w: safe_cw, h: 42.0 }) { mut ctx =>
+                    let axis_st = ui.canvas.StrokeStyle {
+                        width: 1.0,
+                        ink: p.border_strong.with_alpha(0.75),
+                    }
+                    ctx.line(ui.canvas.Pt.new(0.0, 21.0), ui.canvas.Pt.new(safe_cw, 21.0), axis_st)
+                    let nat_bar_st = ui.canvas.StrokeStyle {
+                        width: 2.5,
+                        ink: p.ok.with_alpha(0.80),
+                    }
+                    let you_bar_st = ui.canvas.StrokeStyle {
+                        width: 2.5,
+                        ink: p.freeze.with_alpha(0.88),
+                    }
+                    draw_wave_bars(mut ctx, s.wave_native, safe_cw, 21.0, 18.0, true, nat_bar_st)
+                    draw_wave_bars(mut ctx, s.wave_user, safe_cw, 21.0, 18.0, false, you_bar_st)
+                }
+                v.text_box("rec_wave_lbl", "WAVEFORM: NATIVE TOP · YOU BOTTOM", .Fill, .Hug, hdr_st)
+            }
+        }
+    }
+}
+
 priv fn draw_speak_check(s: AppModel, item: chiren_core.SessionItem, mut v: ui.View<Msg>, p: Palette) {
     let prompt_st = v.style(ui.Style {
         color: .Some(p.muted),
@@ -1225,6 +1488,33 @@ priv fn draw_speak_check(s: AppModel, item: chiren_core.SessionItem, mut v: ui.V
         color: .Some(if s.mic_listening { p.accent_text } else { p.ink }),
         font: ui.Font.aligned(14.0, FACE_UI_MED, .Center),
     }
+    let rec_st = ui.Style {
+        bg: .Some(if s.rec_active { p.accent_soft } else { p.surface }),
+        hover_bg: .Some(p.surface_hover),
+        border: .Some(if s.rec_active { p.accent } else { p.border_strong }),
+        border_w: 1.5,
+        radius: 12.0,
+        color: .Some(if s.rec_active { p.accent_text } else { p.ink }),
+        font: ui.Font.aligned(14.0, FACE_UI_SEMI, .Center),
+    }
+    let play_you_st = ui.Style {
+        bg: .Some(if s.rec_playing_mode == "playing_you" { p.freeze_soft } else { p.surface }),
+        hover_bg: .Some(p.surface_hover),
+        border: .Some(if s.rec_playing_mode == "playing_you" { p.freeze } else { p.border }),
+        border_w: 1.0,
+        radius: 10.0,
+        color: .Some(if s.rec_playing_mode == "playing_you" { p.freeze } else { p.ink }),
+        font: ui.Font.aligned(13.0, FACE_UI_MED, .Center),
+    }
+    let clear_st = ui.Style {
+        bg: .Some(p.surface),
+        hover_bg: .Some(p.surface_hover),
+        border: .Some(p.border),
+        border_w: 1.0,
+        radius: 10.0,
+        color: .Some(p.muted),
+        font: ui.Font.aligned(12.5, FACE_MONO, .Center),
+    }
 
     let mora = if item.units.len() > 0 { item.units.len() } else { 2 }
     draw_word_stage(
@@ -1237,14 +1527,52 @@ priv fn draw_speak_check(s: AppModel, item: chiren_core.SessionItem, mut v: ui.V
         p,
     )
 
+    if s.can_record_audio {
+        v.key(.Char { ch: 'v' }, ui.Mods {}, .ToggleRecord)
+        if s.rec_has_clip {
+            v.key(.Char { ch: 'y' }, ui.Mods {}, .PlayUserClip)
+            if s.speak_revealed || s.feedback.is_some() {
+                v.key(.Char { ch: 'a' }, ui.Mods {}, .PlayCompareAB)
+                v.key(.Char { ch: 'o' }, ui.Mods {}, .PlayCompareOverlap)
+            }
+        }
+    }
+
     if s.feedback is .Some(fb) {
         draw_feedback_panel(fb, s.state.settings.kanji_after_answer, mut v, p)
+        if s.can_record_audio && s.rec_has_clip {
+            draw_speak_compare_panel(s, mut v, p)
+        }
     } else if !s.speak_revealed {
         v.key(.Enter, ui.Mods {}, .RevealSpeak)
         v.key(.Space, ui.Mods {}, .RevealSpeak)
 
-        v.col("speak_stage1", ui.Box { gap: 12.0 }) { mut v =>
+        v.col("speak_stage1", ui.Box { gap: 10.0 }) { mut v =>
             draw_prose(mut v, "sp_prompt", "Read this word out loud, then check against native audio.", 40, prompt_st)
+            if s.can_record_audio {
+                let rec_lbl = if s.rec_active {
+                    "■ Stop recording"
+                } else if s.rec_has_clip {
+                    "● Re-record (optional)"
+                } else {
+                    "● Record (optional)"
+                }
+                draw_centered_button(mut v, "sp_rec_btn", rec_lbl, .Fill, .Fixed { pt: 48.0 }, rec_st, .ToggleRecord)
+                if s.rec_has_clip && !s.rec_active {
+                    let dur_txt = format_rec_dur(s.rec_duration_ms)
+                    let you_lbl = if s.rec_playing_mode == "playing_you" {
+                        "Playing…"
+                    } else if dur_txt.is_empty() {
+                        "▶ Hear You"
+                    } else {
+                        "▶ Hear You (${dur_txt})"
+                    }
+                    v.row("sp_stage1_clip_row", ui.Box { gap: 6.0 }) { mut v =>
+                        draw_centered_button(mut v, "sp_s1_play_you", you_lbl, .Fill, .Fixed { pt: 44.0 }, play_you_st, .PlayUserClip)
+                        draw_centered_button(mut v, "sp_s1_clear", "Clear", .Fixed { pt: 80.0 }, .Fixed { pt: 44.0 }, clear_st, .ClearRecord)
+                    }
+                }
+            }
             let mic_lbl = if s.mic_listening { "Listening… (tap to stop)" } else { "Optional: Use Mic (ja-JP)" }
             draw_centered_button(mut v, "sp_mic_btn", mic_lbl, .Fill, .Fixed { pt: 48.0 }, mic_st, .ToggleMic)
         }
@@ -1267,12 +1595,15 @@ priv fn draw_speak_check(s: AppModel, item: chiren_core.SessionItem, mut v: ui.V
             font: ui.Font.aligned(14.0, FACE_UI_REG, .Center),
         })
 
-        v.col("speak_stage2", ui.Box { gap: 12.0 }) { mut v =>
+        v.col("speak_stage2", ui.Box { gap: 10.0 }) { mut v =>
             v.text_box("sp_grade_q", "How did your pronunciation match?", .Fill, .Hug, prompt_st)
             if s.heard_transcript is .Some(ht) {
                 v.col("heard_box", ui.Box { style: heard_box_st }) { mut v =>
                     v.text_box("heard_txt", "Mic heard: ${ht}", .Fill, .Hug, heard_txt_st)
                 }
+            }
+            if s.can_record_audio {
+                draw_speak_compare_panel(s, mut v, p)
             }
         }
     }
@@ -1604,6 +1935,8 @@ priv fn draw_pinned_footer(s: AppModel, mut v: ui.View<Msg>, col_w: f32, footer_
                         "SPACE AUDIO  ·  1–3 WORDS  ·  ENTER DONE  ·  ESC BACK"
                     } else if s.session is .Some(sess) && sess.cursor < sess.items.len() && sess.items[sess.cursor].exercise == .PhraseBridge {
                         "SPACE AUDIO  ·  ENTER REVEAL / CONTINUE  ·  ESC EXIT"
+                    } else if s.can_record_audio && s.session is .Some(sess) && sess.cursor < sess.items.len() && sess.items[sess.cursor].exercise == .SpeakCheck {
+                        "SPACE AUDIO  ·  V REC  ·  Y/A/O COMPARE  ·  1–3 GRADE  ·  ESC EXIT"
                     } else {
                         "SPACE AUDIO  ·  1–4 PICK/GRADE  ·  ENTER CONTINUE  ·  ESC EXIT"
                     }
@@ -2064,10 +2397,22 @@ pub fn draw(s: AppModel, mut v: ui.View<Msg>) {
             }
         }
         if s.status_toast.is_some() {
-            let toast_pad = ui.Insets { left: 16.0, top: 12.0, right: 16.0, bottom: 4.0 }
-            v.row("toast_wrap", ui.Box { w: .Fill, justify: .Center }) { mut v =>
-                v.col("toast_shell", ui.Box { w: .Fixed { pt: col_w }, pad: toast_pad }) { mut v =>
-                    draw_toast(s, mut v, p)
+            // Anchor floating toast cleanly at the bottom (above footer_wrap when active)
+            // so it never covers the top header, progress rail, or word_stage.
+            let toast_pad = ui.Insets {
+                left: 16.0,
+                top: 4.0,
+                right: 16.0,
+                bottom: if has_pinned_footer { 10.0 } else { 16.0 },
+            }
+            v.col("toast_wrap", ui.Box { w: .Fill, h: .Fill, justify: .End }) { mut v =>
+                v.row("toast_row", ui.Box { w: .Fill, justify: .Center }) { mut v =>
+                    v.col("toast_shell", ui.Box { w: .Fixed { pt: col_w }, pad: toast_pad }) { mut v =>
+                        draw_toast(s, mut v, p)
+                    }
+                }
+                if has_pinned_footer {
+                    v.spacer("toast_footer_gap", .Fill, .Fixed { pt: footer_h })
                 }
             }
         }

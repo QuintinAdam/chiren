@@ -27,6 +27,12 @@
 //   theme:<light|dark>
 //   listen_start
 //   listen_stop
+//   rec_start
+//   rec_stop
+//   rec_clear
+//   rec_play_you
+//   rec_play_ab:<rate_tenths>:<kana>
+//   rec_play_overlap:<rate_tenths>:<kana>
 //   set_voice:<voice_uri>
 //   copy:<text>
 //
@@ -37,6 +43,10 @@
 //   telemetry:web|<renderer>|<wasm_kb>|<wasm_imports>|<audio_label>
 //   audio_state:<playing|idle>
 //   audio_pack:<state>|<done>|<total>|<bytes>|<scope>
+//   rec_cap:<0|1>
+//   rec_state:<idle|recording|ready|playing_you|playing_ab|playing_overlap>
+//   rec_err:<code>
+//   rec_meta:<duration_ms>|<pitch_user_csv>|<pitch_native_csv>|<wave_user_csv>|<wave_native_csv>
 //   import_json:<single-line-json>
 //   heard:<transcript>
 //   listen_err:<code>
@@ -44,6 +54,7 @@
 
 import { start } from './host/host.js'
 import { EV } from './host/abi.js'
+import { createAudioCompare } from './audio-compare.js'
 
 const STATE_KEY = 'chiren.state.v1'
 const VOICE_KEY = 'chiren.voice.v1'
@@ -413,7 +424,10 @@ class JapaneseTts {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
       this.showMissingVoiceNotice()
       sfx.play('tts_fallback')
-      if (seq === this.playSeq) this.setPlaying(false)
+      if (seq === this.playSeq) {
+        this.setPlaying(false)
+        onFinished?.()
+      }
       return false
     }
     const voice = this.pickVoice()
@@ -441,21 +455,29 @@ class JapaneseTts {
         else this.setPlaying(false)
       }
       utt.onerror = () => {
-        if (seq === this.playSeq) this.setPlaying(false)
+        if (seq !== this.playSeq) return
+        this.setPlaying(false)
+        onFinished?.()
       }
       this.setPlaying(true)
       window.speechSynthesis.speak(utt)
       return true
     } catch {
       sfx.play('tts_fallback')
-      if (seq === this.playSeq) this.setPlaying(false)
+      if (seq === this.playSeq) {
+        this.setPlaying(false)
+        onFinished?.()
+      }
       return false
     }
   }
 
-  speak(kana, rate = 0.95) {
+  speak(kana, rate = 0.95, options = null) {
     const text = String(kana || '').trim()
     if (!text) return false
+    const singlePass = !!options?.singlePass
+    const onFinished = typeof options?.onFinished === 'function' ? options.onFinished : null
+    const onVoiceSelected = typeof options?.onVoiceSelected === 'function' ? options.onVoiceSelected : null
     sfx.ensure()
     const clampedRate = Math.min(1.5, Math.max(0.5, Number.isFinite(rate) ? rate : 0.95))
     const hash = fnv1a64Hex(text)
@@ -484,7 +506,7 @@ class JapaneseTts {
       if (seq !== this.playSeq) return false
 
       const voiceMode = this.voiceMode
-      const repeatMode = this.audioRepeatMode
+      const repeatMode = singlePass ? 0 : this.audioRepeatMode
       const packExt = this.packExt
       const hasClip = this.clipSet.has(hash)
       const hasAudioCtor = typeof Audio !== 'undefined'
@@ -492,6 +514,10 @@ class JapaneseTts {
       const pauseMs = repeatMode === 1 ? 350 : (repeatMode === 2 ? 1000 : 0)
       const usePack = voiceMode !== 3 && this.packReady && hasClip && hasAudioCtor
       const voiceId = usePack ? this.pickPackVoice() : null
+
+      if (usePack && voiceId && onVoiceSelected) {
+        try { onVoiceSelected(voiceId, text) } catch {}
+      }
 
       let fallbackReason = null
       if (voiceMode !== 3 && !usePack) {
@@ -510,6 +536,7 @@ class JapaneseTts {
           }, pauseMs)
         } else {
           this.setPlaying(false)
+          onFinished?.()
         }
       }
 
@@ -556,13 +583,19 @@ class JapaneseTts {
             if (errName === 'AbortError') {
               fellBack = true
               cleanupAudio()
-              if (seq === this.playSeq) this.setPlaying(false)
+              if (seq === this.playSeq) {
+                this.setPlaying(false)
+                onFinished?.()
+              }
               return
             }
             if (errName === 'NotAllowedError') {
               fellBack = true
               cleanupAudio()
-              if (seq === this.playSeq) this.setPlaying(false)
+              if (seq === this.playSeq) {
+                this.setPlaying(false)
+                onFinished?.()
+              }
               console.warn('[chiren-audio] playback blocked by autoplay policy:', {
                 text,
                 hash,
@@ -1158,6 +1191,43 @@ function deliverHostEvent(evtStr) {
 }
 
 const audioPack = new AudioPackManager(tts, deliverHostEvent)
+let pendingSpeakSeq = 0
+
+const audioCompare = createAudioCompare({
+  tts,
+  fnv1a64Hex,
+  onEvent: deliverHostEvent,
+  onBeforeRecord: () => {
+    pendingSpeakSeq += 1
+    recognizer.stop()
+    tts.stop()
+  },
+  onBeforePlay: () => {
+    pendingSpeakSeq += 1
+    recognizer.stop()
+    tts.stop()
+  },
+})
+
+function triggerSpeak(kana, rate) {
+  const token = ++pendingSpeakSeq
+  audioCompare.stopPlayback()
+  const run = () => {
+    if (token !== pendingSpeakSeq) return
+    tts.speak(kana, rate, {
+      onVoiceSelected: (voiceId, selectedKana) => {
+        if (audioCompare.isSupported()) {
+          audioCompare.prepareNative(selectedKana, voiceId)
+        }
+      },
+    })
+  }
+  if (audioCompare.isStopping()) {
+    audioCompare.waitForStop(250).then(run)
+  } else {
+    run()
+  }
+}
 
 tts.onStateChange = playing => {
   deliverHostEvent(playing ? 'audio_state:playing' : 'audio_state:idle')
@@ -1215,11 +1285,14 @@ function dispatchHostActions(raw) {
     if (!line) continue
     if (line.startsWith('speak:')) {
       const { rate, kana } = parseSpeakPayload(line.slice(6))
-      tts.speak(kana, rate)
+      triggerSpeak(kana, rate)
     } else if (line === 'speak_stop') {
+      pendingSpeakSeq += 1
       tts.stop()
+      audioCompare.stopPlayback()
     } else if (line.startsWith('voice_mode:')) {
       tts.setVoiceMode(line.slice(11).trim())
+      audioCompare.clearNativeCache()
       if (activeBridge) {
         deliverHostEvent(buildTelemetryEvent(runtimeInfo))
         audioPack.emitStatus()
@@ -1247,9 +1320,27 @@ function dispatchHostActions(raw) {
     } else if (line.startsWith('theme:')) {
       applyTheme(line.slice(6).trim())
     } else if (line === 'listen_start') {
+      pendingSpeakSeq += 1
+      tts.stop()
+      audioCompare.stopRecording()
+      audioCompare.stopPlayback()
       recognizer.start(deliverHostEvent)
     } else if (line === 'listen_stop') {
       recognizer.stop()
+    } else if (line === 'rec_start') {
+      audioCompare.startRecording()
+    } else if (line === 'rec_stop') {
+      audioCompare.stopRecording()
+    } else if (line === 'rec_clear') {
+      audioCompare.clear()
+    } else if (line === 'rec_play_you') {
+      audioCompare.playYou()
+    } else if (line.startsWith('rec_play_ab:')) {
+      const { rate, kana } = parseSpeakPayload(line.slice(12))
+      audioCompare.playCompareAB(kana, rate)
+    } else if (line.startsWith('rec_play_overlap:')) {
+      const { rate, kana } = parseSpeakPayload(line.slice(17))
+      audioCompare.playOverlap(kana, rate)
     } else if (line.startsWith('set_voice:')) {
       tts.setVoice(line.slice(10).trim())
     } else if (line.startsWith('copy:')) {
@@ -1348,6 +1439,22 @@ function setupPwaChrome() {
   window.addEventListener('pointerdown', unlock, { once: true, passive: true })
   window.addEventListener('keydown', unlock, { once: true, passive: true })
 
+  // Always release microphone tracks, active audio nodes, and recognizers on hide/unload.
+  window.addEventListener('pagehide', () => {
+    pendingSpeakSeq += 1
+    recognizer.stop()
+    tts.stop()
+    audioCompare.cleanup({ suspend: false })
+  })
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      pendingSpeakSeq += 1
+      recognizer.stop()
+      tts.stop()
+      audioCompare.cleanup({ suspend: true })
+    }
+  })
+
   setupServiceWorkerUpdates()
 }
 
@@ -1389,6 +1496,7 @@ async function boot() {
         try { ui.pushHostEvent(`clock_ms:${nowMs}`) } catch {}
         try { ui.pushHostEvent(`clock:${Math.floor(nowMs / 1000)}`) } catch {}
         try { ui.pushHostEvent(buildTelemetryEvent(runtimeInfo)) } catch {}
+        try { ui.pushHostEvent(`rec_cap:${audioCompare.isSupported() ? 1 : 0}`) } catch {}
         const saved = safeGetStorage(STATE_KEY)
         if (saved) {
           try { ui.hydrateState(saved) } catch {}
@@ -1440,6 +1548,7 @@ async function boot() {
           }),
           fnv1a64Hex,
           speak: (kana, rate = 0.95) => tts.speak(kana, rate),
+          audioCompare,
           preload: list => tts.preloadKanaList(list),
           sfx: kind => sfx.play(kind),
           state: () => safeGetStorage(STATE_KEY),

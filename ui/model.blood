@@ -41,6 +41,11 @@ pub enum Msg {
     RevealPhrase
     ContinuePhraseBridge
     ToggleMic
+    ToggleRecord
+    PlayUserClip
+    PlayCompareAB
+    PlayCompareOverlap
+    ClearRecord
     SelfGrade { rating: chiren_core.Rating }
     NextItem
     SelectConstellationScript { script: chiren_core.Script }
@@ -96,6 +101,16 @@ pub struct AppModel {
     pub heard_transcript: Option<str>
     pub mic_listening: bool
     pub audio_playing: bool
+    pub can_record_audio: bool
+    pub rec_active: bool
+    pub rec_has_clip: bool
+    pub rec_duration_ms: u64
+    pub rec_playing_mode: str
+    pub rec_native_ok: bool
+    pub pitch_user: Vec<i64>
+    pub pitch_native: Vec<i64>
+    pub wave_user: Vec<i64>
+    pub wave_native: Vec<i64>
     pub telemetry_target: str
     pub telemetry_renderer: str
     pub telemetry_wasm_size: str
@@ -159,6 +174,73 @@ priv fn push_audio_repeat_action(mut s: AppModel) {
         s.state.settings.audio_repeat_mode
     }
     s.pending_actions.push("audio_repeat:${mode}")
+}
+
+priv fn reset_recording_state(mut s: AppModel) {
+    s.rec_active = false
+    s.rec_has_clip = false
+    s.rec_duration_ms = 0
+    s.rec_playing_mode = "idle"
+    s.rec_native_ok = false
+    s.pitch_user = []
+    s.pitch_native = []
+    s.wave_user = []
+    s.wave_native = []
+    s.pending_actions.push("rec_clear")
+}
+
+priv fn parse_i64_csv(csv: str, max_len: u64, min_val: i64, max_val: i64) -> Vec<i64> {
+    let out: Vec<i64> = []
+    let trimmed = csv.trim()
+    if trimmed.is_empty() { return out }
+    let parts = trimmed.split(",")
+    for tok in parts {
+        if out.len() >= max_len { break }
+        let t = tok.trim()
+        if t.is_empty() { continue }
+        let val = std.num.parse_i64(t) catch {
+            std.Malformed { .. } => continue,
+            std.Overflow { .. } => continue,
+        }
+        let clamped = if val < min_val {
+            min_val
+        } else if val > max_val {
+            max_val
+        } else {
+            val
+        }
+        out.push(clamped)
+    }
+    out
+}
+
+priv fn rec_err_message(code: str) -> str {
+    if code == "denied" {
+        "Mic permission denied — you can still speak aloud & self-check."
+    } else if code == "no_mic" {
+        "No microphone detected — speak aloud, then check audio."
+    } else if code == "insecure" {
+        "Mic recording requires HTTPS or localhost."
+    } else if code == "unsupported" {
+        "Voice recording isn't supported in this browser."
+    } else if code == "decode_fail" {
+        "Recorded! Trim & visual compare unavailable for this audio format."
+    } else if code == "too_short" {
+        "Recording was too short or silent — try speaking a bit louder."
+    } else if code == "no_native_pcm" {
+        "Overlap needs VOICEVOX audio — try Compare (You → Native) instead."
+    } else {
+        "Couldn't play audio clip — try recording again."
+    }
+}
+
+priv fn current_is_speak_check(s: AppModel) -> bool {
+    if s.screen == .Session {
+        if current_item_clone(s) is .Some(item) {
+            return item.exercise == .SpeakCheck
+        }
+    }
+    false
 }
 
 priv fn push_speak_action(mut s: AppModel, text: str) {
@@ -291,6 +373,16 @@ pub fn AppModel.new(now_ts: i64) -> AppModel {
         heard_transcript: .None,
         mic_listening: false,
         audio_playing: false,
+        can_record_audio: false,
+        rec_active: false,
+        rec_has_clip: false,
+        rec_duration_ms: 0,
+        rec_playing_mode: "idle",
+        rec_native_ok: false,
+        pitch_user: [],
+        pitch_native: [],
+        wave_user: [],
+        wave_native: [],
         telemetry_target: "local",
         telemetry_renderer: "Blood UI",
         telemetry_wasm_size: "—",
@@ -326,6 +418,9 @@ pub fn AppModel.hydrate(mut m: AppModel, json: str) {
     m.build_selected_indices = []
     m.speak_revealed = false
     m.phrase_revealed = false
+    m.heard_transcript = .None
+    m.mic_listening = false
+    reset_recording_state(mut m)
     m.screen = .Home
     m.show_reset_confirm = false
     push_theme_action(mut m)
@@ -441,6 +536,7 @@ pub fn AppModel.apply_host_event(mut m: AppModel, ev: str) {
                 m.phrase_revealed = false
                 m.heard_transcript = .None
                 m.mic_listening = false
+                reset_recording_state(mut m)
                 m.selected_node_idx = .None
                 m.show_reset_confirm = false
                 push_save_action(mut m)
@@ -471,6 +567,74 @@ pub fn AppModel.apply_host_event(mut m: AppModel, ev: str) {
     } else if trimmed.starts_with("listen_err:") {
         m.mic_listening = false
         m.status_toast = .Some("Mic unavailable — speak aloud, then tap Check audio.")
+    } else if trimmed == "rec_cap:1" {
+        m.can_record_audio = true
+    } else if trimmed == "rec_cap:0" {
+        m.can_record_audio = false
+        reset_recording_state(mut m)
+    } else if trimmed.starts_with("rec_state:") {
+        let rest: view str = trimmed[10..]
+        let st = rest.to_owned().trim()
+        if st == "idle" {
+            m.rec_active = false
+            m.rec_has_clip = false
+            m.rec_playing_mode = "idle"
+        } else if st == "recording" {
+            m.rec_active = true
+            m.rec_playing_mode = "idle"
+        } else if st == "ready" {
+            m.rec_active = false
+            m.rec_has_clip = true
+            m.rec_playing_mode = "idle"
+        } else if st == "playing_you" || st == "playing_ab" || st == "playing_overlap" {
+            m.rec_active = false
+            m.rec_has_clip = true
+            m.rec_playing_mode = st
+        }
+    } else if trimmed.starts_with("rec_err:") {
+        let rest: view str = trimmed[8..]
+        let code = rest.to_owned().trim()
+        m.rec_active = false
+        m.rec_playing_mode = "idle"
+        m.status_toast = .Some(rec_err_message(code))
+    } else if trimmed.starts_with("rec_meta:") {
+        let rest: view str = trimmed[9..]
+        let parts = rest.to_owned().split("|")
+        if parts.len() >= 5 {
+            let dur_i = std.num.parse_i64(parts[0].trim()) catch {
+                std.Malformed { .. } => return,
+                std.Overflow { .. } => return,
+            }
+            if dur_i < 0 { return }
+            let pu_raw = parts[1].trim()
+            let pn_raw = parts[2].trim()
+            let wu_raw = parts[3].trim()
+            let wn_raw = parts[4].trim()
+            let has_user_payload = !pu_raw.is_empty() || !wu_raw.is_empty()
+            // Ignore native-only updates emitted by non-SpeakCheck audio replays.
+            if !has_user_payload && !current_is_speak_check(m) {
+                return
+            }
+            if dur_i > 0 {
+                m.rec_duration_ms = dur_i.to_u64()
+            }
+            if !pu_raw.is_empty() {
+                m.pitch_user = parse_i64_csv(pu_raw, 64, -1, 100)
+            }
+            if !pn_raw.is_empty() {
+                m.pitch_native = parse_i64_csv(pn_raw, 64, -1, 100)
+            }
+            if !wu_raw.is_empty() {
+                m.wave_user = parse_i64_csv(wu_raw, 64, 0, 100)
+            }
+            if !wn_raw.is_empty() {
+                m.wave_native = parse_i64_csv(wn_raw, 64, 0, 100)
+            }
+            if has_user_payload {
+                m.rec_has_clip = true
+            }
+            m.rec_native_ok = !m.pitch_native.is_empty() || !m.wave_native.is_empty()
+        }
     }
 }
 
@@ -490,6 +654,7 @@ priv fn activate_session(mut s: AppModel, move sess: chiren_core.Session, state_
     s.phrase_revealed = false
     s.heard_transcript = .None
     s.mic_listening = false
+    reset_recording_state(mut s)
     s.session_unlocks = []
     s.item_started_ts = s.now_ts
     s.item_started_ms = s.now_ms
@@ -530,6 +695,7 @@ priv fn advance_session(mut s: AppModel) {
     s.speak_revealed = false
     s.phrase_revealed = false
     s.heard_transcript = .None
+    reset_recording_state(mut s)
     s.item_started_ts = s.now_ts
     s.item_started_ms = s.now_ms
     let next_opt: Option<chiren_core.SessionItem> = .None
@@ -640,6 +806,7 @@ pub fn apply_msg(mut s: AppModel, move msg: Msg) {
             if s.screen == .Meet {
                 s.pending_actions.push("speak_stop")
             }
+            reset_recording_state(mut s)
             s.meet_preview = .None
             s.screen = .Home
             s.show_reset_confirm = false
@@ -651,6 +818,7 @@ pub fn apply_msg(mut s: AppModel, move msg: Msg) {
                 s.mic_listening = false
                 s.pending_actions.push("listen_stop")
             }
+            reset_recording_state(mut s)
             s.meet_preview = .None
             s.screen = .Words
             s.show_reset_confirm = false
@@ -662,6 +830,7 @@ pub fn apply_msg(mut s: AppModel, move msg: Msg) {
                 s.mic_listening = false
                 s.pending_actions.push("listen_stop")
             }
+            reset_recording_state(mut s)
             s.meet_preview = .None
             s.screen = .Constellation
             s.show_reset_confirm = false
@@ -673,6 +842,7 @@ pub fn apply_msg(mut s: AppModel, move msg: Msg) {
                 s.mic_listening = false
                 s.pending_actions.push("listen_stop")
             }
+            reset_recording_state(mut s)
             s.meet_preview = .None
             s.screen = .Settings
             s.show_reset_confirm = false
@@ -685,6 +855,7 @@ pub fn apply_msg(mut s: AppModel, move msg: Msg) {
                 s.mic_listening = false
                 s.pending_actions.push("listen_stop")
             }
+            reset_recording_state(mut s)
             s.rng_seed = s.rng_seed.wrapping_add(0x9e3779b97f4a7c15u64)
             let item = chiren_core.preview_meet_item(s.lex, s.state, s.rng_seed)
             s.meet_preview = .Some(item.clone())
@@ -706,6 +877,7 @@ pub fn apply_msg(mut s: AppModel, move msg: Msg) {
                 s.pending_actions.push("listen_stop")
             }
             s.pending_actions.push("speak_stop")
+            reset_recording_state(mut s)
             s.session = .None
             s.meet_preview = .None
             s.feedback = .None
@@ -844,6 +1016,11 @@ pub fn apply_msg(mut s: AppModel, move msg: Msg) {
                     s.mic_listening = false
                     s.pending_actions.push("listen_stop")
                 }
+                if s.rec_active {
+                    s.rec_active = false
+                    s.rec_playing_mode = "idle"
+                    s.pending_actions.push("rec_stop")
+                }
                 s.speak_revealed = true
                 push_speak_action(mut s, item.kana)
             }
@@ -867,10 +1044,68 @@ pub fn apply_msg(mut s: AppModel, move msg: Msg) {
                 s.mic_listening = false
                 s.pending_actions.push("listen_stop")
             } else {
+                if s.rec_active {
+                    s.rec_active = false
+                    s.rec_playing_mode = "idle"
+                    s.pending_actions.push("rec_stop")
+                }
                 s.mic_listening = true
                 s.status_toast = .None
                 s.pending_actions.push("listen_start")
             }
+        }
+        .ToggleRecord => {
+            if !s.can_record_audio { return }
+            if s.rec_active {
+                s.rec_active = false
+                s.rec_playing_mode = "idle"
+                s.pending_actions.push("rec_stop")
+            } else {
+                if s.mic_listening {
+                    s.mic_listening = false
+                    s.pending_actions.push("listen_stop")
+                }
+                s.rec_active = true
+                s.rec_playing_mode = "idle"
+                s.status_toast = .None
+                s.pending_actions.push("rec_start")
+            }
+        }
+        .PlayUserClip => {
+            if !s.can_record_audio || !s.rec_has_clip { return }
+            if s.rec_active {
+                s.rec_active = false
+                s.pending_actions.push("rec_stop")
+            }
+            s.rec_playing_mode = "playing_you"
+            s.pending_actions.push("rec_play_you")
+        }
+        .PlayCompareAB => {
+            if !s.can_record_audio || !s.rec_has_clip { return }
+            if current_item_clone(s) is .Some(item) && item.exercise == .SpeakCheck {
+                if s.rec_active {
+                    s.rec_active = false
+                    s.pending_actions.push("rec_stop")
+                }
+                let tenths = tts_rate_tenths(s.state.settings.tts_rate)
+                s.rec_playing_mode = "playing_ab"
+                s.pending_actions.push("rec_play_ab:${tenths}:${item.kana}")
+            }
+        }
+        .PlayCompareOverlap => {
+            if !s.can_record_audio || !s.rec_has_clip { return }
+            if current_item_clone(s) is .Some(item) && item.exercise == .SpeakCheck {
+                if s.rec_active {
+                    s.rec_active = false
+                    s.pending_actions.push("rec_stop")
+                }
+                let tenths = tts_rate_tenths(s.state.settings.tts_rate)
+                s.rec_playing_mode = "playing_overlap"
+                s.pending_actions.push("rec_play_overlap:${tenths}:${item.kana}")
+            }
+        }
+        .ClearRecord => {
+            reset_recording_state(mut s)
         }
         .SelfGrade { rating } => {
             if s.feedback.is_some() { return }
@@ -878,6 +1113,11 @@ pub fn apply_msg(mut s: AppModel, move msg: Msg) {
                 if s.mic_listening {
                     s.mic_listening = false
                     s.pending_actions.push("listen_stop")
+                }
+                if s.rec_active {
+                    s.rec_active = false
+                    s.rec_playing_mode = "idle"
+                    s.pending_actions.push("rec_stop")
                 }
                 s.speak_revealed = true
                 handle_answer(mut s, item, 0, .Some(rating))
@@ -1059,6 +1299,9 @@ pub fn apply_msg(mut s: AppModel, move msg: Msg) {
             s.build_selected_indices = []
             s.speak_revealed = false
             s.phrase_revealed = false
+            s.heard_transcript = .None
+            s.mic_listening = false
+            reset_recording_state(mut s)
             s.selected_node_idx = .None
             s.show_reset_confirm = false
             let hira_seed = chiren_core.hira_seed_word_count(s.lex)

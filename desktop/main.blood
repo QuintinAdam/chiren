@@ -381,6 +381,15 @@ priv fn handle_host_action(act: str, mut s: DesktopState) needs { std.sys.Env, s
     } else if act == "listen_start" {
         // Native macOS desktop build does not embed SpeechRecognition; reply immediately so UI never wedges.
         s.model.apply_host_event("listen_err:unsupported")
+    } else if act == "rec_start"
+        || act == "rec_play_you"
+        || act.starts_with("rec_play_ab:")
+        || act.starts_with("rec_play_overlap:")
+    {
+        // Native macOS desktop build does not embed local mic recording; fail gracefully without wedging UI.
+        s.model.apply_host_event("rec_err:unsupported")
+    } else if act == "rec_stop" || act == "rec_clear" {
+        // No-op on native desktop build.
     } else if act.starts_with("export_state:") {
         let rest: view str = act[13..]
         if export_backup_json(rest.to_owned()) is .Some(path) {
@@ -409,6 +418,7 @@ pub fn main() -> u8 {
         let vmode = model.state.settings.voice_mode
         let rmode = model.state.settings.audio_repeat_mode
         model.apply_host_event(desktop_telemetry_event(vmode))
+        model.apply_host_event("rec_cap:0")
         let _ = model.drain_actions()
 
         let app_state = DesktopState {
