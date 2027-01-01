@@ -171,7 +171,7 @@
     #floating-bar {
       position: fixed;
       right: max(12px, calc(50% - 220px));
-      bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+      bottom: calc(96px + env(safe-area-inset-bottom, 0px));
       top: auto;
       z-index: 30;
       display: flex;
@@ -182,13 +182,17 @@
     .pill-btn {
       pointer-events: auto;
       appearance: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
       border: 1px solid var(--border);
       background: var(--card);
       color: var(--ink);
       font: 500 11px/1 "IBM Plex Mono", ui-monospace, monospace;
       letter-spacing: 0.06em;
       text-transform: uppercase;
-      padding: 7px 10px;
+      padding: 10px 14px;
       border-radius: 999px;
       cursor: pointer;
       box-shadow: 0 2px 10px rgba(0, 0, 0, 0.16);
@@ -200,7 +204,7 @@
     #update-toast {
       position: fixed;
       right: max(16px, calc(50% - 254px));
-      bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+      bottom: calc(96px + env(safe-area-inset-bottom, 0px));
       z-index: 38;
       display: inline-flex;
       align-items: center;
@@ -223,7 +227,7 @@
     }
     #audio-toast {
       position: fixed;
-      bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+      bottom: calc(96px + env(safe-area-inset-bottom, 0px));
       left: 50%;
       transform: translateX(-50%);
       max-width: calc(100vw - 32px);
@@ -276,6 +280,11 @@
         transform: none;
         max-width: 248px;
       }
+      #floating-bar,
+      #update-toast {
+        right: 16px;
+        bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+      }
     }
     @media (prefers-reduced-motion: reduce) {
       #audio-toast {
@@ -286,7 +295,7 @@
       position: fixed;
       left: 16px;
       right: 16px;
-      bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+      bottom: calc(96px + env(safe-area-inset-bottom, 0px));
       z-index: 35;
       max-width: 508px;
       margin: 0 auto;

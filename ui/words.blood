@@ -98,10 +98,10 @@ pub fn draw_words_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
         // Filter pills: All | Hira | Kata | Weak
         v.row("words_filters", ui.Box { gap: 6.0 }) { mut v =>
             let f = s.words_filter
-            draw_centered_button(mut v, "wf_all", "All", .Fill, .Fixed { pt: 38.0 }, if f == chiren_core.WORDS_FILTER_ALL { pill_on } else { pill_off }, .SetWordsFilter { filter: chiren_core.WORDS_FILTER_ALL })
-            draw_centered_button(mut v, "wf_hira", "Hira", .Fill, .Fixed { pt: 38.0 }, if f == chiren_core.WORDS_FILTER_HIRA { pill_on } else { pill_off }, .SetWordsFilter { filter: chiren_core.WORDS_FILTER_HIRA })
-            draw_centered_button(mut v, "wf_kata", "Kata", .Fill, .Fixed { pt: 38.0 }, if f == chiren_core.WORDS_FILTER_KATA { pill_on } else { pill_off }, .SetWordsFilter { filter: chiren_core.WORDS_FILTER_KATA })
-            draw_centered_button(mut v, "wf_weak", "Weak", .Fill, .Fixed { pt: 38.0 }, if f == chiren_core.WORDS_FILTER_WEAK { pill_on } else { pill_off }, .SetWordsFilter { filter: chiren_core.WORDS_FILTER_WEAK })
+            draw_centered_button(mut v, "wf_all", "All", .Fill, .Fixed { pt: 44.0 }, if f == chiren_core.WORDS_FILTER_ALL { pill_on } else { pill_off }, .SetWordsFilter { filter: chiren_core.WORDS_FILTER_ALL })
+            draw_centered_button(mut v, "wf_hira", "Hira", .Fill, .Fixed { pt: 44.0 }, if f == chiren_core.WORDS_FILTER_HIRA { pill_on } else { pill_off }, .SetWordsFilter { filter: chiren_core.WORDS_FILTER_HIRA })
+            draw_centered_button(mut v, "wf_kata", "Kata", .Fill, .Fixed { pt: 44.0 }, if f == chiren_core.WORDS_FILTER_KATA { pill_on } else { pill_off }, .SetWordsFilter { filter: chiren_core.WORDS_FILTER_KATA })
+            draw_centered_button(mut v, "wf_weak", "Weak", .Fill, .Fixed { pt: 44.0 }, if f == chiren_core.WORDS_FILTER_WEAK { pill_on } else { pill_off }, .SetWordsFilter { filter: chiren_core.WORDS_FILTER_WEAK })
         }
 
         // Sort pills: Weakest | Due | Recent | Mastered (NEVER gojuon!)
@@ -109,10 +109,10 @@ pub fn draw_words_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
             v.text_box("ws_lbl", "SORT BY MEMORY (NEVER GOJUON)", .Fill, .Hug, mono_lbl)
             v.row("words_sorts", ui.Box { gap: 6.0 }) { mut v =>
                 let sm = s.words_sort
-                draw_centered_button(mut v, "ws_weak", "Weakest", .Fill, .Fixed { pt: 36.0 }, if sm == chiren_core.WORDS_SORT_WEAKEST { sort_on } else { sort_off }, .SetWordsSort { sort: chiren_core.WORDS_SORT_WEAKEST })
-                draw_centered_button(mut v, "ws_due", "Due", .Fill, .Fixed { pt: 36.0 }, if sm == chiren_core.WORDS_SORT_DUE { sort_on } else { sort_off }, .SetWordsSort { sort: chiren_core.WORDS_SORT_DUE })
-                draw_centered_button(mut v, "ws_rec", "Recent", .Fill, .Fixed { pt: 36.0 }, if sm == chiren_core.WORDS_SORT_RECENT { sort_on } else { sort_off }, .SetWordsSort { sort: chiren_core.WORDS_SORT_RECENT })
-                draw_centered_button(mut v, "ws_mas", "Mastered", .Fill, .Fixed { pt: 36.0 }, if sm == chiren_core.WORDS_SORT_MASTERED { sort_on } else { sort_off }, .SetWordsSort { sort: chiren_core.WORDS_SORT_MASTERED })
+                draw_centered_button(mut v, "ws_weak", "Weakest", .Fill, .Fixed { pt: 44.0 }, if sm == chiren_core.WORDS_SORT_WEAKEST { sort_on } else { sort_off }, .SetWordsSort { sort: chiren_core.WORDS_SORT_WEAKEST })
+                draw_centered_button(mut v, "ws_due", "Due", .Fill, .Fixed { pt: 44.0 }, if sm == chiren_core.WORDS_SORT_DUE { sort_on } else { sort_off }, .SetWordsSort { sort: chiren_core.WORDS_SORT_DUE })
+                draw_centered_button(mut v, "ws_rec", "Recent", .Fill, .Fixed { pt: 44.0 }, if sm == chiren_core.WORDS_SORT_RECENT { sort_on } else { sort_off }, .SetWordsSort { sort: chiren_core.WORDS_SORT_RECENT })
+                draw_centered_button(mut v, "ws_mas", "Mastered", .Fill, .Fixed { pt: 44.0 }, if sm == chiren_core.WORDS_SORT_MASTERED { sort_on } else { sort_off }, .SetWordsSort { sort: chiren_core.WORDS_SORT_MASTERED })
             }
         }
 
@@ -216,7 +216,7 @@ pub fn draw_words_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
                     "words_show_more",
                     "Show more (${remaining} remaining)",
                     .Fill,
-                    .Fixed { pt: 46.0 },
+                    .Fixed { pt: 48.0 },
                     more_btn,
                     .LoadMoreWords,
                 )

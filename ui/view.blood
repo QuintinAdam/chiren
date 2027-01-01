@@ -146,6 +146,14 @@ pub fn stage_width_for(v: ui.View<Msg>) -> f32 {
     if inner < 260.0 { 260.0 } else { inner }
 }
 
+priv const STAGE_H: f32 = 192.0
+priv const PRIMARY_CTA_H: f32 = 56.0
+priv const REPLAY_BTN_H: f32 = 44.0
+priv const TOP_BAR_BTN_H: f32 = 48.0
+priv const TOP_BAR_SIDE_W: f32 = 82.0
+priv const OPTION_ROW_H: f32 = 56.0
+priv const OPTION_GAP: f32 = 8.0
+
 priv fn draw_audio_pulse_stage(mut v: ui.View<Msg>, p: Palette, playing: bool, subtitle: str) {
     let sw = stage_width_for(v)
     let stage_st = v.style(ui.Style {
@@ -164,10 +172,9 @@ priv fn draw_audio_pulse_stage(mut v: ui.View<Msg>, p: Palette, playing: bool, s
         radius: 44.0,
         font: ui.Font.aligned(20.0, FACE_UI_BOLD, .Center),
     }
-    let stage_h: f32 = 186.0
-    v.stack("audio_stage", ui.Box { style: stage_st, h: .Fixed { pt: stage_h }, align: .Center, justify: .Center }) { mut v =>
-        draw_reticle_frame(mut v, "reticle_audio", sw, stage_h, p)
-        v.col("audio_stage_inner", ui.Box { h: .Fill, gap: 6.0, align: .Center, justify: .Center, pad: ui.Insets.xy(16.0, 12.0) }) { mut v =>
+    v.stack("audio_stage", ui.Box { style: stage_st, h: .Fixed { pt: STAGE_H }, align: .Center, justify: .Center }) { mut v =>
+        draw_reticle_frame(mut v, "reticle_audio", sw, STAGE_H, p)
+        v.col("audio_stage_inner", ui.Box { h: .Fill, gap: 6.0, align: .Center, justify: .Center, pad: ui.Insets.xy(16.0, 10.0) }) { mut v =>
             v.stack("play_ring_stack", ui.Box { w: .Fixed { pt: 156.0 }, h: .Fixed { pt: 132.0 }, align: .Center, justify: .Center }) { mut v =>
                 v.canvas_static("pulse_rings", ui.Size { w: 156.0, h: 132.0 }) { mut ctx =>
                     let c = ui.canvas.Pt.new(78.0, 66.0)
@@ -219,19 +226,21 @@ priv fn draw_word_stage(
         pressed_bg: .Some(p.surface_pressed),
         border: .Some(p.border),
         border_w: 1.0,
-        radius: 18.0,
+        radius: 10.0,
         color: .Some(p.ink),
         font: ui.Font.aligned(13.0, FACE_UI_MED, .Center),
     }
-    v.stack("word_stage", ui.Box { style: stage_st, h: .Fixed { pt: 196.0 }, align: .Center, justify: .Center }) { mut v =>
-        draw_reticle_frame(mut v, "reticle_word", sw, 196.0, p)
-        v.col("word_stage_inner", ui.Box { h: .Fill, gap: 10.0, align: .Center, justify: .Center, pad: ui.Insets.xy(16.0, 12.0) }) { mut v =>
+    v.stack("word_stage", ui.Box { style: stage_st, h: .Fixed { pt: STAGE_H }, align: .Center, justify: .Center }) { mut v =>
+        draw_reticle_frame(mut v, "reticle_word", sw, STAGE_H, p)
+        v.col("word_stage_inner", ui.Box { h: .Fill, gap: 6.0, align: .Center, justify: .Center, pad: ui.Insets.xy(16.0, 10.0) }) { mut v =>
             v.text_box("stage_kana", kana, .Fill, .Hug, word_st)
             if !caption.is_empty() {
                 v.text_box("stage_caption", caption, .Fill, .Hug, cap_st)
             }
             if show_replay {
-                draw_centered_button(mut v, "stage_replay", "▶ Listen", .Fixed { pt: 112.0 }, .Fixed { pt: 36.0 }, mini_btn, .ReplayAudio)
+                draw_centered_button(mut v, "stage_replay", "▶ Listen", .Fixed { pt: 124.0 }, .Fixed { pt: REPLAY_BTN_H }, mini_btn, .ReplayAudio)
+            } else {
+                v.spacer("stage_replay_slot", .Fixed { pt: 124.0 }, .Fixed { pt: REPLAY_BTN_H })
             }
         }
     }
@@ -296,7 +305,7 @@ priv fn draw_header(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
                 }
             }
             let mode_lbl = if p.dark { "LIGHT" } else { "DARK" }
-            draw_centered_button(mut v, "quick_theme", mode_lbl, .Fixed { pt: 64.0 }, .Fixed { pt: 32.0 }, theme_btn, .ToggleTheme)
+            draw_centered_button(mut v, "quick_theme", mode_lbl, .Fixed { pt: 68.0 }, .Fixed { pt: 44.0 }, theme_btn, .ToggleTheme)
         }
 
         // Clean 4-tab bar: Practice | Words | Map | Settings (fits 360px & 412px cleanly)
@@ -305,10 +314,10 @@ priv fn draw_header(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
             let st_words = if s.screen == .Words { nav_active } else { nav_idle }
             let st_map = if s.screen == .Constellation { nav_active } else { nav_idle }
             let st_set = if s.screen == .Settings { nav_active } else { nav_idle }
-            draw_centered_button(mut v, "nav_practice", "Practice", .Fill, .Fixed { pt: 40.0 }, st_home, .GoHome)
-            draw_centered_button(mut v, "nav_words", "Words", .Fill, .Fixed { pt: 40.0 }, st_words, .GoWords)
-            draw_centered_button(mut v, "nav_constellation", "Map", .Fill, .Fixed { pt: 40.0 }, st_map, .GoConstellation)
-            draw_centered_button(mut v, "nav_settings", "Settings", .Fill, .Fixed { pt: 40.0 }, st_set, .GoSettings)
+            draw_centered_button(mut v, "nav_practice", "Practice", .Fill, .Fixed { pt: 48.0 }, st_home, .GoHome)
+            draw_centered_button(mut v, "nav_words", "Words", .Fill, .Fixed { pt: 48.0 }, st_words, .GoWords)
+            draw_centered_button(mut v, "nav_constellation", "Map", .Fill, .Fixed { pt: 48.0 }, st_map, .GoConstellation)
+            draw_centered_button(mut v, "nav_settings", "Settings", .Fill, .Fixed { pt: 48.0 }, st_set, .GoSettings)
         }
     }
 }
@@ -330,13 +339,13 @@ priv fn draw_toast(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
             bg: .Some(p.surface),
             hover_bg: .Some(p.surface_hover),
             color: .Some(p.muted),
-            radius: 6.0,
-            font: ui.Font.aligned(12.0, FACE_MONO, .Center),
+            radius: 10.0,
+            font: ui.Font.aligned(14.0, FACE_MONO, .Center),
         }
         v.row("toast_banner", ui.Box { style: toast_st, gap: 8.0, align: .Center, justify: .SpaceBetween }) { mut v =>
-            let max_c: u64 = if v.vp().w < 395.0 { 32u64 } else { 40u64 }
+            let max_c: u64 = if v.vp().w < 395.0 { 30u64 } else { 38u64 }
             draw_prose(mut v, "toast_txt", msg, max_c, txt_st)
-            draw_centered_button(mut v, "toast_close", "×", .Fixed { pt: 30.0 }, .Fixed { pt: 30.0 }, dismiss_st, .DismissToast)
+            draw_centered_button(mut v, "toast_close", "×", .Fixed { pt: 44.0 }, .Fixed { pt: 44.0 }, dismiss_st, .DismissToast)
         }
     }
 }
@@ -522,7 +531,7 @@ priv fn draw_home_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
                     v.text_box("hc_lbl", "CONFUSION RADAR", .Fill, .Hug, conf_title)
                     v.text_box("hc_pair", "${cp.a} ↔ ${cp.b}  ·  ${cp.count}×", .Fill, .Hug, conf_pair)
                 }
-                draw_centered_button(mut v, "home_drill_weak_btn", "Drill Weak", .Fixed { pt: 104.0 }, .Fixed { pt: 40.0 }, drill_btn, .StartTargetedSession)
+                draw_centered_button(mut v, "home_drill_weak_btn", "Drill Weak", .Fixed { pt: 108.0 }, .Fixed { pt: 48.0 }, drill_btn, .StartTargetedSession)
             }
         }
 
@@ -558,7 +567,7 @@ priv fn draw_home_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
                     v.text_box("nu_title", "Next yield unlock: ${nsym}", .Fill, .Hug, next_title)
                     v.text_box("nu_sub", "+${stats.next_unlock_gain} REAL WORDS UNLOCKED", .Fill, .Hug, next_sub)
                 }
-                draw_centered_button(mut v, "nu_btn", "Unlock +${stats.next_unlock_gain}", .Fixed { pt: 112.0 }, .Fixed { pt: 42.0 }, sec_btn, .UnlockNextKana)
+                draw_centered_button(mut v, "nu_btn", "Unlock +${stats.next_unlock_gain}", .Fixed { pt: 112.0 }, .Fixed { pt: 48.0 }, sec_btn, .UnlockNextKana)
             }
         }
 
@@ -589,7 +598,7 @@ priv fn draw_home_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
                 v.text_box("kp_s", "Seed: イ カ ス ト ー (+13 real words)", .Fill, .Hug, kata_sub)
             }
             let kp_btn_txt = if s.state.settings.include_katakana { "Active" } else { "Enable" }
-            draw_centered_button(mut v, "kp_toggle", kp_btn_txt, .Fixed { pt: 88.0 }, .Fixed { pt: 40.0 }, sec_btn, .ToggleKatakana)
+            draw_centered_button(mut v, "kp_toggle", kp_btn_txt, .Fixed { pt: 92.0 }, .Fixed { pt: 48.0 }, sec_btn, .ToggleKatakana)
         }
         if v.vp().w >= 500.0 {
             let kbd_st = v.style(ui.Style {
@@ -610,14 +619,6 @@ priv fn draw_kana_meet(item: chiren_core.SessionItem, is_preview: bool, mut v: u
         color: .Some(p.subtle),
         font: ui.Font.sized(11.0, FACE_MONO),
     })
-    let cta_st = ui.Style {
-        bg: .Some(p.accent),
-        hover_bg: .Some(p.accent_hover),
-        pressed_bg: .Some(p.accent_pressed),
-        color: .Some(p.accent_ink),
-        radius: 12.0,
-        font: ui.Font.aligned(16.0, FACE_UI_SEMI, .Center),
-    }
 
     v.key(.Enter, ui.Mods {}, .CompleteMeet)
     v.key(.Space, ui.Mods {}, .ReplayAudio)
@@ -631,13 +632,8 @@ priv fn draw_kana_meet(item: chiren_core.SessionItem, is_preview: bool, mut v: u
     } else {
         "NEW KANA  ·  WARM-UP"
     }
-    let cta_label = if is_preview {
-        "Done  ·  Back to Home"
-    } else {
-        "Start Drilling  →"
-    }
 
-    v.col("meet_body", ui.Box { gap: 14.0 }) { mut v =>
+    v.col("meet_body", ui.Box { gap: 10.0 }) { mut v =>
         draw_word_stage(mut v, item.meet_symbol, 1, kana_face(0), stage_caption, true, p)
         draw_prose(mut v, "meet_rule", item.meet_rule, 42, rule_st)
         v.text_box("meet_words_hdr", "IN REAL WORDS (TAP TO HEAR)", .Fill, .Hug, mono_hdr)
@@ -649,7 +645,7 @@ priv fn draw_kana_meet(item: chiren_core.SessionItem, is_preview: bool, mut v: u
             border: .Some(p.border),
             border_w: 1.0,
             radius: 12.0,
-            pad: ui.Insets.xy(14.0, 12.0),
+            pad: ui.Insets.xy(14.0, 10.0),
         })
         let pos_st = v.style(ui.Style {
             color: .Some(p.accent_text),
@@ -677,7 +673,6 @@ priv fn draw_kana_meet(item: chiren_core.SessionItem, is_preview: bool, mut v: u
             }
         }
 
-        draw_centered_button(mut v, "meet_continue", cta_label, .Fill, .Fixed { pt: 56.0 }, cta_st, .CompleteMeet)
         if is_preview {
             let sec_cta = ui.Style {
                 bg: .Some(p.surface),
@@ -706,7 +701,7 @@ priv fn draw_meet_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
         hover_bg: .Some(p.surface_hover),
         border: .Some(p.border),
         border_w: 1.0,
-        radius: 8.0,
+        radius: 10.0,
         color: .Some(p.muted),
         font: ui.Font.aligned(12.0, FACE_MONO, .Center),
     }
@@ -722,14 +717,18 @@ priv fn draw_meet_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
         color: .Some(p.subtle),
         font: ui.Font.aligned(12.0, FACE_MONO, .Right),
     })
+    let rail_bg = v.style(ui.Style { bg: .Some(p.border.with_alpha(0.35)), radius: 3.0 })
 
-    v.col("meet_screen_body", ui.Box { gap: 14.0 }) { mut v =>
-        v.row("meet_top", ui.Box { align: .Center, justify: .SpaceBetween, gap: 8.0 }) { mut v =>
-            draw_centered_button(mut v, "meet_back", "× Back", .Fixed { pt: 68.0 }, .Fixed { pt: 34.0 }, exit_btn, .GoHome)
-            v.col("meet_badge", ui.Box { style: badge_box_st, w: .Fixed { pt: 96.0 }, h: .Fixed { pt: 28.0 }, align: .Center, justify: .Center }) { mut v =>
-                v.text_box("meet_badge_t", "MEET", .Fill, .Hug, badge_txt_st)
+    v.col("meet_screen_body", ui.Box { gap: 10.0 }) { mut v =>
+        v.col("meet_chrome", ui.Box { gap: 8.0 }) { mut v =>
+            v.row("meet_top", ui.Box { align: .Center, justify: .SpaceBetween, gap: 8.0 }) { mut v =>
+                draw_centered_button(mut v, "meet_back", "× Back", .Fixed { pt: TOP_BAR_SIDE_W }, .Fixed { pt: TOP_BAR_BTN_H }, exit_btn, .GoHome)
+                v.col("meet_badge", ui.Box { style: badge_box_st, w: .Fixed { pt: 96.0 }, h: .Fixed { pt: 28.0 }, align: .Center, justify: .Center }) { mut v =>
+                    v.text_box("meet_badge_t", "MEET", .Fill, .Hug, badge_txt_st)
+                }
+                v.text_box("meet_mode", "PREVIEW", .Fixed { pt: TOP_BAR_SIDE_W }, .Hug, meta_txt)
             }
-            v.text_box("meet_mode", "PREVIEW", .Fixed { pt: 68.0 }, .Hug, meta_txt)
+            v.stack("meet_rail", ui.Box { style: rail_bg, h: .Fixed { pt: 4.0 } }) { mut _ => {} }
         }
 
         draw_kana_meet(item, true, mut v, p)
@@ -749,22 +748,20 @@ priv fn draw_diff_word_row(
         color: .Some(p.subtle),
         font: ui.Font.sized(11.0, FACE_MONO),
     })
-    let gloss_st = v.style(ui.Style {
-        color: .Some(p.muted),
-        font: ui.Font.sized(13.0, FACE_UI_REG),
-    })
     let listen_st = ui.Style {
         bg: .Some(p.surface),
         hover_bg: .Some(p.surface_hover),
         border: .Some(p.border),
         border_w: 1.0,
-        radius: 8.0,
+        radius: 10.0,
         color: .Some(p.ink),
         font: ui.Font.aligned(12.0, FACE_UI_MED, .Center),
     }
-    v.row(key, ui.Box { gap: 10.0, align: .Center, justify: .SpaceBetween }) { mut v =>
-        v.col("${key}_col", ui.Box { gap: 4.0 }) { mut v =>
-            v.text_box("${key}_lbl", label, .Fill, .Hug, label_st)
+    let header_txt = if gloss.is_empty() { label } else { "${label}  ·  ${gloss}" }
+    let seg_sz: f32 = if segments.len() >= 6 { 32.0 } else { 36.0 }
+    v.row(key, ui.Box { gap: 8.0, align: .Center, justify: .SpaceBetween }) { mut v =>
+        v.col("${key}_col", ui.Box { gap: 3.0 }) { mut v =>
+            v.text_box("${key}_lbl", header_txt, .Fill, .Hug, label_st)
             v.row("${key}_segs", ui.Box { gap: 4.0, align: .Center }) { mut v =>
                 for i in 0u64..segments.len() {
                     let seg = segments[i].clone()
@@ -781,18 +778,15 @@ priv fn draw_diff_word_row(
                     })
                     let seg_txt_st = v.style(ui.Style {
                         color: .Some(seg_ink),
-                        font: ui.Font.aligned(20.0, kana_face(0), .Center),
+                        font: ui.Font.aligned(19.0, kana_face(0), .Center),
                     })
-                    v.col("${key}_s_${i}", ui.Box { style: seg_box_st, w: .Fixed { pt: 38.0 }, h: .Fixed { pt: 38.0 }, align: .Center, justify: .Center }) { mut v =>
+                    v.col("${key}_s_${i}", ui.Box { style: seg_box_st, w: .Fixed { pt: seg_sz }, h: .Fixed { pt: seg_sz }, align: .Center, justify: .Center }) { mut v =>
                         v.text_box("${key}_st_${i}", seg.unit, .Fill, .Hug, seg_txt_st)
                     }
                 }
             }
-            if !gloss.is_empty() {
-                v.text_box("${key}_gloss", gloss, .Fill, .Hug, gloss_st)
-            }
         }
-        draw_centered_button(mut v, "${key}_play", "▶ Hear", .Fixed { pt: 76.0 }, .Fixed { pt: 38.0 }, listen_st, move replay_msg)
+        draw_centered_button(mut v, "${key}_play", "▶ Hear", .Fixed { pt: 84.0 }, .Fixed { pt: REPLAY_BTN_H }, listen_st, move replay_msg)
     }
 }
 
@@ -804,22 +798,14 @@ priv fn draw_feedback_panel(fb: chiren_core.AnswerFeedback, show_kanji: bool, mu
         v.key(.Char { ch: 'c' }, ui.Mods {}, .ReplayChosen)
     }
 
-    let cta_st = ui.Style {
-        bg: .Some(p.press),
-        hover_bg: .Some(p.accent),
-        color: .Some(p.press_ink),
-        radius: 12.0,
-        font: ui.Font.aligned(16.0, FACE_UI_SEMI, .Center),
-    }
-
-    v.col("feedback_wrap", ui.Box { gap: 12.0 }) { mut v =>
+    v.col("feedback_wrap", ui.Box { gap: 10.0 }) { mut v =>
         if fb.correct {
             let ok_card = v.style(ui.Style {
                 bg: .Some(p.ok_soft),
                 border: .Some(p.ok),
                 border_w: 1.5,
                 radius: 12.0,
-                pad: ui.Insets.all(14.0),
+                pad: ui.Insets.xy(14.0, 12.0),
             })
             let ok_title = v.style(ui.Style {
                 color: .Some(p.ok),
@@ -831,21 +817,21 @@ priv fn draw_feedback_panel(fb: chiren_core.AnswerFeedback, show_kanji: bool, mu
             })
             let ok_meta = v.style(ui.Style {
                 color: .Some(p.muted),
-                font: ui.Font.sized(12.0, FACE_MONO),
+                font: ui.Font.sized(11.5, FACE_MONO),
             })
             let play_st = ui.Style {
                 bg: .Some(p.card),
                 hover_bg: .Some(p.surface_hover),
                 border: .Some(p.border),
                 border_w: 1.0,
-                radius: 8.0,
+                radius: 10.0,
                 color: .Some(p.ink),
                 font: ui.Font.aligned(12.0, FACE_UI_MED, .Center),
             }
-            v.col("ok_panel", ui.Box { style: ok_card, gap: 8.0 }) { mut v =>
+            v.col("ok_panel", ui.Box { style: ok_card, gap: 6.0 }) { mut v =>
                 v.row("ok_top", ui.Box { align: .Center, justify: .SpaceBetween }) { mut v =>
                     v.text_box("ok_mark", "✓  Correct", .Fill, .Hug, ok_title)
-                    draw_centered_button(mut v, "ok_replay", "▶ Hear", .Fixed { pt: 76.0 }, .Fixed { pt: 34.0 }, play_st, .ReplayTarget)
+                    draw_centered_button(mut v, "ok_replay", "▶ Hear", .Fixed { pt: 84.0 }, .Fixed { pt: REPLAY_BTN_H }, play_st, .ReplayTarget)
                 }
                 v.text_box("ok_pair", "${fb.target_kana}  —  ${fb.target_gloss}", .Fill, .Hug, ok_word)
                 if show_kanji && !fb.target_kanji.is_empty() {
@@ -855,7 +841,7 @@ priv fn draw_feedback_panel(fb: chiren_core.AnswerFeedback, show_kanji: bool, mu
                     })
                     let kj_txt = v.style(ui.Style {
                         color: .Some(p.ink),
-                        font: ui.Font.sized(22.0, kana_face(0)),
+                        font: ui.Font.sized(20.0, kana_face(0)),
                     })
                     v.row("ok_kanji_row", ui.Box { gap: 8.0, align: .Center }) { mut v =>
                         v.text_box("ok_kanji_lbl", "KANJI", .Fixed { pt: 46.0 }, .Hug, kj_lbl)
@@ -875,15 +861,15 @@ priv fn draw_feedback_panel(fb: chiren_core.AnswerFeedback, show_kanji: bool, mu
                 border: .Some(p.danger),
                 border_w: 1.5,
                 radius: 12.0,
-                pad: ui.Insets.all(14.0),
+                pad: ui.Insets.xy(14.0, 10.0),
             })
             let head_st = v.style(ui.Style {
                 color: .Some(p.ink),
-                font: ui.Font.sized(20.0, FACE_SERIF),
+                font: ui.Font.sized(18.0, FACE_SERIF),
             })
             let detail_st = v.style(ui.Style {
                 color: .Some(p.muted),
-                font: ui.Font.sized(15.0, FACE_SERIF_ITALIC),
+                font: ui.Font.sized(13.5, FACE_SERIF_ITALIC),
             })
             let ans_st = v.style(ui.Style {
                 color: .Some(p.ink),
@@ -894,13 +880,13 @@ priv fn draw_feedback_panel(fb: chiren_core.AnswerFeedback, show_kanji: bool, mu
                 hover_bg: .Some(p.surface_hover),
                 border: .Some(p.border),
                 border_w: 1.0,
-                radius: 8.0,
+                radius: 10.0,
                 color: .Some(p.ink),
                 font: ui.Font.aligned(12.0, FACE_UI_MED, .Center),
             }
-            v.col("miss_panel", ui.Box { style: miss_card, gap: 10.0 }) { mut v =>
+            v.col("miss_panel", ui.Box { style: miss_card, gap: 6.0 }) { mut v =>
                 if fb.diff is .Some(d) {
-                    v.col("miss_rule", ui.Box { gap: 2.0 }) { mut v =>
+                    v.col("miss_rule", ui.Box { gap: 1.0 }) { mut v =>
                         v.text_box("mr_h", d.headline, .Fill, .Hug, head_st)
                         v.text_box("mr_d", d.detail, .Fill, .Hug, detail_st)
                     }
@@ -915,7 +901,7 @@ priv fn draw_feedback_panel(fb: chiren_core.AnswerFeedback, show_kanji: bool, mu
                         })
                         let kj_txt = v.style(ui.Style {
                             color: .Some(p.ink),
-                            font: ui.Font.sized(22.0, kana_face(0)),
+                            font: ui.Font.sized(20.0, kana_face(0)),
                         })
                         v.row("miss_kanji_row", ui.Box { gap: 8.0, align: .Center }) { mut v =>
                             v.text_box("miss_kanji_lbl", "KANJI", .Fixed { pt: 46.0 }, .Hug, kj_lbl)
@@ -926,7 +912,7 @@ priv fn draw_feedback_panel(fb: chiren_core.AnswerFeedback, show_kanji: bool, mu
                     v.text_box("mr_fb_h", "Listen closely and compare.", .Fill, .Hug, head_st)
                     v.row("mr_fb_row", ui.Box { align: .Center, justify: .SpaceBetween }) { mut v =>
                         v.text_box("mr_fb_w", "${fb.target_kana}  —  ${fb.target_gloss}", .Fill, .Hug, ans_st)
-                        draw_centered_button(mut v, "mr_fb_play", "▶ Hear", .Fixed { pt: 76.0 }, .Fixed { pt: 36.0 }, play_st, .ReplayTarget)
+                        draw_centered_button(mut v, "mr_fb_play", "▶ Hear", .Fixed { pt: 84.0 }, .Fixed { pt: REPLAY_BTN_H }, play_st, .ReplayTarget)
                     }
                     if show_kanji && !fb.target_kanji.is_empty() {
                         let kj_lbl = v.style(ui.Style {
@@ -935,7 +921,7 @@ priv fn draw_feedback_panel(fb: chiren_core.AnswerFeedback, show_kanji: bool, mu
                         })
                         let kj_txt = v.style(ui.Style {
                             color: .Some(p.ink),
-                            font: ui.Font.sized(22.0, kana_face(0)),
+                            font: ui.Font.sized(20.0, kana_face(0)),
                         })
                         v.row("miss_kanji_row", ui.Box { gap: 8.0, align: .Center }) { mut v =>
                             v.text_box("miss_kanji_lbl", "KANJI", .Fixed { pt: 46.0 }, .Hug, kj_lbl)
@@ -953,18 +939,16 @@ priv fn draw_feedback_panel(fb: chiren_core.AnswerFeedback, show_kanji: bool, mu
                 border: .Some(p.accent),
                 border_w: 1.5,
                 radius: 12.0,
-                pad: ui.Insets.xy(14.0, 12.0),
+                pad: ui.Insets.xy(14.0, 10.0),
             })
             let unl_txt = v.style(ui.Style {
                 color: .Some(p.ink),
-                font: ui.Font.sized(15.0, FACE_UI_SEMI),
+                font: ui.Font.sized(14.5, FACE_UI_SEMI),
             })
             v.col("unlock_banner", ui.Box { style: unl_st }) { mut v =>
                 v.text_box("ub_txt", "New kana unlocked: ${usym}  (+${fb.unlocked_gain} real words!)", .Fill, .Hug, unl_txt)
             }
         }
-
-        draw_centered_button(mut v, "continue_btn", "Continue  →", .Fill, .Fixed { pt: 56.0 }, cta_st, .NextItem)
     }
 }
 
@@ -977,7 +961,7 @@ priv fn draw_pick_options(
     let answered = s.feedback.is_some()
     let is_meaning = item.exercise == .MeaningPick
     let opt_face = if is_meaning { FACE_UI_MED } else { kana_face(item.option_font_idx) }
-    let opt_pt: f32 = if is_meaning { 17.0 } else { 24.0 }
+    let opt_pt: f32 = if is_meaning { 17.0 } else { 23.0 }
 
     if !answered {
         v.key(.Char { ch: '1' }, ui.Mods {}, .ChooseOption { idx: 0 })
@@ -988,22 +972,21 @@ priv fn draw_pick_options(
         v.key(.Char { ch: 'r' }, ui.Mods {}, .ReplayAudio)
     }
 
-    // Vertical list of 62pt option cards (NEVER a 2x2 grid!).
-    // Once answered, collapse unselected distractors so DiffWord + Continue stay above the fold on mobile.
-    let row_h: f32 = if answered { 52.0 } else { 62.0 }
-    v.col("options_list", ui.Box { gap: if answered { 8.0 } else { 10.0 } }) { mut v =>
+    // Vertical list of uniform 56pt option cards (NEVER a 2x2 grid!).
+    // Keep all 4 rows in place post-answer (muting unselected distractors) so layout never jumps.
+    v.col("options_list", ui.Box { gap: OPTION_GAP }) { mut v =>
         for i in 0u64..item.options.len() {
             let opt = item.options[i].clone()
             let is_chosen = s.chosen_option_idx is .Some(ci) && ci == i
             let is_correct = i == item.correct_option_idx
-            if answered && !is_correct && !is_chosen {
-                continue
-            }
+            let is_muted = answered && !is_correct && !is_chosen
             let (bg, border_c, bw): (ui.Color, ui.Color, f32) = if answered {
                 if is_correct {
                     (p.ok_soft, p.ok, 2.0)
-                } else {
+                } else if is_chosen {
                     (p.danger_soft, p.danger, 2.0)
+                } else {
+                    (p.surface, p.border, 1.0)
                 }
             } else {
                 (p.card, p.border, 1.0)
@@ -1015,16 +998,23 @@ priv fn draw_pick_options(
                 border: .Some(border_c),
                 border_w: bw,
                 radius: 12.0,
-                pad: ui.Insets.xy(14.0, 8.0),
+                pad: ui.Insets.xy(14.0, 6.0),
             })
+            let (badge_bg, badge_border, badge_ink, badge_lbl) = if answered && is_correct {
+                (p.ok_soft, p.ok, p.ok, "✓")
+            } else if answered && is_chosen {
+                (p.danger_soft, p.danger, p.danger, "×")
+            } else {
+                (p.surface, p.border, if is_muted { p.ghost } else { p.subtle }, "${i + 1}")
+            }
             let key_badge_box_st = v.style(ui.Style {
-                bg: .Some(p.surface),
-                border: .Some(p.border),
+                bg: .Some(badge_bg),
+                border: .Some(badge_border),
                 border_w: 1.0,
                 radius: 6.0,
             })
             let key_badge_txt_st = v.style(ui.Style {
-                color: .Some(p.subtle),
+                color: .Some(badge_ink),
                 font: ui.Font.aligned(12.0, FACE_MONO, .Center),
             })
             let lbl_text = if opt.is_none {
@@ -1034,18 +1024,25 @@ priv fn draw_pick_options(
             } else {
                 opt.kana
             }
+            let txt_color = if is_muted {
+                p.subtle
+            } else if opt.is_none {
+                p.muted
+            } else {
+                p.ink
+            }
             let txt_st = v.style(ui.Style {
-                color: .Some(if opt.is_none { p.muted } else { p.ink }),
+                color: .Some(txt_color),
                 font: ui.Font.aligned(if opt.is_none { 16.0 } else { opt_pt }, if opt.is_none { FACE_UI_MED } else { opt_face }, .Left),
             })
 
-            v.row("opt_${i}", ui.Box { style: card_st, h: .Fixed { pt: row_h }, gap: 14.0, align: .Center }) { mut v =>
+            v.row("opt_${i}", ui.Box { style: card_st, h: .Fixed { pt: OPTION_ROW_H }, gap: 14.0, align: .Center }) { mut v =>
                 if !answered {
                     v.on_click(.ChooseOption { idx: i })
                     v.describe_label("Option ${i + 1}: ${lbl_text}")
                 }
                 v.col("opt_num_${i}", ui.Box { style: key_badge_box_st, w: .Fixed { pt: 28.0 }, h: .Fixed { pt: 28.0 }, align: .Center, justify: .Center }) { mut v =>
-                    v.text_box("opt_n_${i}", "${i + 1}", .Fill, .Hug, key_badge_txt_st)
+                    v.text_box("opt_n_${i}", badge_lbl, .Fill, .Hug, key_badge_txt_st)
                 }
                 v.text_box("opt_lbl_${i}", lbl_text, .Fill, .Hug, txt_st)
             }
@@ -1118,13 +1115,13 @@ priv fn draw_kana_build(s: AppModel, item: chiren_core.SessionItem, mut v: ui.Vi
         pressed_bg: .Some(p.surface_pressed),
         border: .Some(p.border),
         border_w: 1.0,
-        radius: 8.0,
+        radius: 10.0,
         color: .Some(p.ink),
         font: ui.Font.aligned(13.0, FACE_UI_MED, .Center),
     }
 
-    // Answer slot row + compact ⌫ / Clear controls
-    v.col("build_answer_card", ui.Box { style: slots_card, gap: 10.0 }) { mut v =>
+    // Answer slot row + reserved 48pt edit row slot (never shifts card height on answer)
+    v.col("build_answer_card", ui.Box { style: slots_card, gap: 8.0 }) { mut v =>
         v.row("build_slots_row", ui.Box { gap: 6.0, align: .Center, justify: .Center }) { mut v =>
             for si in 0u64..display_slots {
                 if si < s.build_selected_indices.len() {
@@ -1149,9 +1146,11 @@ priv fn draw_kana_build(s: AppModel, item: chiren_core.SessionItem, mut v: ui.Vi
         }
         if !answered {
             v.row("build_edit_row", ui.Box { gap: 8.0, justify: .End }) { mut v =>
-                draw_centered_button(mut v, "build_pop_btn", "⌫", .Fixed { pt: 58.0 }, .Fixed { pt: 36.0 }, edit_btn, .PopBuildTile)
-                draw_centered_button(mut v, "build_clear_btn", "Clear", .Fixed { pt: 76.0 }, .Fixed { pt: 36.0 }, edit_btn, .ClearBuildTiles)
+                draw_centered_button(mut v, "build_pop_btn", "⌫", .Fixed { pt: 64.0 }, .Fixed { pt: 48.0 }, edit_btn, .PopBuildTile)
+                draw_centered_button(mut v, "build_clear_btn", "Clear", .Fixed { pt: 84.0 }, .Fixed { pt: 48.0 }, edit_btn, .ClearBuildTiles)
             }
+        } else {
+            v.spacer("build_edit_spacer", .Fill, .Fixed { pt: 48.0 })
         }
     }
 
@@ -1207,32 +1206,6 @@ priv fn draw_kana_build(s: AppModel, item: chiren_core.SessionItem, mut v: ui.Vi
                 }
             }
         }
-
-        // Subtle Check Answer fallback (auto-submits automatically when the final slot is filled)
-        let has_input = !s.build_selected_indices.is_empty()
-        let check_st = if has_input {
-            ui.Style {
-                bg: .Some(p.surface),
-                hover_bg: .Some(p.surface_hover),
-                pressed_bg: .Some(p.surface_pressed),
-                border: .Some(p.border_strong),
-                border_w: 1.0,
-                color: .Some(p.ink),
-                radius: 12.0,
-                font: ui.Font.aligned(15.0, FACE_UI_MED, .Center),
-            }
-        } else {
-            ui.Style {
-                bg: .Some(p.surface),
-                border: .Some(p.border),
-                border_w: 1.0,
-                color: .Some(p.ghost),
-                radius: 12.0,
-                font: ui.Font.aligned(15.0, FACE_UI_MED, .Center),
-            }
-        }
-        let submit_msg: Msg = if has_input { .SubmitBuild } else { .Noop }
-        draw_centered_button(mut v, "build_check_btn", "Check Answer", .Fill, .Fixed { pt: 46.0 }, check_st, submit_msg)
     }
 }
 
@@ -1241,14 +1214,6 @@ priv fn draw_speak_check(s: AppModel, item: chiren_core.SessionItem, mut v: ui.V
         color: .Some(p.muted),
         font: ui.Font.aligned(16.0, FACE_SERIF_ITALIC, .Center),
     })
-    let primary_cta = ui.Style {
-        bg: .Some(p.accent),
-        hover_bg: .Some(p.accent_hover),
-        pressed_bg: .Some(p.accent_pressed),
-        color: .Some(p.accent_ink),
-        radius: 12.0,
-        font: ui.Font.aligned(16.0, FACE_UI_SEMI, .Center),
-    }
     let mic_st = ui.Style {
         bg: .Some(if s.mic_listening { p.accent_soft } else { p.surface }),
         hover_bg: .Some(p.surface_hover),
@@ -1276,9 +1241,8 @@ priv fn draw_speak_check(s: AppModel, item: chiren_core.SessionItem, mut v: ui.V
         v.key(.Enter, ui.Mods {}, .RevealSpeak)
         v.key(.Space, ui.Mods {}, .RevealSpeak)
 
-        v.col("speak_stage1", ui.Box { gap: 10.0 }) { mut v =>
+        v.col("speak_stage1", ui.Box { gap: 12.0 }) { mut v =>
             draw_prose(mut v, "sp_prompt", "Read this word out loud, then check against native audio.", 40, prompt_st)
-            draw_centered_button(mut v, "sp_reveal_btn", "I spoke it — Check audio  ▶", .Fill, .Fixed { pt: 58.0 }, primary_cta, .RevealSpeak)
             let mic_lbl = if s.mic_listening { "Listening… (tap to stop)" } else { "Optional: Use Mic (ja-JP)" }
             draw_centered_button(mut v, "sp_mic_btn", mic_lbl, .Fill, .Fixed { pt: 48.0 }, mic_st, .ToggleMic)
         }
@@ -1300,52 +1264,13 @@ priv fn draw_speak_check(s: AppModel, item: chiren_core.SessionItem, mut v: ui.V
             color: .Some(p.muted),
             font: ui.Font.aligned(14.0, FACE_UI_REG, .Center),
         })
-        let miss_btn = ui.Style {
-            bg: .Some(p.danger_soft),
-            hover_bg: .Some(p.danger),
-            border: .Some(p.danger),
-            border_w: 1.5,
-            radius: 12.0,
-            color: .Some(p.danger),
-            hover_color: .Some(p.accent_ink),
-            font: ui.Font.aligned(15.0, FACE_UI_SEMI, .Center),
-        }
-        let hard_btn = ui.Style {
-            bg: .Some(p.warn_soft),
-            hover_bg: .Some(p.warn),
-            border: .Some(p.warn),
-            border_w: 1.5,
-            radius: 12.0,
-            color: .Some(p.warn),
-            hover_color: .Some(p.accent_ink),
-            font: ui.Font.aligned(15.0, FACE_UI_SEMI, .Center),
-        }
-        let good_btn = ui.Style {
-            bg: .Some(p.ok_soft),
-            hover_bg: .Some(p.ok),
-            border: .Some(p.ok),
-            border_w: 1.5,
-            radius: 12.0,
-            color: .Some(p.ok),
-            hover_color: .Some(p.accent_ink),
-            font: ui.Font.aligned(15.0, FACE_UI_SEMI, .Center),
-        }
 
         v.col("speak_stage2", ui.Box { gap: 12.0 }) { mut v =>
+            v.text_box("sp_grade_q", "How did your pronunciation match?", .Fill, .Hug, prompt_st)
             if s.heard_transcript is .Some(ht) {
                 v.col("heard_box", ui.Box { style: heard_box_st }) { mut v =>
                     v.text_box("heard_txt", "Mic heard: ${ht}", .Fill, .Hug, heard_txt_st)
                 }
-            }
-            v.text_box("sp_grade_q", "How did your pronunciation match?", .Fill, .Hug, prompt_st)
-            let desktop_labels = v.vp().w >= 500.0
-            let lbl_missed = if desktop_labels { "1 · Missed" } else { "Missed" }
-            let lbl_almost = if desktop_labels { "2 · Almost" } else { "Almost" }
-            let lbl_gotit = if desktop_labels { "3 · Got it" } else { "Got it" }
-            v.row("sp_grade_row", ui.Box { gap: 8.0 }) { mut v =>
-                draw_centered_button(mut v, "grade_missed", lbl_missed, .Fill, .Fixed { pt: 56.0 }, miss_btn, .SelfGrade { rating: .Again })
-                draw_centered_button(mut v, "grade_almost", lbl_almost, .Fill, .Fixed { pt: 56.0 }, hard_btn, .SelfGrade { rating: .Hard })
-                draw_centered_button(mut v, "grade_gotit", lbl_gotit, .Fill, .Fixed { pt: 56.0 }, good_btn, .SelfGrade { rating: .Good })
             }
         }
     }
@@ -1370,7 +1295,7 @@ priv fn draw_session_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
         hover_bg: .Some(p.surface_hover),
         border: .Some(p.border),
         border_w: 1.0,
-        radius: 8.0,
+        radius: 10.0,
         color: .Some(p.muted),
         font: ui.Font.aligned(12.0, FACE_MONO, .Center),
     }
@@ -1387,23 +1312,25 @@ priv fn draw_session_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
         font: ui.Font.aligned(12.0, FACE_TABULAR, .Right),
     })
 
-    v.col("session_body", ui.Box { gap: 14.0 }) { mut v =>
-        // Top session bar (symmetrical 68pt sides keep exercise badge cleanly centered)
-        v.row("sess_top", ui.Box { align: .Center, justify: .SpaceBetween, gap: 8.0 }) { mut v =>
-            draw_centered_button(mut v, "sess_exit", "× Exit", .Fixed { pt: 68.0 }, .Fixed { pt: 34.0 }, exit_btn, .ExitSession)
-            v.col("ex_badge", ui.Box { style: badge_box_st, w: .Fixed { pt: 96.0 }, h: .Fixed { pt: 28.0 }, align: .Center, justify: .Center }) { mut v =>
-                v.text_box("ex_badge_t", exercise_badge(item.exercise), .Fill, .Hug, badge_txt_st)
+    v.col("session_body", ui.Box { gap: 10.0 }) { mut v =>
+        // Top session chrome (exact 84pt header height matching Meet preview)
+        v.col("sess_chrome", ui.Box { gap: 8.0 }) { mut v =>
+            v.row("sess_top", ui.Box { align: .Center, justify: .SpaceBetween, gap: 8.0 }) { mut v =>
+                draw_centered_button(mut v, "sess_exit", "× Exit", .Fixed { pt: TOP_BAR_SIDE_W }, .Fixed { pt: TOP_BAR_BTN_H }, exit_btn, .ExitSession)
+                v.col("ex_badge", ui.Box { style: badge_box_st, w: .Fixed { pt: 96.0 }, h: .Fixed { pt: 28.0 }, align: .Center, justify: .Center }) { mut v =>
+                    v.text_box("ex_badge_t", exercise_badge(item.exercise), .Fill, .Hug, badge_txt_st)
+                }
+                v.text_box("sess_prog_n", "${sess.cursor + 1} / ${total}", .Fixed { pt: TOP_BAR_SIDE_W }, .Hug, prog_txt)
             }
-            v.text_box("sess_prog_n", "${sess.cursor + 1} / ${total}", .Fixed { pt: 68.0 }, .Hug, prog_txt)
-        }
 
-        // Crisp progress rail
-        let rail_w = stage_width_for(v)
-        let rail_bg = v.style(ui.Style { bg: .Some(p.border), radius: 3.0 })
-        let fill_w: f32 = rail_w * pct
-        let rail_fg = v.style(ui.Style { bg: .Some(p.accent), radius: 3.0 })
-        v.stack("prog_rail", ui.Box { style: rail_bg, h: .Fixed { pt: 4.0 } }) { mut v =>
-            v.rect("prog_fill", ui.Box { style: rail_fg, w: .Fixed { pt: fill_w }, h: .Fixed { pt: 4.0 } })
+            // Crisp progress rail
+            let rail_w = stage_width_for(v)
+            let rail_bg = v.style(ui.Style { bg: .Some(p.border), radius: 3.0 })
+            let fill_w: f32 = rail_w * pct
+            let rail_fg = v.style(ui.Style { bg: .Some(p.accent), radius: 3.0 })
+            v.stack("prog_rail", ui.Box { style: rail_bg, h: .Fixed { pt: 4.0 } }) { mut v =>
+                v.rect("prog_fill", ui.Box { style: rail_fg, w: .Fixed { pt: fill_w }, h: .Fixed { pt: 4.0 } })
+            }
         }
 
         // Exercise view
@@ -1451,12 +1378,129 @@ priv fn draw_session_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
                 }
             }
         }
-        if v.vp().w >= 500.0 {
-            let kbd_st = v.style(ui.Style {
-                color: .Some(p.subtle),
-                font: ui.Font.aligned(10.5, FACE_MONO, .Center),
-            })
-            v.text_box("sess_kbd_hint", "SPACE AUDIO  ·  1–4 PICK/GRADE  ·  ENTER CONTINUE  ·  ESC EXIT", .Fill, .Hug, kbd_st)
+    }
+}
+
+priv fn footer_height_for(v: ui.View<Msg>) -> f32 {
+    if v.vp().w >= 500.0 { 96.0 } else { 81.0 }
+}
+
+priv fn draw_pinned_footer(s: AppModel, mut v: ui.View<Msg>, col_w: f32, footer_h: f32, p: Palette) {
+    let footer_bg = v.style(ui.Style { bg: .Some(p.bg) })
+    let divider_st = v.style(ui.Style { bg: .Some(p.border) })
+    let desktop = v.vp().w >= 500.0
+    let foot_pad = ui.Insets { left: 16.0, top: 10.0, right: 16.0, bottom: if desktop { 10.0 } else { 14.0 } }
+
+    let primary_accent = ui.Style {
+        bg: .Some(p.accent),
+        hover_bg: .Some(p.accent_hover),
+        pressed_bg: .Some(p.accent_pressed),
+        color: .Some(p.accent_ink),
+        radius: 12.0,
+        font: ui.Font.aligned(16.0, FACE_UI_SEMI, .Center),
+    }
+    let primary_continue = ui.Style {
+        bg: .Some(p.press),
+        hover_bg: .Some(p.accent),
+        color: .Some(p.press_ink),
+        radius: 12.0,
+        font: ui.Font.aligned(16.0, FACE_UI_SEMI, .Center),
+    }
+    let muted_wait = ui.Style {
+        bg: .Some(p.surface),
+        border: .Some(p.border),
+        border_w: 1.0,
+        color: .Some(p.subtle),
+        radius: 12.0,
+        font: ui.Font.aligned(15.0, FACE_UI_MED, .Center),
+    }
+    let check_ready = ui.Style {
+        bg: .Some(p.surface),
+        hover_bg: .Some(p.surface_hover),
+        pressed_bg: .Some(p.surface_pressed),
+        border: .Some(p.border_strong),
+        border_w: 1.0,
+        color: .Some(p.ink),
+        radius: 12.0,
+        font: ui.Font.aligned(16.0, FACE_UI_SEMI, .Center),
+    }
+    let miss_btn = ui.Style {
+        bg: .Some(p.danger_soft),
+        hover_bg: .Some(p.danger),
+        border: .Some(p.danger),
+        border_w: 1.5,
+        radius: 12.0,
+        color: .Some(p.danger),
+        hover_color: .Some(p.accent_ink),
+        font: ui.Font.aligned(15.0, FACE_UI_SEMI, .Center),
+    }
+    let hard_btn = ui.Style {
+        bg: .Some(p.warn_soft),
+        hover_bg: .Some(p.warn),
+        border: .Some(p.warn),
+        border_w: 1.5,
+        radius: 12.0,
+        color: .Some(p.warn),
+        hover_color: .Some(p.accent_ink),
+        font: ui.Font.aligned(15.0, FACE_UI_SEMI, .Center),
+    }
+    let good_btn = ui.Style {
+        bg: .Some(p.ok_soft),
+        hover_bg: .Some(p.ok),
+        border: .Some(p.ok),
+        border_w: 1.5,
+        radius: 12.0,
+        color: .Some(p.ok),
+        hover_color: .Some(p.accent_ink),
+        font: ui.Font.aligned(15.0, FACE_UI_SEMI, .Center),
+    }
+    let kbd_st = v.style(ui.Style {
+        color: .Some(p.subtle),
+        font: ui.Font.aligned(10.5, FACE_MONO, .Center),
+    })
+
+    v.col("footer_wrap", ui.Box { style: footer_bg, w: .Fill, h: .Fixed { pt: footer_h } }) { mut v =>
+        v.rect("footer_rule", ui.Box { style: divider_st, w: .Fill, h: .Fixed { pt: 1.0 } })
+        v.row("footer_center", ui.Box { w: .Fill, justify: .Center }) { mut v =>
+            v.col("footer_inner", ui.Box { w: .Fixed { pt: col_w }, pad: foot_pad, gap: 5.0 }) { mut v =>
+                if s.screen == .Meet {
+                    draw_centered_button(mut v, "meet_continue", "Done  ·  Back to Home", .Fill, .Fixed { pt: PRIMARY_CTA_H }, primary_accent, .CompleteMeet)
+                } else if s.session is .Some(sess) && sess.cursor < sess.items.len() {
+                    let item = sess.items[sess.cursor].clone()
+                    if item.exercise == .KanaMeet {
+                        draw_centered_button(mut v, "meet_continue", "Start Drilling  →", .Fill, .Fixed { pt: PRIMARY_CTA_H }, primary_accent, .CompleteMeet)
+                    } else if s.feedback.is_some() {
+                        draw_centered_button(mut v, "continue_btn", "Continue  →", .Fill, .Fixed { pt: PRIMARY_CTA_H }, primary_continue, .NextItem)
+                    } else if item.exercise == .KanaBuild {
+                        let has_input = !s.build_selected_indices.is_empty()
+                        let submit_msg: Msg = if has_input { .SubmitBuild } else { .Noop }
+                        draw_centered_button(mut v, "build_check_btn", "Check Answer", .Fill, .Fixed { pt: PRIMARY_CTA_H }, if has_input { check_ready } else { muted_wait }, submit_msg)
+                    } else if item.exercise == .SpeakCheck {
+                        if !s.speak_revealed {
+                            draw_centered_button(mut v, "sp_reveal_btn", "I spoke it — Check audio  ▶", .Fill, .Fixed { pt: PRIMARY_CTA_H }, primary_accent, .RevealSpeak)
+                        } else {
+                            let lbl_missed = if desktop { "1 · Missed" } else { "Missed" }
+                            let lbl_almost = if desktop { "2 · Almost" } else { "Almost" }
+                            let lbl_gotit = if desktop { "3 · Got it" } else { "Got it" }
+                            v.row("sp_grade_row", ui.Box { gap: 8.0 }) { mut v =>
+                                draw_centered_button(mut v, "grade_missed", lbl_missed, .Fill, .Fixed { pt: PRIMARY_CTA_H }, miss_btn, .SelfGrade { rating: .Again })
+                                draw_centered_button(mut v, "grade_almost", lbl_almost, .Fill, .Fixed { pt: PRIMARY_CTA_H }, hard_btn, .SelfGrade { rating: .Hard })
+                                draw_centered_button(mut v, "grade_gotit", lbl_gotit, .Fill, .Fixed { pt: PRIMARY_CTA_H }, good_btn, .SelfGrade { rating: .Good })
+                            }
+                        }
+                    } else {
+                        draw_centered_button(mut v, "pick_wait_btn", "Choose an answer", .Fill, .Fixed { pt: PRIMARY_CTA_H }, muted_wait, .Noop)
+                    }
+                }
+                if desktop {
+                    let hint_txt = if s.screen == .Meet {
+                        "SPACE AUDIO  ·  1–3 WORDS  ·  ENTER DONE  ·  ESC BACK"
+                    } else {
+                        "SPACE AUDIO  ·  1–4 PICK/GRADE  ·  ENTER CONTINUE  ·  ESC EXIT"
+                    }
+                    v.text_box("sess_kbd_hint", hint_txt, .Fill, .Hug, kbd_st)
+                }
+            }
         }
     }
 }
@@ -1537,7 +1581,7 @@ priv fn draw_summary_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
 
         draw_centered_button(mut v, "sum_again", "Practice Again", .Fill, .Fixed { pt: 56.0 }, primary_cta, .StartSession)
         draw_centered_button(mut v, "sum_const", "View Constellation", .Fill, .Fixed { pt: 50.0 }, sec_cta, .GoConstellation)
-        draw_centered_button(mut v, "sum_home", "Back to Home", .Fill, .Fixed { pt: 46.0 }, sec_cta, .GoHome)
+        draw_centered_button(mut v, "sum_home", "Back to Home", .Fill, .Fixed { pt: 48.0 }, sec_cta, .GoHome)
     }
 }
 
@@ -1648,12 +1692,12 @@ priv fn draw_settings_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
         v.col("set_voice_mode", ui.Box { style: card_st, gap: 8.0 }) { mut v =>
             v.text_box("st_vm_lbl", "VOICE MODE (TAP TO PREVIEW)", .Fill, .Hug, lbl_st)
             v.row("vm_row_1", ui.Box { gap: 6.0 }) { mut v =>
-                draw_centered_button(mut v, "vm_shuffle", "Shuffle", .Fill, .Fixed { pt: 42.0 }, if cur_vmode == chiren_core.VOICE_SHUFFLE { voice_on } else { voice_off }, .SetVoiceMode { mode: chiren_core.VOICE_SHUFFLE })
-                draw_centered_button(mut v, "vm_tsumugi", "Tsumugi (F)", .Fill, .Fixed { pt: 42.0 }, if cur_vmode == chiren_core.VOICE_TSUMUGI { voice_on } else { voice_off }, .SetVoiceMode { mode: chiren_core.VOICE_TSUMUGI })
+                draw_centered_button(mut v, "vm_shuffle", "Shuffle", .Fill, .Fixed { pt: 48.0 }, if cur_vmode == chiren_core.VOICE_SHUFFLE { voice_on } else { voice_off }, .SetVoiceMode { mode: chiren_core.VOICE_SHUFFLE })
+                draw_centered_button(mut v, "vm_tsumugi", "Tsumugi (F)", .Fill, .Fixed { pt: 48.0 }, if cur_vmode == chiren_core.VOICE_TSUMUGI { voice_on } else { voice_off }, .SetVoiceMode { mode: chiren_core.VOICE_TSUMUGI })
             }
             v.row("vm_row_2", ui.Box { gap: 6.0 }) { mut v =>
-                draw_centered_button(mut v, "vm_takehiro", "Takehiro (M)", .Fill, .Fixed { pt: 42.0 }, if cur_vmode == chiren_core.VOICE_TAKEHIRO { voice_on } else { voice_off }, .SetVoiceMode { mode: chiren_core.VOICE_TAKEHIRO })
-                draw_centered_button(mut v, "vm_system", "System TTS", .Fill, .Fixed { pt: 42.0 }, if cur_vmode == chiren_core.VOICE_SYSTEM { voice_on } else { voice_off }, .SetVoiceMode { mode: chiren_core.VOICE_SYSTEM })
+                draw_centered_button(mut v, "vm_takehiro", "Takehiro (M)", .Fill, .Fixed { pt: 48.0 }, if cur_vmode == chiren_core.VOICE_TAKEHIRO { voice_on } else { voice_off }, .SetVoiceMode { mode: chiren_core.VOICE_TAKEHIRO })
+                draw_centered_button(mut v, "vm_system", "System TTS", .Fill, .Fixed { pt: 48.0 }, if cur_vmode == chiren_core.VOICE_SYSTEM { voice_on } else { voice_off }, .SetVoiceMode { mode: chiren_core.VOICE_SYSTEM })
             }
         }
 
@@ -1661,10 +1705,10 @@ priv fn draw_settings_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
         v.col("set_tts", ui.Box { style: card_st, gap: 10.0 }) { mut v =>
             v.text_box("st_tts_lbl", "JAPANESE VOICE SPEED (TAP TO PREVIEW)", .Fill, .Hug, lbl_st)
             v.row("tts_rates", ui.Box { gap: 6.0 }) { mut v =>
-                draw_centered_button(mut v, "r7", "0.7x", .Fill, .Fixed { pt: 44.0 }, if cur_tenths == 7 { pill_on } else { pill_off }, .SetTtsRate { tenths: 7 })
-                draw_centered_button(mut v, "r8", "0.85x", .Fill, .Fixed { pt: 44.0 }, if cur_tenths == 8 { pill_on } else { pill_off }, .SetTtsRate { tenths: 8 })
-                draw_centered_button(mut v, "r9", "0.95x", .Fill, .Fixed { pt: 44.0 }, if cur_tenths == 9 { pill_on } else { pill_off }, .SetTtsRate { tenths: 9 })
-                draw_centered_button(mut v, "r11", "1.1x", .Fill, .Fixed { pt: 44.0 }, if cur_tenths >= 11 { pill_on } else { pill_off }, .SetTtsRate { tenths: 11 })
+                draw_centered_button(mut v, "r7", "0.7x", .Fill, .Fixed { pt: 48.0 }, if cur_tenths == 7 { pill_on } else { pill_off }, .SetTtsRate { tenths: 7 })
+                draw_centered_button(mut v, "r8", "0.85x", .Fill, .Fixed { pt: 48.0 }, if cur_tenths == 8 { pill_on } else { pill_off }, .SetTtsRate { tenths: 8 })
+                draw_centered_button(mut v, "r9", "0.95x", .Fill, .Fixed { pt: 48.0 }, if cur_tenths == 9 { pill_on } else { pill_off }, .SetTtsRate { tenths: 9 })
+                draw_centered_button(mut v, "r11", "1.1x", .Fill, .Fixed { pt: 48.0 }, if cur_tenths >= 11 { pill_on } else { pill_off }, .SetTtsRate { tenths: 11 })
             }
             draw_prose(
                 mut v,
@@ -1679,9 +1723,9 @@ priv fn draw_settings_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
         v.col("set_audio_repeat", ui.Box { style: card_st, gap: 10.0 }) { mut v =>
             v.text_box("st_rep_lbl", "AUDIO REPEAT (TAP TO PREVIEW)", .Fill, .Hug, lbl_st)
             v.row("rep_opts", ui.Box { gap: 6.0 }) { mut v =>
-                draw_centered_button(mut v, "rep0", "1×", .Fill, .Fixed { pt: 44.0 }, if cur_repeat == chiren_core.AUDIO_REPEAT_ONCE { voice_on } else { voice_off }, .SetAudioRepeat { mode: chiren_core.AUDIO_REPEAT_ONCE })
-                draw_centered_button(mut v, "rep1", "3× Short", .Fill, .Fixed { pt: 44.0 }, if cur_repeat == chiren_core.AUDIO_REPEAT_3X_SHORT { voice_on } else { voice_off }, .SetAudioRepeat { mode: chiren_core.AUDIO_REPEAT_3X_SHORT })
-                draw_centered_button(mut v, "rep2", "3× Long", .Fill, .Fixed { pt: 44.0 }, if cur_repeat == chiren_core.AUDIO_REPEAT_3X_LONG { voice_on } else { voice_off }, .SetAudioRepeat { mode: chiren_core.AUDIO_REPEAT_3X_LONG })
+                draw_centered_button(mut v, "rep0", "1×", .Fill, .Fixed { pt: 48.0 }, if cur_repeat == chiren_core.AUDIO_REPEAT_ONCE { voice_on } else { voice_off }, .SetAudioRepeat { mode: chiren_core.AUDIO_REPEAT_ONCE })
+                draw_centered_button(mut v, "rep1", "3× Short", .Fill, .Fixed { pt: 48.0 }, if cur_repeat == chiren_core.AUDIO_REPEAT_3X_SHORT { voice_on } else { voice_off }, .SetAudioRepeat { mode: chiren_core.AUDIO_REPEAT_3X_SHORT })
+                draw_centered_button(mut v, "rep2", "3× Long", .Fill, .Fixed { pt: 48.0 }, if cur_repeat == chiren_core.AUDIO_REPEAT_3X_LONG { voice_on } else { voice_off }, .SetAudioRepeat { mode: chiren_core.AUDIO_REPEAT_3X_LONG })
             }
             draw_prose(
                 mut v,
@@ -1696,9 +1740,9 @@ priv fn draw_settings_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
         v.col("set_goal", ui.Box { style: card_st, gap: 10.0 }) { mut v =>
             v.text_box("st_goal_lbl", "DAILY REVIEW GOAL", .Fill, .Hug, lbl_st)
             v.row("goal_opts", ui.Box { gap: 6.0 }) { mut v =>
-                draw_centered_button(mut v, "g8", "8", .Fill, .Fixed { pt: 44.0 }, if cur_goal == 8 { pill_on } else { pill_off }, .SetDailyGoal { goal: 8 })
-                draw_centered_button(mut v, "g12", "12", .Fill, .Fixed { pt: 44.0 }, if cur_goal == 12 { pill_on } else { pill_off }, .SetDailyGoal { goal: 12 })
-                draw_centered_button(mut v, "g20", "20", .Fill, .Fixed { pt: 44.0 }, if cur_goal == 20 { pill_on } else { pill_off }, .SetDailyGoal { goal: 20 })
+                draw_centered_button(mut v, "g8", "8", .Fill, .Fixed { pt: 48.0 }, if cur_goal == 8 { pill_on } else { pill_off }, .SetDailyGoal { goal: 8 })
+                draw_centered_button(mut v, "g12", "12", .Fill, .Fixed { pt: 48.0 }, if cur_goal == 12 { pill_on } else { pill_off }, .SetDailyGoal { goal: 12 })
+                draw_centered_button(mut v, "g20", "20", .Fill, .Fixed { pt: 48.0 }, if cur_goal == 20 { pill_on } else { pill_off }, .SetDailyGoal { goal: 20 })
             }
         }
 
@@ -1707,9 +1751,9 @@ priv fn draw_settings_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
             v.text_box("st_len_lbl", "ITEMS PER SESSION", .Fill, .Hug, lbl_st)
             let cur_len = s.state.settings.session_length
             v.row("len_opts", ui.Box { gap: 6.0 }) { mut v =>
-                draw_centered_button(mut v, "l8", "8", .Fill, .Fixed { pt: 44.0 }, if cur_len == 8 { pill_on } else { pill_off }, .SetSessionLength { len: 8 })
-                draw_centered_button(mut v, "l12", "12", .Fill, .Fixed { pt: 44.0 }, if cur_len == 12 { pill_on } else { pill_off }, .SetSessionLength { len: 12 })
-                draw_centered_button(mut v, "l16", "16", .Fill, .Fixed { pt: 44.0 }, if cur_len == 16 { pill_on } else { pill_off }, .SetSessionLength { len: 16 })
+                draw_centered_button(mut v, "l8", "8", .Fill, .Fixed { pt: 48.0 }, if cur_len == 8 { pill_on } else { pill_off }, .SetSessionLength { len: 8 })
+                draw_centered_button(mut v, "l12", "12", .Fill, .Fixed { pt: 48.0 }, if cur_len == 12 { pill_on } else { pill_off }, .SetSessionLength { len: 12 })
+                draw_centered_button(mut v, "l16", "16", .Fill, .Fixed { pt: 48.0 }, if cur_len == 16 { pill_on } else { pill_off }, .SetSessionLength { len: 16 })
             }
         }
 
@@ -1724,14 +1768,14 @@ priv fn draw_settings_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
         v.col("set_reset", ui.Box { style: card_st, gap: 10.0 }) { mut v =>
             v.text_box("st_rst_lbl", "DATA & BACKUP", .Fill, .Hug, lbl_st)
             v.row("backup_row", ui.Box { gap: 8.0 }) { mut v =>
-                draw_centered_button(mut v, "btn_export_backup", "Export Backup (.json)", .Fill, .Fixed { pt: 46.0 }, voice_off, .ExportState)
-                draw_centered_button(mut v, "btn_import_backup", "Import Backup", .Fixed { pt: 132.0 }, .Fixed { pt: 46.0 }, voice_off, .ImportState)
+                draw_centered_button(mut v, "btn_export_backup", "Export Backup (.json)", .Fill, .Fixed { pt: 48.0 }, voice_off, .ExportState)
+                draw_centered_button(mut v, "btn_import_backup", "Import Backup", .Fixed { pt: 132.0 }, .Fixed { pt: 48.0 }, voice_off, .ImportState)
             }
             if s.show_reset_confirm {
                 draw_prose(mut v, "st_rst_warn", "Reset all FSRS-6 review history and unlocks back to Lesson 1?", 42, desc_st)
                 v.row("rst_confirm_row", ui.Box { gap: 8.0 }) { mut v =>
-                    draw_centered_button(mut v, "rst_cancel", "Cancel", .Fill, .Fixed { pt: 46.0 }, pill_off, .CancelReset)
-                    draw_centered_button(mut v, "rst_yes", "Yes, Reset", .Fill, .Fixed { pt: 46.0 }, danger_btn, .ConfirmReset)
+                    draw_centered_button(mut v, "rst_cancel", "Cancel", .Fill, .Fixed { pt: 48.0 }, pill_off, .CancelReset)
+                    draw_centered_button(mut v, "rst_yes", "Yes, Reset", .Fill, .Fixed { pt: 48.0 }, danger_btn, .ConfirmReset)
                 }
             } else {
                 draw_centered_button(mut v, "rst_req", "Reset Progress…", .Fill, .Fixed { pt: 48.0 }, danger_btn, .RequestReset)
@@ -1766,34 +1810,58 @@ priv fn draw_settings_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
 pub fn draw(s: AppModel, mut v: ui.View<Msg>) {
     let p = palette(s.state.settings.dark_mode)
     let root_bg = v.style(ui.Style { bg: .Some(p.bg) })
-    let shell_pad = ui.Insets { left: 16.0, top: 18.0, right: 16.0, bottom: 28.0 }
+    let is_meet_active = s.screen == .Meet && s.meet_preview.is_some()
+    let is_sess_active = if s.session is .Some(sess) {
+        s.screen == .Session && sess.cursor < sess.items.len()
+    } else {
+        false
+    }
+    let has_pinned_footer = is_meet_active || is_sess_active
+    let shell_pad = ui.Insets {
+        left: 16.0,
+        top: if has_pinned_footer { 14.0 } else { 18.0 },
+        right: 16.0,
+        bottom: if has_pinned_footer { 12.0 } else { 28.0 },
+    }
 
     let vp_w = v.vp().w
+    let vp_h = v.vp().h
     let col_w = if vp_w < CONTENT_MAX_W { vp_w } else { CONTENT_MAX_W }
-    v.col("app_root", ui.Box { style: root_bg, w: .Fill, h: .Fill }) { mut v =>
+    let footer_h = if has_pinned_footer { footer_height_for(v) } else { 0.0 }
+    let scroll_h: ui.Sizing = if has_pinned_footer && vp_h > footer_h {
+        .Fixed { pt: vp_h - footer_h }
+    } else {
+        .Fill
+    }
+    v.stack("app_root", ui.Box { style: root_bg, w: .Fill, h: .Fill }) { mut v =>
+        v.col("app_frame", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            v.scroll("app_scroll", ui.Box { w: .Fill, h: scroll_h }) { mut v =>
+                v.row("center_wrap", ui.Box { w: .Fill, justify: .Center }) { mut v =>
+                    v.col("shell", ui.Box { w: .Fixed { pt: col_w }, pad: shell_pad, gap: 16.0 }) { mut v =>
+                        if s.screen != .Session && s.screen != .Meet {
+                            draw_header(s, mut v, p)
+                        }
+                        match s.screen {
+                            .Home => draw_home_screen(s, mut v, p),
+                            .Words => draw_words_screen(s, mut v, p),
+                            .Meet => draw_meet_screen(s, mut v, p),
+                            .Session => draw_session_screen(s, mut v, p),
+                            .Summary => draw_summary_screen(s, mut v, p),
+                            .Constellation => draw_constellation_screen(s, mut v, p),
+                            .Settings => draw_settings_screen(s, mut v, p),
+                        }
+                    }
+                }
+            }
+            if has_pinned_footer {
+                draw_pinned_footer(s, mut v, col_w, footer_h, p)
+            }
+        }
         if s.status_toast.is_some() {
             let toast_pad = ui.Insets { left: 16.0, top: 12.0, right: 16.0, bottom: 4.0 }
             v.row("toast_wrap", ui.Box { w: .Fill, justify: .Center }) { mut v =>
                 v.col("toast_shell", ui.Box { w: .Fixed { pt: col_w }, pad: toast_pad }) { mut v =>
                     draw_toast(s, mut v, p)
-                }
-            }
-        }
-        v.scroll("app_scroll", ui.Box { w: .Fill, h: .Fill }) { mut v =>
-            v.row("center_wrap", ui.Box { w: .Fill, justify: .Center }) { mut v =>
-                v.col("shell", ui.Box { w: .Fixed { pt: col_w }, pad: shell_pad, gap: 16.0 }) { mut v =>
-                    if s.screen != .Session && s.screen != .Meet {
-                        draw_header(s, mut v, p)
-                    }
-                    match s.screen {
-                        .Home => draw_home_screen(s, mut v, p),
-                        .Words => draw_words_screen(s, mut v, p),
-                        .Meet => draw_meet_screen(s, mut v, p),
-                        .Session => draw_session_screen(s, mut v, p),
-                        .Summary => draw_summary_screen(s, mut v, p),
-                        .Constellation => draw_constellation_screen(s, mut v, p),
-                        .Settings => draw_settings_screen(s, mut v, p),
-                    }
                 }
             }
         }

@@ -32,7 +32,7 @@ test "home renders readable word count, navigates to words on hero tap, and star
     assert m.screen == .Home
 
     // Tapping Home hero card jumps straight into Readable Word Library
-    let shell_id = ui.key("app_root").child("app_scroll").child("center_wrap").child("shell")
+    let shell_id = ui.key("app_root").child("app_frame").child("app_scroll").child("center_wrap").child("shell")
     let hero_id = shell_id.child("home_body").child("hero_card")
     click_id(mut m, mut w, mut sh, hero_id)
     assert m.screen == .Words
@@ -278,7 +278,8 @@ test "constellation renders spiral, example words, confusion radar, targeted dri
 
     // Home shows compact Confusion Radar callout when confusions exist
     step_frame(m, mut w, mut sh)
-    let shell_id = ui.key("app_root").child("app_scroll").child("center_wrap").child("shell")
+    let shell_id = ui.key("app_root").child("app_frame").child("app_scroll").child("center_wrap").child("shell")
+    let footer_id = ui.key("app_root").child("app_frame").child("footer_wrap").child("footer_center").child("footer_inner")
     let home_conf_id = shell_id.child("home_body").child("home_confusion_row")
     assert find_shown_rect(w, home_conf_id).is_some()
 
@@ -348,7 +349,7 @@ test "constellation renders spiral, example words, confusion radar, targeted dri
     assert !has_action_prefix(open_acts, "save:")
 
     // Close Meet preview and verify zero mutation
-    let done_id = shell_id.child("meet_screen_body").child("meet_body").child("meet_continue")
+    let done_id = footer_id.child("meet_continue")
     click_id(mut m, mut w, mut sh, done_id)
     assert m.screen == .Home
     assert chiren_core.unlocked_count_script(m.lex, m.state, .Hira) == hira_before
@@ -394,7 +395,7 @@ test "settings voice mode, quiet mode, daily goal, backup export/import safety, 
     // Open Settings and verify Voice Mode, Quiet Mode, Daily Goal, and Blood Inspector render cleanly
     apply_msg(mut m, .GoSettings)
     step_frame(m, mut w, mut sh)
-    let shell_id = ui.key("app_root").child("app_scroll").child("center_wrap").child("shell")
+    let shell_id = ui.key("app_root").child("app_frame").child("app_scroll").child("center_wrap").child("shell")
     let inspector_id = shell_id.child("settings_body").child("set_inspector")
     assert find_shown_rect(w, inspector_id).is_some()
 
@@ -465,7 +466,7 @@ test "settings voice mode, quiet mode, daily goal, backup export/import safety, 
     } else {
         assert false
     }
-    let insp_360 = ui.key("app_root").child("app_scroll").child("center_wrap").child("shell").child("settings_body").child("set_inspector")
+    let insp_360 = ui.key("app_root").child("app_frame").child("app_scroll").child("center_wrap").child("shell").child("settings_body").child("set_inspector")
     if find_shown_rect(wt, insp_360) is .Some(ir) {
         assert ir.w <= 328.5
     } else {
@@ -599,15 +600,16 @@ test "fixed-height buttons vertically center their text runs inside button quads
     let sh = ui.FakeShell {}
     step_frame(m, mut w, mut sh)
 
-    // 1. Home: 4-tab nav bar (40pt) & Start Session (60pt)
-    let shell_id = ui.key("app_root").child("app_scroll").child("center_wrap").child("shell")
+    // 1. Home: 4-tab nav bar (48pt) & Start Session (60pt)
+    let shell_id = ui.key("app_root").child("app_frame").child("app_scroll").child("center_wrap").child("shell")
+    let footer_id = ui.key("app_root").child("app_frame").child("footer_wrap").child("footer_center").child("footer_inner")
     let nav_words_id = shell_id.child("top_chrome").child("nav_bar").child("nav_words")
-    assert_button_vertically_centered(w, nav_words_id, nav_words_id.child("nav_words_lbl"), "Words", 40.0)
+    assert_button_vertically_centered(w, nav_words_id, nav_words_id.child("nav_words_lbl"), "Words", 48.0)
 
     let start_id = shell_id.child("home_body").child("start_session_btn")
     assert_button_vertically_centered(w, start_id, start_id.child("start_session_btn_lbl"), "Start Session", 60.0)
 
-    // 2. Constellation: Preview Meet (40pt) & Unlock (40pt) on Rim card
+    // 2. Constellation (tall viewport so scrolled Rim card is in view): Preview Meet (48pt)
     let nav_map_id = shell_id.child("top_chrome").child("nav_bar").child("nav_constellation")
     click_id(mut m, mut w, mut sh, nav_map_id)
     assert m.screen == .Constellation
@@ -616,17 +618,25 @@ test "fixed-height buttons vertically center their text runs inside button quads
         .child("next_rim")
         .child("next_rim_actions")
         .child("rim_preview_meet_btn")
-    assert_button_vertically_centered(w, meet_btn_id, meet_btn_id.child("rim_preview_meet_btn_lbl"), "Preview Meet", 40.0)
+    let wc = ui.Scene.open<Msg>(512, 412.0, 1200.0)
+    let shc = ui.FakeShell {}
+    step_frame(m, mut wc, mut shc)
+    assert_button_vertically_centered(wc, meet_btn_id, meet_btn_id.child("rim_preview_meet_btn_lbl"), "Preview Meet", 48.0)
 
-    // 3. Meet Preview: Done · Back to Home (56pt) & Start Drill Session (48pt)
-    click_id(mut m, mut w, mut sh, meet_btn_id)
+    // 3. Meet Preview: Done · Back to Home (56pt pinned footer) & Start Drill Session (48pt)
+    click_id(mut m, mut wc, mut shc, meet_btn_id)
+    w.pending = .Rebuild(.Msg)
+    step_frame(m, mut w, mut sh)
     assert m.screen == .Meet
-    let done_id = shell_id.child("meet_screen_body").child("meet_body").child("meet_continue")
+    let done_id = footer_id.child("meet_continue")
     assert_button_vertically_centered(w, done_id, done_id.child("meet_continue_lbl"), "Done  ·  Back to Home", 56.0)
     let drill_id = shell_id.child("meet_screen_body").child("meet_body").child("meet_start_session")
     assert_button_vertically_centered(w, drill_id, drill_id.child("meet_start_session_lbl"), "Start Drill Session", 48.0)
+    let meet_stage_r = find_shown_rect(w, shell_id.child("meet_screen_body").child("meet_body").child("word_stage"))
+    assert meet_stage_r.is_some()
 
-    // 4. Session: step through AudioPick and KanaBuild to verify 88x88 ▶ 聴く, Check Answer (54pt), & Continue → (56pt)
+    // 4. Session: step through AudioPick and KanaBuild to verify 88x88 ▶ 聴く, Check Answer (56pt), & Continue → (56pt)
+    //    AND verify locked stage geometry and pinned footer Y across Q -> Answered and drill types.
     click_id(mut m, mut w, mut sh, drill_id)
     assert m.screen == .Session
 
@@ -641,6 +651,12 @@ test "fixed-height buttons vertically center their text runs inside button quads
         let item = sess.items[sess.cursor].clone()
 
         if item.exercise == .AudioPick && !checked_play {
+            let stage_before = find_shown_rect(w, shell_id.child("session_body").child("audio_stage"))
+            let wait_before = find_shown_rect(w, footer_id.child("pick_wait_btn"))
+            assert stage_before.is_some() && wait_before.is_some()
+            if stage_before is .Some(sb) && meet_stage_r is .Some(ms) {
+                assert sb.y == ms.y && sb.h == ms.h
+            }
             let play_id = shell_id
                 .child("session_body")
                 .child("audio_stage")
@@ -651,33 +667,40 @@ test "fixed-height buttons vertically center their text runs inside button quads
             assert_button_vertically_centered(w, play_id, play_id.child("play_audio_btn_lbl"), "▶ 聴く", 88.0)
             checked_play = true
 
-            // Click the correct option card and verify unselected distractors collapse & Continue → (56pt) centers cleanly
+            // Click the correct option card and verify all 4 rows stay visible (muted) & Continue → (56pt) stays pinned at exact same Y
             let opt_id = shell_id
                 .child("session_body")
                 .child("options_list")
                 .child("opt_${item.correct_option_idx}")
             click_id(mut m, mut w, mut sh, opt_id)
             assert m.feedback.is_some()
-            // Verify at least one unselected wrong option was hidden post-answer
-            let wrong_i: u64 = if item.correct_option_idx == 0 { 1 } else { 0 }
-            let hidden_opt_id = shell_id.child("session_body").child("options_list").child("opt_${wrong_i}")
-            assert find_shown_rect(w, hidden_opt_id).is_none()
-
-            let cont_id = shell_id.child("session_body").child("feedback_wrap").child("continue_btn")
+            for oi in 0u64..item.options.len() {
+                let row_id = shell_id.child("session_body").child("options_list").child("opt_${oi}")
+                assert find_shown_rect(w, row_id).is_some()
+            }
+            let stage_after = find_shown_rect(w, shell_id.child("session_body").child("audio_stage"))
+            let cont_id = footer_id.child("continue_btn")
             assert_button_vertically_centered(w, cont_id, cont_id.child("continue_btn_lbl"), "Continue  →", 56.0)
+            let cont_after = find_shown_rect(w, cont_id)
+            if stage_before is .Some(sb) && stage_after is .Some(sa) {
+                assert sb.y == sa.y && sb.h == sa.h
+            }
+            if wait_before is .Some(wb) && cont_after is .Some(ca) {
+                assert wb.y == ca.y && wb.h == ca.h
+            }
             checked_continue = true
             click_id(mut m, mut w, mut sh, cont_id)
             continue
         }
 
         if item.exercise == .KanaBuild && !checked_build {
-            let chk_id = shell_id.child("session_body").child("build_check_btn")
-            assert_button_vertically_centered(w, chk_id, chk_id.child("build_check_btn_lbl"), "Check Answer", 46.0)
+            let chk_id = footer_id.child("build_check_btn")
+            assert_button_vertically_centered(w, chk_id, chk_id.child("build_check_btn_lbl"), "Check Answer", 56.0)
             checked_build = true
             apply_msg(mut m, .TapBuildTile { tile_idx: 0 })
             apply_msg(mut m, .SubmitBuild)
             step_frame(m, mut w, mut sh)
-            let cont_id = shell_id.child("session_body").child("feedback_wrap").child("continue_btn")
+            let cont_id = footer_id.child("continue_btn")
             click_id(mut m, mut w, mut sh, cont_id)
             continue
         }
@@ -686,28 +709,33 @@ test "fixed-height buttons vertically center their text runs inside button quads
         assert item.exercise != .ReadingPick
         match item.exercise {
             .KanaMeet => {
-                let meet_go = shell_id.child("session_body").child("meet_body").child("meet_continue")
+                let meet_go = footer_id.child("meet_continue")
                 click_id(mut m, mut w, mut sh, meet_go)
             }
             .SpeakCheck => {
-                let rev_id = shell_id.child("session_body").child("speak_stage1").child("sp_reveal_btn")
+                let rev_id = footer_id.child("sp_reveal_btn")
+                let word_before = find_shown_rect(w, shell_id.child("session_body").child("word_stage").child("word_stage_inner").child("stage_kana"))
                 click_id(mut m, mut w, mut sh, rev_id)
-                let good_id = shell_id.child("session_body").child("speak_stage2").child("sp_grade_row").child("grade_gotit")
+                let word_after = find_shown_rect(w, shell_id.child("session_body").child("word_stage").child("word_stage_inner").child("stage_kana"))
+                if word_before is .Some(wb) && word_after is .Some(wa) {
+                    assert wb.y == wa.y
+                }
+                let good_id = footer_id.child("sp_grade_row").child("grade_gotit")
                 click_id(mut m, mut w, mut sh, good_id)
-                let cont_id = shell_id.child("session_body").child("feedback_wrap").child("continue_btn")
+                let cont_id = footer_id.child("continue_btn")
                 click_id(mut m, mut w, mut sh, cont_id)
             }
             .KanaBuild => {
                 apply_msg(mut m, .TapBuildTile { tile_idx: 0 })
                 apply_msg(mut m, .SubmitBuild)
                 step_frame(m, mut w, mut sh)
-                let cont_id = shell_id.child("session_body").child("feedback_wrap").child("continue_btn")
+                let cont_id = footer_id.child("continue_btn")
                 click_id(mut m, mut w, mut sh, cont_id)
             }
             .AudioPick => {
                 let opt_id = shell_id.child("session_body").child("options_list").child("opt_${item.correct_option_idx}")
                 click_id(mut m, mut w, mut sh, opt_id)
-                let cont_id = shell_id.child("session_body").child("feedback_wrap").child("continue_btn")
+                let cont_id = footer_id.child("continue_btn")
                 click_id(mut m, mut w, mut sh, cont_id)
             }
             .ReadingPick | .MeaningPick => {
@@ -836,7 +864,7 @@ test "kanji after answering defaults off, toggles with save, stays hidden pre-an
 
     let w = ui.Scene.open<Msg>(512, 412.0, 915.0)
     let sh = ui.FakeShell {}
-    let shell_id = ui.key("app_root").child("app_scroll").child("center_wrap").child("shell")
+    let shell_id = ui.key("app_root").child("app_frame").child("app_scroll").child("center_wrap").child("shell")
 
     // Open Settings and click the Kanji after answering switch -> emits save: and enables setting
     apply_msg(mut m, .GoSettings)
