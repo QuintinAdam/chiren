@@ -24,7 +24,7 @@ pub fn bench_fsrs6_review(mut b: std.perf.Bencher) -> u64 {
     acc
 }
 
-/// Measures full yield-based non-gojuon unlock convergence across all 916 Hiragana + Katakana words.
+/// Measures full yield-based non-gojuon unlock convergence across the full Hiragana + Katakana curriculum.
 pub fn bench_unlock_convergence_916(mut b: std.perf.Bencher) -> u64 {
     let lex = build_lexicon()
     let acc: u64 = 0u64
