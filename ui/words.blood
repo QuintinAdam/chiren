@@ -149,7 +149,7 @@ pub fn draw_words_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
                 font: ui.Font.sized(14.0, FACE_UI_REG),
             })
             let empty_msg = if is_phrases {
-                "Unlock 12+ Hiragana kana to start reading short bridging phrases."
+                "Unlock 8+ Hiragana or enable Katakana to unlock Ladder phrases & sentences."
             } else if s.words_filter == chiren_core.WORDS_FILTER_KATA {
                 "Enable Katakana in Practice or Map to unlock loanwords."
             } else if s.words_filter == chiren_core.WORDS_FILTER_WEAK {

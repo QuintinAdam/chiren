@@ -43,7 +43,7 @@ Requires **Blood `v0.0.30` (pre-alpha)** and Xcode Command Line Tools (Apple Cla
 export PATH="$HOME/.blood/bin:$PATH"
 git clone https://github.com/QuintinAdam/chiren.git
 cd chiren
-blood pkg fetch --frozen
+blood pkg fetch
 
 # Build standalone signed macOS app bundle (~33 MB; bundles all 4,538 VOICEVOX MP3s):
 ./scripts/bundle-macos-app.sh
@@ -61,7 +61,7 @@ open dist/ChiRen.app
 
 ```sh
 export PATH="$HOME/.blood/bin:$PATH"
-blood pkg fetch --frozen
+blood pkg fetch
 ./scripts/build-web.sh
 python3 scripts/serve-web.py
 # Open http://127.0.0.1:4173

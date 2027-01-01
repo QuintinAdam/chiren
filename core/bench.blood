@@ -25,7 +25,7 @@ pub fn bench_fsrs6_review(mut b: std.perf.Bencher) -> u64 {
 }
 
 /// Measures full yield-based non-gojuon unlock convergence across the full Hiragana + Katakana curriculum.
-pub fn bench_unlock_convergence_916(mut b: std.perf.Bencher) -> u64 {
+pub fn bench_unlock_convergence(mut b: std.perf.Bencher) -> u64 {
     let lex = build_lexicon()
     let acc: u64 = 0u64
     while b.step() {
@@ -34,7 +34,7 @@ pub fn bench_unlock_convergence_916(mut b: std.perf.Bencher) -> u64 {
         let unlocked: u64 = 0u64
         let step: u64 = 0u64
         loop {
-            if step > 220u64 { break }
+            if step > 260u64 { break }
             let res = try_unlock_next(lex, mut state, BENCH_TS + step.to_i64() * DAY_SECS, true)
             if res.is_none() { break }
             unlocked += 1

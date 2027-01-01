@@ -38,12 +38,10 @@
 
 ## Promo Walkthrough
 
+https://github.com/user-attachments/assets/092ad739-cb70-410d-86f3-b9208e265c81
+
 <p align="center">
-  <a href="docs/promo/chiren-promo.mp4">
-    <img src="docs/promo/chiren-preview.gif" alt="ChiRen (知練) Promo Walkthrough — AudioPick, KanaBuild, SpeakCheck, Constellation, and Blood Inspector" width="760">
-  </a>
-  <br>
-  <sub><b>30s Launch Trailer (1080p w/ real VOICEVOX Japanese audio)</b> · <a href="docs/promo/chiren-promo.mp4">Watch full <code>chiren-promo.mp4</code> (6.7 MB)</a></sub>
+  <sub><b>30s Launch Trailer (1080p w/ real VOICEVOX Japanese audio)</b></sub>
 </p>
 
 ## Interface Gallery
@@ -126,24 +124,27 @@ ChiRen enforces five non-negotiable learning principles — verified automatical
 
 1. **Never teach or display kana in gojūon row order** — not in unlock order, drills, word lists, or mastery maps. Your progress is plotted as an **Archimedean spiral Constellation** in exact unlock order.
 2. **Never build a single-kana quiz.** A lone kana appears *only* in a brief `KanaMeet` warm-up right after unlocking it, immediately paired with 3 real words showing it in initial, medial, and final positions.
-3. **Real words from Lesson 1.** You start with a 5-kana non-gojūon Hiragana seed (`あ・い・か・し・た`) that immediately unlocks **23 real Japanese words**. Every subsequent kana is chosen by **unlock yield** (how many newly readable real words it unlocks, minus row/confusable clashes) across a clean-room **1,975-word** Hiragana (`1,123`) + Katakana (`852`) curriculum spanning **234** kana units and **60** short bridging phrases.
+3. **Real words from Lesson 1.** You start with a 5-kana non-gojūon Hiragana seed (`あ・い・か・し・た`) that immediately unlocks **23 real Japanese words**. Every subsequent kana is chosen by **unlock yield** (how many newly readable real words it unlocks, minus row/confusable clashes) across a clean-room **1,975-word** Hiragana (`1,123`) + Katakana (`852`) curriculum spanning **234** kana units and **260** graded 4-rung Ladder phrases & sentences (`192` Hiragana, `25` Katakana, `43` Mixed).
 4. **Defeat guessing.** Every multiple-choice distractor is a **real readable word sharing the target's starting kana**, differing in the middle or end. Option order rotates, Japanese fonts rotate across 5 styles (`Noto Sans JP`, `Noto Serif JP`, `Klee One`, `Zen Maru Gothic`, `Yomogi`), and `"None of these"` appears once your readable pool grows.
 5. **100% local-first neural audio & active recall loop.** No cloud API keys or backend required:
-   - **Pre-generated 2-voice VOICEVOX audio pack (`4,538` clips, `18.5 MiB` total):** every one of the 1,975 words, 234 kana units, and 60 bridging phrases ships as compact `48 kbps` mono `24 kHz` MP3s in two voices (`VOICEVOX:春日部つむぎ` female `9.8 MiB`, `VOICEVOX:玄野武宏` male `8.7 MiB`), cached lazily or downloaded in one tap in Settings.
+   - **Pre-generated 2-voice VOICEVOX audio pack (`4,926` clips, `21.35 MiB` total):** every one of the 1,975 words, 234 kana units, and 260 graded Ladder phrases ships as compact `48 kbps` mono `24 kHz` MP3s in two voices (`VOICEVOX:春日部つむぎ` female, `VOICEVOX:玄野武宏` male), cached lazily or downloaded in one tap in Settings.
    - **4-Way Voice Mode & Automatic Fallback:** `Shuffle`, `Tsumugi (F)`, `Takehiro (M)`, or `System TTS` (local `speechSynthesis` `ja-JP` on web; `say -v Kyoko` on macOS).
 
 ---
 
 ## Core Features
 
-- **Five-Exercise Kana Loop** (no English-meaning quizzes; English glosses appear only as non-tested context after answering or in `KanaMeet` examples):
+- **Reading-Speed-First Exercise Loop** (~62.5% read-first in Normal mode, ~66.7% in Quiet Mode — listening & tile-building reinforce reading rather than replacing it):
   - **Meet (`KanaMeet`):** Brief, ungraded warm-up when a new kana unlocks (or via `Preview Meet` on the Constellation Rim card), paired with 3 real words.
-  - **Listen (`AudioPick`):** Hear native-like VOICEVOX audio → pick the written word from real same-start distractors. Misses show a unit-by-unit `DiffWord` comparison with `▶ Hear` replay for both words.
-  - **Build (`KanaBuild`):** Hear a real word → assemble its kana unit-by-unit from 5–9 scrambled unlocked tiles biased toward your personal confusions and voicing twins (`1`–`9` keyboard shortcuts, `⌫`, `Clear`). Words `7+` mora route cleanly to `AudioPick`/`SpeakCheck`.
+  - **Flash Read (`FlashPick`):** Flashes a real word for an adaptive `ms_per_mora × mora` window (tightening across `scaffold_level` `0..4`), hides it, then asks you to pick it from real same-start distractors in a different font before revealing native VOICEVOX audio.
+  - **Silent Read (`SilentRead`):** Zero-mic read-first drill for both Normal and Quiet modes — read silently and tap *"I read it"* (locking exact read time into `ms_per_mora`), then check meaning/audio and self-grade into **FSRS-6**.
   - **Speak Aloud (`SpeakCheck`) + Voice Recording & Pitch Compare:** Read the written word in a rotated Japanese font → speak aloud → optionally record yourself locally (in RAM only) for **A/B playback (`You → Native`)** and **pitch/waveform comparison** → self-grade **Missed / Almost / Got it** into **FSRS-6**.
-  - **Bridging Phrases (`PhraseBridge`):** Once `15+` Hiragana unlock, sessions end with 1 ungraded 2–3 word phrase (with particle notes like `を marks the object (pronounced o)`), bridging cleanly toward real sentences without mutating your FSRS deck.
+  - **Listen (`AudioPick`):** Hear native-like VOICEVOX audio → pick the written word from real same-start distractors. Misses show a unit-by-unit `DiffWord` comparison with `▶ Hear` replay for both words.
+  - **Build (`KanaBuild`):** Hear a real word → assemble its kana unit-by-unit from 5–9 scrambled unlocked tiles biased toward your personal confusions and voicing twins (`1`–`9` keyboard shortcuts, `⌫`, `Clear`). Words `7+` mora route cleanly to `FlashPick`/`SilentRead`/`SpeakCheck`.
+  - **Offline 4-Rung Sentence Ladder (`LadderRung`):** Once `3+` graded phrases/sentences are readable (unlocking early at `8+` Hiragana or Katakana loanword combos), sessions add `1–3` read-first *"What does it say?"* comprehension items across 4 progressive rungs: **Rung 1** (bunsetsu-spaced + highlighted particles) → **Rung 2** (~6-mora phrase chunks + particles) → **Rung 3** (unspaced + particles) → **Rung 4** (raw wild text), with a 1-tap `"Need spacing?"` step-down helper.
+  - **45s Speed Rush Finisher (`SpeedRush`):** Optional rapid-fire sight-reading sprint over up to `20` unlocked words at the end of a session (never penalizes FSRS cards; tracks personal best score and reading pace).
 - **Spiral Reinforcement & Progressive Length Scaling:** Newly unlocked kana reserve up to 4 non-review slots combining old + new kana across Start/Middle/End positions, scaling smoothly from `2–3` mora early → `3–5` mora mid → `5–8+` mora compounds and loanwords.
-- **Quiet Mode & Audio Repeat:** Switch sessions to `[AudioPick, KanaBuild]` for silent commutes; choose `1×`, `3× Short`, or `3× Long` replay pacing; toggle *Kanji after answering* for passive kanji exposure.
+- **Quiet Mode & Audio Repeat:** Switches sessions to `[FlashPick, SilentRead, AudioPick, FlashPick, KanaBuild, SilentRead]` for silent commutes; choose `1×`, `3× Short`, or `3× Long` replay pacing; toggle *Kanji after answering* and *45s Speed Rush Finisher*.
 - **Readable Word Bank (`Words` tab):** Filter by `All | Hira | Kata | Weak | Phrases`, sort by FSRS memory (`Weakest | Due | Recent | Mastered` — never gojūon), inspect retrievability bars, and tap any word or phrase to hear VOICEVOX audio.
 - **Kana Constellation & Confusion Radar (`Map` tab):** Archimedean spiral showing mastery rings and crimson confusion edges, tappable unlocked example words, `Preview Meet` + `Unlock` on the next Rim kana, and one-tap **Drill Weak Kana (6 words)** targeted sessions.
 - **One-Tap Offline Audio Download (`Settings` tab):** Pre-caches your active voice pack (`Takehiro`, `Tsumugi`, or `Both`) into `chiren-audio-v2` with progress bar, retries/backoff, cancel, and clear — or displays **Bundled locally** on macOS Desktop.

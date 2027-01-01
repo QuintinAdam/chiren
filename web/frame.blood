@@ -218,7 +218,9 @@ pub fn hydrate_state(handle: u64, data: [u8]) -> bool {
     let .Some(s) = std.hot.try_box_take<WebState>(handle) else { return false }
     defer { std.hot.box_put<WebState>(handle, move s) }
     let text = std.text.from_utf8_slice(data) catch { std.Malformed { .. } => return false }
-    s.model.hydrate(text)
+    provide { std.Log.Null } {
+        s.model.hydrate(text)
+    }
     s.surface.win.pending = s.surface.win.pending.join(
         ui.engine.FrameKind.Rebuild { cause: ui.engine.Cause.Msg },
     )
@@ -235,7 +237,9 @@ pub fn push_host_event(handle: u64, data: [u8]) -> bool {
     defer { std.hot.box_put<WebState>(handle, move s) }
     let text = std.text.from_utf8_slice(data) catch { std.Malformed { .. } => return false }
     let trimmed = text.trim()
-    s.model.apply_host_event(text)
+    provide { std.Log.Null } {
+        s.model.apply_host_event(text)
+    }
     if trimmed.starts_with("clock_ms:") || trimmed.starts_with("clock:") {
         s.base_unix_ms = s.model.now_ms
         s.base_now_ns = s.last_now_ns

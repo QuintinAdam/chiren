@@ -61,8 +61,8 @@ Instead of declaring custom WASM imports, `web/frame.blood` exports three clean 
 ## Verification & Quality Gates
 
 - **`blood check`** — type, borrow, effect-capability (`caps: []`), and exhaustiveness checks.
-- **`blood lint`** — static lint checks (`0` findings across the workspace).
-- **`blood test`** — **42/42** tests covering unit invariants, `pkg/verify` randomized properties, 600-state BFS model checking, `ui.FakeShell` screen/flow tests, and desktop checks.
+- **`blood lint`** — static lint checks (`0` findings across the workspace), plus **`blood lint --dead`** (`0` dead definitions) and **`blood pkg graph`** dependency inspection.
+- **`blood test`** — **43/43** tests covering unit invariants, `pkg/verify` randomized properties, 600-state BFS model checking, `ui.FakeShell` screen/flow tests, `std.Log.Sim` host-lifecycle logging tests, and desktop checks.
 - **`blood bench`** — Apple Silicon `-O3` microbenchmarks for FSRS-6 reviews, distractor generation, JSON state round-trips, session composition, and full curriculum convergence.
 - **GitHub Actions CI (`.github/workflows/ci.yml`):** pins Blood `v0.0.30` with SHA-256 verification, runs `check`, `lint`, `test`, `bench`, builds `web/surface.wasm`, asserts `0` WASM imports, and syntax-checks JS/JSON/shell scripts.
 

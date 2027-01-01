@@ -38,8 +38,19 @@ pub enum Msg {
     ClearBuildTiles
     SubmitBuild
     RevealSpeak
+    RevealSilent
     RevealPhrase
     ContinuePhraseBridge
+    FlashHide { token: u64 }
+    FlashReady
+    FlashReplay
+    StepDownLadderRung
+    StartRush
+    SkipRush
+    RushTick { token: u64 }
+    RushChoose { idx: u64 }
+    RushNext { token: u64 }
+    ToggleSpeedRush
     ToggleMic
     ToggleRecord
     PlayUserClip
@@ -124,6 +135,21 @@ pub struct AppModel {
     pub show_reset_confirm: bool
     pub status_toast: Option<str>
     pub session_unlocks: Vec<str>
+    pub pending_timers: Vec<(u64, Msg)> = []
+    pub flash_visible: bool = false
+    pub flash_token: u64 = 0
+    pub flash_replays: u8 = 0
+    pub silent_revealed: bool = false
+    pub silent_read_ms: u64 = 0
+    pub ladder_rung_override: u8 = 0
+    pub rush_stage: u8 = 0
+    pub rush_cursor: u64 = 0
+    pub rush_score: u64 = 0
+    pub rush_total: u64 = 0
+    pub rush_streak: u64 = 0
+    pub rush_remaining_ms: u64 = 0
+    pub rush_token: u64 = 0
+    pub rush_last_correct: Option<bool> = .None
 }
 
 priv fn tts_rate_tenths(rate: f64) -> u64 {
@@ -262,15 +288,32 @@ priv fn push_save_action(mut s: AppModel) {
 
 priv fn push_preload_for_session(mut s: AppModel) {
     let .Some(sess) = s.session else { return }
-    if sess.cursor >= sess.items.len() { return }
-    let start_idx = if sess.items[sess.cursor].exercise == .SpeakCheck {
+    if sess.cursor >= sess.items.len() {
+        if !sess.rush_items.is_empty() && s.rush_cursor < sess.rush_items.len() {
+            let rush_up: Vec<str> = []
+            let ri = s.rush_cursor
+            while ri < sess.rush_items.len() && rush_up.len() < 4 {
+                let k = sess.rush_items[ri].kana.clone()
+                if !k.is_empty() && !rush_up.contains(k) {
+                    rush_up.push(move k)
+                }
+                ri += 1
+            }
+            if !rush_up.is_empty() {
+                s.pending_actions.push("preload:${std.text.join(rush_up, "\t")}")
+            }
+        }
+        return
+    }
+    let cur_ex = sess.items[sess.cursor].exercise
+    let start_idx = if cur_ex == .SpeakCheck || cur_ex == .SilentRead || cur_ex == .FlashPick || cur_ex == .LadderRung {
         sess.cursor
     } else {
         sess.cursor + 1
     }
     let upcoming: Vec<str> = []
     let i = start_idx
-    while i < sess.items.len() && upcoming.len() < 2 {
+    while i < sess.items.len() && upcoming.len() < 3 {
         let k = sess.items[i].kana.clone()
         if !k.is_empty() && !upcoming.contains(k) {
             upcoming.push(move k)
@@ -284,6 +327,7 @@ priv fn push_preload_for_session(mut s: AppModel) {
 }
 
 priv fn speak_for_item_entry(mut s: AppModel, item: chiren_core.SessionItem) {
+    // Read-first items NEVER autoplay audio on entry!
     match item.exercise {
         .AudioPick => push_speak_action(mut s, item.kana),
         .KanaBuild => push_speak_action(mut s, item.kana),
@@ -297,10 +341,54 @@ priv fn speak_for_item_entry(mut s: AppModel, item: chiren_core.SessionItem) {
                 push_speak_action(mut s, item.meet_symbol)
             }
         }
-        .ReadingPick => {}
-        .SpeakCheck => {}
-        .PhraseBridge => {}
+        .ReadingPick | .SpeakCheck | .PhraseBridge | .FlashPick | .SilentRead | .LadderRung => {}
     }
+}
+
+priv fn reset_rush_state(mut s: AppModel) {
+    s.rush_stage = 0
+    s.rush_cursor = 0
+    s.rush_score = 0
+    s.rush_total = 0
+    s.rush_streak = 0
+    s.rush_remaining_ms = 0
+    s.rush_token = s.rush_token.wrapping_add(1u64)
+    s.rush_last_correct = .None
+}
+
+priv fn enter_item_visual_state(mut s: AppModel, item: chiren_core.SessionItem) {
+    s.flash_visible = false
+    s.flash_replays = 0
+    s.silent_revealed = false
+    s.silent_read_ms = 0
+    s.ladder_rung_override = 0
+    s.flash_token = s.flash_token.wrapping_add(1u64)
+    if item.exercise == .FlashPick {
+        s.flash_visible = true
+        let f_ms = if item.flash_ms == 0 { 1600u64 } else { item.flash_ms }
+        s.pending_timers.push((f_ms, .FlashHide { token: s.flash_token }))
+    }
+}
+
+priv fn start_rush_item_flash(mut s: AppModel) {
+    s.flash_visible = false
+    s.flash_token = s.flash_token.wrapping_add(1u64)
+    if s.session is .Some(sess) && s.rush_cursor < sess.rush_items.len() {
+        let item = sess.rush_items[s.rush_cursor].clone()
+        s.flash_visible = true
+        let f_ms = if item.flash_ms == 0 { 1100u64 } else { item.flash_ms }
+        s.pending_timers.push((f_ms, .FlashHide { token: s.flash_token }))
+    }
+}
+
+priv fn finish_rush_to_summary(mut s: AppModel) {
+    s.rush_stage = 0
+    s.rush_token = s.rush_token.wrapping_add(1u64)
+    s.flash_visible = false
+    s.flash_token = s.flash_token.wrapping_add(1u64)
+    s.screen = .Summary
+    push_sfx_action(mut s, "complete")
+    push_save_action(mut s)
 }
 
 priv fn current_item_clone(s: AppModel) -> Option<chiren_core.SessionItem> {
@@ -404,9 +492,21 @@ pub fn AppModel.new(now_ts: i64) -> AppModel {
 }
 
 /// Hydrates persisted LearnerState JSON (resilient fallback on empty/corrupt JSON).
-pub fn AppModel.hydrate(mut m: AppModel, json: str) {
+pub fn AppModel.hydrate(mut m: AppModel, json: str) needs { std.Log } {
     let prev_tz = m.state.tz_offset_secs
-    let restored = chiren_core.decode_state(json, m.now_ts, m.rng_seed)
+    let restored = match chiren_core.try_decode_state(json) {
+        .Some(loaded) => {
+            std.Log.info("state hydrated", [
+                .Uint("reviews", loaded.total_reviews),
+                .Uint("units", loaded.unlock_order.len()),
+            ])
+            move loaded
+        }
+        .None => {
+            std.Log.warn("state hydrate fallback", [.Uint("bytes", json.len())])
+            chiren_core.LearnerState.new(m.now_ts, m.rng_seed)
+        }
+    }
     if restored.tz_offset_secs == 0 && prev_tz != 0 {
         restored.tz_offset_secs = prev_tz
     }
@@ -418,6 +518,12 @@ pub fn AppModel.hydrate(mut m: AppModel, json: str) {
     m.build_selected_indices = []
     m.speak_revealed = false
     m.phrase_revealed = false
+    m.flash_visible = false
+    m.flash_replays = 0
+    m.silent_revealed = false
+    m.silent_read_ms = 0
+    m.ladder_rung_override = 0
+    reset_rush_state(mut m)
     m.heard_transcript = .None
     m.mic_listening = false
     reset_recording_state(mut m)
@@ -434,7 +540,7 @@ pub fn AppModel.drain_actions(mut m: AppModel) -> Vec<str> {
 }
 
 /// Handles asynchronous host events delivered from browser or desktop shell.
-pub fn AppModel.apply_host_event(mut m: AppModel, ev: str) {
+pub fn AppModel.apply_host_event(mut m: AppModel, ev: str) needs { std.Log } {
     let trimmed = ev.trim()
     if trimmed.starts_with("clock_ms:") {
         let rest: view str = trimmed[9..]
@@ -493,16 +599,34 @@ pub fn AppModel.apply_host_event(mut m: AppModel, ev: str) {
             let valid_scope = sc == "v0" || sc == "v1" || sc == "all"
             if valid_state && valid_scope {
                 let done_i = std.num.parse_i64(parts[1].trim()) catch {
-                    std.Malformed { .. } => return,
-                    std.Overflow { .. } => return,
+                    std.Malformed { .. } => {
+                        std.Log.warn("audio pack malformed event", [.Str("reason", "done_parse")])
+                        return
+                    },
+                    std.Overflow { .. } => {
+                        std.Log.warn("audio pack malformed event", [.Str("reason", "done_overflow")])
+                        return
+                    },
                 }
                 let total_i = std.num.parse_i64(parts[2].trim()) catch {
-                    std.Malformed { .. } => return,
-                    std.Overflow { .. } => return,
+                    std.Malformed { .. } => {
+                        std.Log.warn("audio pack malformed event", [.Str("reason", "total_parse")])
+                        return
+                    },
+                    std.Overflow { .. } => {
+                        std.Log.warn("audio pack malformed event", [.Str("reason", "total_overflow")])
+                        return
+                    },
                 }
                 let bytes_i = std.num.parse_i64(parts[3].trim()) catch {
-                    std.Malformed { .. } => return,
-                    std.Overflow { .. } => return,
+                    std.Malformed { .. } => {
+                        std.Log.warn("audio pack malformed event", [.Str("reason", "bytes_parse")])
+                        return
+                    },
+                    std.Overflow { .. } => {
+                        std.Log.warn("audio pack malformed event", [.Str("reason", "bytes_overflow")])
+                        return
+                    },
                 }
                 if done_i >= 0 && total_i >= 0 && bytes_i >= 0 {
                     m.audio_pack_state = st
@@ -510,8 +634,21 @@ pub fn AppModel.apply_host_event(mut m: AppModel, ev: str) {
                     m.audio_pack_total = total_i.to_u64()
                     m.audio_pack_bytes = bytes_i.to_u64()
                     m.audio_pack_scope = sc
+                    if m.audio_pack_state == "error" {
+                        std.Log.warn("audio pack error", [
+                            .Str("scope", m.audio_pack_scope),
+                            .Uint("done", m.audio_pack_done),
+                            .Uint("total", m.audio_pack_total),
+                        ])
+                    }
+                } else {
+                    std.Log.warn("audio pack malformed event", [.Str("reason", "negative_field")])
                 }
+            } else {
+                std.Log.warn("audio pack malformed event", [.Str("reason", "invalid_state_or_scope")])
             }
+        } else {
+            std.Log.warn("audio pack malformed event", [.Str("reason", "too_few_fields")])
         }
     } else if trimmed == "shortcut:session" {
         enter_session(mut m)
@@ -545,10 +682,12 @@ pub fn AppModel.apply_host_event(mut m: AppModel, ev: str) {
                 push_voice_mode_action(mut m)
                 push_audio_repeat_action(mut m)
                 push_sfx_action(mut m, "ok")
+                std.Log.info("backup imported", [.Uint("reviews", rev_count)])
                 m.status_toast = .Some("Backup imported (${rev_count} reviews)")
             }
             .None => {
                 push_sfx_action(mut m, "miss")
+                std.Log.warn("backup import rejected", [.Uint("bytes", payload.len())])
                 m.status_toast = .Some("Invalid backup file — progress kept safe")
             }
         }
@@ -597,6 +736,7 @@ pub fn AppModel.apply_host_event(mut m: AppModel, ev: str) {
         let code = rest.to_owned().trim()
         m.rec_active = false
         m.rec_playing_mode = "idle"
+        std.Log.warn("recording host error", [.Str("code", code)])
         m.status_toast = .Some(rec_err_message(code))
     } else if trimmed.starts_with("rec_meta:") {
         let rest: view str = trimmed[9..]
@@ -653,6 +793,7 @@ priv fn activate_session(mut s: AppModel, move sess: chiren_core.Session, state_
     s.build_selected_indices = []
     s.speak_revealed = false
     s.phrase_revealed = false
+    reset_rush_state(mut s)
     s.heard_transcript = .None
     s.mic_listening = false
     reset_recording_state(mut s)
@@ -665,6 +806,7 @@ priv fn activate_session(mut s: AppModel, move sess: chiren_core.Session, state_
     }
     push_sfx_action(mut s, "tap")
     if first_opt is .Some(item) {
+        enter_item_visual_state(mut s, item)
         speak_for_item_entry(mut s, item)
     }
     push_preload_for_session(mut s)
@@ -695,16 +837,23 @@ priv fn advance_session(mut s: AppModel) {
     s.build_selected_indices = []
     s.speak_revealed = false
     s.phrase_revealed = false
+    s.flash_visible = false
+    s.flash_replays = 0
+    s.silent_revealed = false
+    s.silent_read_ms = 0
+    s.ladder_rung_override = 0
     s.heard_transcript = .None
     reset_recording_state(mut s)
     s.item_started_ts = s.now_ts
     s.item_started_ms = s.now_ms
     let next_opt: Option<chiren_core.SessionItem> = .None
     let finished = false
+    let has_rush = false
     if std.mem.replace(mut s.session, .None) is .Some(sess) {
         sess.cursor += 1
         if sess.cursor >= sess.items.len() {
             finished = true
+            has_rush = s.state.settings.enable_speed_rush && !sess.rush_items.is_empty()
         } else {
             next_opt = .Some(sess.items[sess.cursor].clone())
         }
@@ -713,10 +862,24 @@ priv fn advance_session(mut s: AppModel) {
         finished = true
     }
     if finished {
-        s.screen = .Summary
-        push_sfx_action(mut s, "complete")
-        push_save_action(mut s)
+        s.flash_token = s.flash_token.wrapping_add(1u64)
+        if has_rush && s.rush_stage == 0 {
+            s.rush_stage = 1
+            s.rush_cursor = 0
+            s.rush_score = 0
+            s.rush_total = 0
+            s.rush_streak = 0
+            s.rush_remaining_ms = 45_000u64
+            s.rush_last_correct = .None
+            push_sfx_action(mut s, "tap")
+            push_preload_for_session(mut s)
+        } else {
+            s.screen = .Summary
+            push_sfx_action(mut s, "complete")
+            push_save_action(mut s)
+        }
     } else if next_opt is .Some(item) {
+        enter_item_visual_state(mut s, item.clone())
         speak_for_item_entry(mut s, item)
         push_preload_for_session(mut s)
     }
@@ -729,7 +892,7 @@ priv fn record_feedback_and_save(
     chosen_opt: Option<u64>,
 ) {
     if std.mem.replace(mut s.session, .None) is .Some(sess) {
-        if item.exercise != .KanaMeet {
+        if item.exercise != .KanaMeet && item.exercise != .LadderRung && item.exercise != .PhraseBridge {
             sess.total_answered += 1
             if fb.correct {
                 sess.correct_count += 1
@@ -745,10 +908,12 @@ priv fn record_feedback_and_save(
     } else {
         push_sfx_action(mut s, "miss")
     }
-    // On ReadingPick, speak the word after answering so ear + eye reinforce together.
-    if item.exercise == .ReadingPick {
+    // Reinforce ear + eye on read-first picks immediately after answering.
+    if item.exercise == .ReadingPick || item.exercise == .FlashPick || item.exercise == .LadderRung {
         push_speak_action(mut s, item.kana)
     }
+    s.flash_visible = false
+    s.flash_token = s.flash_token.wrapping_add(1u64)
     s.chosen_option_idx = chosen_opt
     s.feedback = .Some(move fb)
     push_save_action(mut s)
@@ -761,13 +926,25 @@ priv fn handle_answer(
     self_rating: Option<chiren_core.Rating>,
 ) {
     s.pending_actions.push("speak_stop")
-    let resp_ms = calc_response_ms(s)
-    let fb = chiren_core.submit_answer(
+    let resp_ms = if item.exercise == .SilentRead && s.silent_read_ms > 0 {
+        s.silent_read_ms
+    } else {
+        calc_response_ms(s)
+    }
+    let hint_lvl: u8 = if item.exercise == .FlashPick && s.flash_replays > 0 {
+        1u8
+    } else if item.exercise == .LadderRung && s.ladder_rung_override > 0 && s.ladder_rung_override < item.ladder_rung {
+        1u8
+    } else {
+        0u8
+    }
+    let fb = chiren_core.submit_answer_with_hint(
         s.lex,
         mut s.state,
         item,
         chosen_idx,
         self_rating,
+        hint_lvl,
         resp_ms,
         s.now_ts,
     )
@@ -886,6 +1063,13 @@ pub fn apply_msg(mut s: AppModel, move msg: Msg) {
             s.build_selected_indices = []
             s.speak_revealed = false
             s.phrase_revealed = false
+            s.flash_visible = false
+            s.flash_replays = 0
+            s.flash_token = s.flash_token.wrapping_add(1u64)
+            s.silent_revealed = false
+            s.silent_read_ms = 0
+            s.ladder_rung_override = 0
+            reset_rush_state(mut s)
             s.screen = .Home
             push_sfx_action(mut s, "tap")
         }
@@ -969,7 +1153,8 @@ pub fn apply_msg(mut s: AppModel, move msg: Msg) {
         .ChooseOption { idx } => {
             if s.feedback.is_some() { return }
             if current_item_clone(s) is .Some(item) {
-                if item.exercise == .KanaMeet || item.exercise == .SpeakCheck || item.exercise == .KanaBuild || item.exercise == .PhraseBridge { return }
+                if item.exercise == .KanaMeet || item.exercise == .SpeakCheck || item.exercise == .SilentRead || item.exercise == .KanaBuild || item.exercise == .PhraseBridge { return }
+                if item.exercise == .FlashPick && s.flash_visible { return }
                 if idx >= item.options.len() { return }
                 handle_answer(mut s, item, idx, .None)
             }
@@ -1025,6 +1210,140 @@ pub fn apply_msg(mut s: AppModel, move msg: Msg) {
                 s.speak_revealed = true
                 push_speak_action(mut s, item.kana)
             }
+        }
+        .RevealSilent => {
+            if s.feedback.is_some() { return }
+            if current_item_clone(s) is .Some(item) && item.exercise == .SilentRead {
+                s.silent_read_ms = calc_response_ms(s)
+                s.silent_revealed = true
+                if !s.state.settings.quiet_mode {
+                    push_speak_action(mut s, item.kana)
+                }
+                push_sfx_action(mut s, "tap")
+            }
+        }
+        .FlashHide { token } => {
+            if s.flash_token == token && s.flash_visible {
+                s.flash_visible = false
+            }
+        }
+        .FlashReady => {
+            if s.flash_visible {
+                s.flash_visible = false
+                s.flash_token = s.flash_token.wrapping_add(1u64)
+                push_sfx_action(mut s, "tap")
+            }
+        }
+        .FlashReplay => {
+            if s.feedback.is_some() || s.rush_stage >= 2 { return }
+            if current_item_clone(s) is .Some(item) && item.exercise == .FlashPick {
+                if !s.flash_visible {
+                    s.flash_replays = if s.flash_replays < 255u8 { s.flash_replays + 1u8 } else { 255u8 }
+                    s.flash_visible = true
+                    s.flash_token = s.flash_token.wrapping_add(1u64)
+                    let f_ms = if item.flash_ms == 0 { 1200u64 } else { item.flash_ms }
+                    s.pending_timers.push((f_ms, .FlashHide { token: s.flash_token }))
+                    push_sfx_action(mut s, "tap")
+                }
+            }
+        }
+        .StepDownLadderRung => {
+            if s.feedback.is_some() { return }
+            if current_item_clone(s) is .Some(item) && item.exercise == .LadderRung {
+                let cur_rung = if s.ladder_rung_override > 0 { s.ladder_rung_override } else { item.ladder_rung }
+                if cur_rung > 1u8 {
+                    s.ladder_rung_override = cur_rung - 1u8
+                    push_sfx_action(mut s, "tap")
+                }
+            }
+        }
+        .StartRush => {
+            if s.rush_stage != 1 { return }
+            if s.session is .Some(sess) && !sess.rush_items.is_empty() {
+                s.rush_stage = 2
+                s.rush_cursor = 0
+                s.rush_score = 0
+                s.rush_total = 0
+                s.rush_streak = 0
+                s.rush_remaining_ms = 45_000u64
+                s.rush_last_correct = .None
+                s.rush_token = s.rush_token.wrapping_add(1u64)
+                s.item_started_ts = s.now_ts
+                s.item_started_ms = s.now_ms
+                push_sfx_action(mut s, "tap")
+                s.pending_timers.push((1000u64, .RushTick { token: s.rush_token }))
+                start_rush_item_flash(mut s)
+                push_preload_for_session(mut s)
+            } else {
+                finish_rush_to_summary(mut s)
+            }
+        }
+        .SkipRush => {
+            if s.rush_stage > 0 {
+                finish_rush_to_summary(mut s)
+            }
+        }
+        .RushTick { token } => {
+            if s.rush_token != token || (s.rush_stage != 2 && s.rush_stage != 3) { return }
+            if s.rush_remaining_ms <= 1000u64 {
+                s.rush_remaining_ms = 0
+                finish_rush_to_summary(mut s)
+            } else {
+                s.rush_remaining_ms -= 1000u64
+                s.pending_timers.push((1000u64, .RushTick { token }))
+            }
+        }
+        .RushChoose { idx } => {
+            if s.rush_stage != 2 || s.flash_visible { return }
+            let item_opt: Option<chiren_core.SessionItem> = if s.session is .Some(sess) && s.rush_cursor < sess.rush_items.len() {
+                .Some(sess.rush_items[s.rush_cursor].clone())
+            } else {
+                .None
+            }
+            let .Some(item) = item_opt else {
+                finish_rush_to_summary(mut s)
+                return
+            }
+            if idx >= item.options.len() { return }
+            let correct = idx == item.correct_option_idx
+            s.rush_total += 1
+            if correct {
+                s.rush_score += 1
+                s.rush_streak += 1
+                push_sfx_action(mut s, "ok")
+            } else {
+                s.rush_streak = 0
+                push_sfx_action(mut s, "miss")
+            }
+            let resp_ms = calc_response_ms(s)
+            let _ = chiren_core.record_rush_result(s.lex, mut s.state, item, correct, resp_ms, s.rush_score)
+            s.rush_last_correct = .Some(correct)
+            s.rush_stage = 3
+            s.pending_timers.push((350u64, .RushNext { token: s.rush_token }))
+        }
+        .RushNext { token } => {
+            if s.rush_token != token || s.rush_stage != 3 { return }
+            s.rush_last_correct = .None
+            s.rush_cursor += 1
+            let has_more = if s.session is .Some(sess) {
+                s.rush_cursor < sess.rush_items.len()
+            } else {
+                false
+            }
+            if !has_more || s.rush_remaining_ms == 0 {
+                finish_rush_to_summary(mut s)
+            } else {
+                s.rush_stage = 2
+                s.item_started_ts = s.now_ts
+                s.item_started_ms = s.now_ms
+                start_rush_item_flash(mut s)
+                push_preload_for_session(mut s)
+            }
+        }
+        .ToggleSpeedRush => {
+            s.state.settings.enable_speed_rush = !s.state.settings.enable_speed_rush
+            push_sfx_action(mut s, "tap")
+            push_save_action(mut s)
         }
         .RevealPhrase => {
             if current_item_clone(s) is .Some(item) && item.exercise == .PhraseBridge {
@@ -1110,7 +1429,7 @@ pub fn apply_msg(mut s: AppModel, move msg: Msg) {
         }
         .SelfGrade { rating } => {
             if s.feedback.is_some() { return }
-            if current_item_clone(s) is .Some(item) && item.exercise == .SpeakCheck {
+            if current_item_clone(s) is .Some(item) && (item.exercise == .SpeakCheck || item.exercise == .SilentRead) {
                 if s.mic_listening {
                     s.mic_listening = false
                     s.pending_actions.push("listen_stop")
@@ -1120,7 +1439,11 @@ pub fn apply_msg(mut s: AppModel, move msg: Msg) {
                     s.rec_playing_mode = "idle"
                     s.pending_actions.push("rec_stop")
                 }
-                s.speak_revealed = true
+                if item.exercise == .SpeakCheck {
+                    s.speak_revealed = true
+                } else {
+                    s.silent_revealed = true
+                }
                 handle_answer(mut s, item, 0, .Some(rating))
             }
         }
@@ -1281,6 +1604,7 @@ pub fn apply_msg(mut s: AppModel, move msg: Msg) {
             let repeat_mode = s.state.settings.audio_repeat_mode
             let quiet = s.state.settings.quiet_mode
             let kanji_after = s.state.settings.kanji_after_answer
+            let speed_rush = s.state.settings.enable_speed_rush
             let goal = s.state.settings.daily_goal
             let tz = s.state.tz_offset_secs
             let fresh = chiren_core.LearnerState.new(s.now_ts, s.rng_seed)
@@ -1290,6 +1614,7 @@ pub fn apply_msg(mut s: AppModel, move msg: Msg) {
             fresh.settings.audio_repeat_mode = repeat_mode
             fresh.settings.quiet_mode = quiet
             fresh.settings.kanji_after_answer = kanji_after
+            fresh.settings.enable_speed_rush = speed_rush
             fresh.settings.daily_goal = goal
             fresh.tz_offset_secs = tz
             s.state = move fresh
@@ -1300,6 +1625,12 @@ pub fn apply_msg(mut s: AppModel, move msg: Msg) {
             s.build_selected_indices = []
             s.speak_revealed = false
             s.phrase_revealed = false
+            s.flash_visible = false
+            s.flash_replays = 0
+            s.silent_revealed = false
+            s.silent_read_ms = 0
+            s.ladder_rung_override = 0
+            reset_rush_state(mut s)
             s.heard_transcript = .None
             s.mic_listening = false
             reset_recording_state(mut s)
@@ -1319,14 +1650,22 @@ pub fn apply_msg(mut s: AppModel, move msg: Msg) {
     }
 }
 
+priv fn flush_timers(mut s: AppModel, mut cmds: ui.Cmds<Msg>) {
+    let timers = std.mem.replace(mut s.pending_timers, [])
+    for entry in timers {
+        cmds.after(std.time.millis(entry.0.to_i64()), entry.1)
+    }
+}
+
 /// Core update handler taking `mut ui.Cmds<Msg>` (directly compatible with `ui.app.run`).
 pub fn on_mut(mut s: AppModel, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
-    let _ = cmds
     apply_msg(mut s, move msg)
+    flush_timers(mut s, mut cmds)
 }
 
 /// Value-returning update handler (directly compatible with `ui.web.Surface.step_with` and `ui.run`).
 pub fn on(mut s: AppModel, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
     apply_msg(mut s, move msg)
+    flush_timers(mut s, mut cmds)
     move cmds
 }

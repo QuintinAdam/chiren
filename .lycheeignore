@@ -4,3 +4,6 @@
 
 # Font CDN root returns 404 without a font file path
 ^https://fonts\.gstatic\.com/?$
+
+# GitHub user-attachment video assets redirect unpredictably for link checkers
+^https://github\.com/user-attachments/assets/

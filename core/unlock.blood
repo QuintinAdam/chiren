@@ -3,7 +3,6 @@ namespace chiren_core
 // Yield-based non-gojuon kana unlock planner, empirical Bayes Beta fluency gate,
 // and Archimedean spiral Constellation layout in exact unlock order.
 
-pub const SEED_SIZE: u64 = 5
 pub const KATAKANA_AFTER_HIRA: u64 = 20
 pub const PAYOFF_MIN: u64 = 4
 pub const MEET_WORDS_MIN: u64 = 3
@@ -786,15 +785,7 @@ pub fn unit_example_words(lex: Lexicon, state: LearnerState, sym: str, limit: u6
             matches.push(w.clone())
         }
     }
-    matches.sort_by { a, b =>
-        if a.freq != b.freq {
-            if a.freq > b.freq { .Less } else { .Greater }
-        } else if a.mora != b.mora {
-            a.mora.cmp(b.mora)
-        } else {
-            a.id.cmp(b.id)
-        }
-    }
+    matches = (move matches).sorted_by_key { w => (std.u64.MAX - w.freq, w.mora, w.id) }
     if matches.len() > limit {
         matches.truncate(limit)
     }
@@ -1007,16 +998,26 @@ pub fn list_readable_words(
     out
 }
 
-/// Checks whether a bridging phrase is readable given the learner's unlocked kana.
+/// Checks whether a bridging / ladder phrase is readable given the learner's unlocked kana.
 /// Allows object particle "を" iff "お" is unlocked, and gates Katakana units on `include_katakana`.
+/// Pure Katakana phrases (`script == "k"`) gate on unlocked Katakana count; `"h"`/`"m"` gate on Hiragana count.
 pub fn is_phrase_readable(phrase: Phrase, state: LearnerState) -> bool {
     let unlocked_hira: u64 = 0
+    let unlocked_kata: u64 = 0
     state.units.for_each { sym, st =>
-        if st.status != .Locked && !is_kata_symbol(sym) {
-            unlocked_hira += 1
+        if st.status != .Locked {
+            if is_kata_symbol(sym) {
+                unlocked_kata += 1
+            } else {
+                unlocked_hira += 1
+            }
         }
     }
-    if unlocked_hira < phrase.min_hira_units {
+    if phrase.script == "k" {
+        if !state.settings.include_katakana || unlocked_kata < phrase.min_hira_units {
+            return false
+        }
+    } else if unlocked_hira < phrase.min_hira_units {
         return false
     }
     for u in phrase.units {
@@ -1043,12 +1044,6 @@ pub fn list_readable_phrases(lex: Lexicon, state: LearnerState) -> Vec<Phrase> {
             out.push(p.clone())
         }
     }
-    out.sort_by { a, b =>
-        if a.freq != b.freq {
-            if a.freq > b.freq { .Less } else { .Greater }
-        } else {
-            a.id.cmp(b.id)
-        }
-    }
+    out = (move out).sorted_by_key { p => (std.u64.MAX - p.freq, p.id) }
     out
 }

@@ -200,6 +200,9 @@ priv fn skill_for_exercise(ex: Exercise) -> Skill {
         .SpeakCheck => .Speak,
         .KanaMeet => .Read,
         .PhraseBridge => .Read,
+        .FlashPick => .Read,
+        .SilentRead => .Read,
+        .LadderRung => .Read,
     }
 }
 
@@ -241,15 +244,18 @@ priv fn mora_band_bonus(mora: u64, min_m: u64, max_m: u64) -> u64 {
 }
 
 priv fn resolve_exercise(pool: [Word], w: Word, ex: Exercise, quiet: bool) -> Exercise {
+    if ex == .FlashPick && !is_pickable(pool, w, false) {
+        return if quiet { .SilentRead } else { .SpeakCheck }
+    }
     if ex == .KanaBuild && w.mora >= 7 {
-        if is_pickable(pool, w, false) || quiet {
-            return .AudioPick
+        if is_pickable(pool, w, false) {
+            return .FlashPick
         }
-        return .SpeakCheck
+        return if quiet { .SilentRead } else { .SpeakCheck }
     }
     if ex == .AudioPick && !is_pickable(pool, w, false) {
         if w.mora >= 7 {
-            return if quiet { .AudioPick } else { .SpeakCheck }
+            return if quiet { .SilentRead } else { .SpeakCheck }
         }
         return .KanaBuild
     }
@@ -425,7 +431,7 @@ priv fn make_drill_item(
     let skill = skill_for_exercise(exercise)
     let scaf = scaffold_of(state, word.id)
     match exercise {
-        .SpeakCheck => {
+        .SpeakCheck | .SilentRead => {
             SessionItem {
                 id,
                 exercise,
@@ -468,6 +474,33 @@ priv fn make_drill_item(
                 meet_symbol: "",
                 meet_rule: "",
                 meet_words: [],
+            }
+        },
+        .FlashPick => {
+            let pace = if word.script == .Hira { state.ms_per_mora_hira } else { state.ms_per_mora_kata }
+            let f_ms = flash_exposure_ms(word.mora, pace, scaf)
+            let cfg = OptionConfig { wrong_count: 3, allow_none: true, require_distinct_gloss: false }
+            let (opts, corr_idx) = generate_options(pool, word, cfg, mut rng)
+            SessionItem {
+                id,
+                exercise,
+                skill,
+                word_id: word.id,
+                kana: word.kana.clone(),
+                gloss: word.gloss.clone(),
+                units: word.units.clone(),
+                script: word.script,
+                scaffold_level: scaf,
+                font_idx,
+                option_font_idx,
+                options: opts,
+                correct_option_idx: corr_idx,
+                tiles: [],
+                is_graded,
+                meet_symbol: "",
+                meet_rule: "",
+                meet_words: [],
+                flash_ms: f_ms,
             }
         },
         _ => {
@@ -677,8 +710,8 @@ pub fn start_session(lex: Lexicon, mut state: LearnerState, now_ts: i64, seed: u
         if !is_word_readable(w, state) { continue }
         let ex: Exercise = match card.skill {
             .Listen | .Meaning => .AudioPick,
-            .Read => .KanaBuild,
-            .Speak => if quiet { .KanaBuild } else { .SpeakCheck },
+            .Read => .FlashPick,
+            .Speak => if quiet { .SilentRead } else { .SpeakCheck },
         }
         let actual_ex: Exercise = resolve_exercise(pool, w, ex, quiet)
         let item = make_drill_item(lex, next_id, w, actual_ex, pool, state, true, mut rng)
@@ -687,13 +720,13 @@ pub fn start_session(lex: Lexicon, mut state: LearnerState, now_ts: i64, seed: u
         next_id += 1
     }
 
-    // 3. Fill remaining session slots with real-word kana drills:
-    // Normal: ~50% AudioPick, ~25% KanaBuild, ~25% SpeakCheck
-    // Quiet Mode: 50% AudioPick, 50% KanaBuild (zero speaking required)
+    // 3. Fill remaining session slots with reading-speed-first real-word drills:
+    // Normal: 62.5% read-first [FlashPick, SpeakCheck, SilentRead, AudioPick, FlashPick, KanaBuild, SpeakCheck, AudioPick]
+    // Quiet Mode: 66.7% read-first [FlashPick, SilentRead, AudioPick, FlashPick, KanaBuild, SilentRead]
     let (unlocked_active, fluent_active) = active_unit_counts(state)
     let (min_mora, max_mora) = target_mora_band(unlocked_active, fluent_active)
-    let normal_cycle: [Exercise; 4] = [.AudioPick, .KanaBuild, .SpeakCheck, .AudioPick]
-    let quiet_cycle: [Exercise; 2] = [.AudioPick, .KanaBuild]
+    let normal_cycle: [Exercise; 8] = [.FlashPick, .SpeakCheck, .SilentRead, .AudioPick, .FlashPick, .KanaBuild, .SpeakCheck, .AudioPick]
+    let quiet_cycle: [Exercise; 6] = [.FlashPick, .SilentRead, .AudioPick, .FlashPick, .KanaBuild, .SilentRead]
     let cycle_pos: u64 = 0
 
     // 3a. Spiral reinforcement cluster (up to 4 words combining previously learned + newest unlocked kana)
@@ -704,9 +737,9 @@ pub fn start_session(lex: Lexicon, mut state: LearnerState, now_ts: i64, seed: u
         if drill_items.len() >= target_len { break }
         if used_word_ids.contains(sw.id) { continue }
         let ex: Exercise = if quiet {
-            quiet_cycle[cycle_pos % 2]
+            quiet_cycle[cycle_pos % 6]
         } else {
-            normal_cycle[cycle_pos % 4]
+            normal_cycle[cycle_pos % 8]
         }
         cycle_pos += 1
         let actual_ex = resolve_exercise(pool, sw, ex, quiet)
@@ -754,9 +787,9 @@ pub fn start_session(lex: Lexicon, mut state: LearnerState, now_ts: i64, seed: u
         if used_word_ids.contains(w.id) { continue }
         if quiet && w.mora >= 7 && !is_pickable(pool, w, false) { continue }
         let ex: Exercise = if quiet {
-            quiet_cycle[cycle_pos % 2]
+            quiet_cycle[cycle_pos % 6]
         } else {
-            normal_cycle[cycle_pos % 4]
+            normal_cycle[cycle_pos % 8]
         }
         cycle_pos += 1
         let actual_ex = resolve_exercise(pool, w, ex, quiet)
@@ -775,40 +808,113 @@ pub fn start_session(lex: Lexicon, mut state: LearnerState, now_ts: i64, seed: u
         all_items.push(di.clone())
     }
 
-    // 4. Optional non-graded bridging phrase once >= 15 Hiragana units are unlocked
-    if unlocked_count_script(lex, state, .Hira) >= 15 {
-        let bridge_phrases = list_readable_phrases(lex, state)
-        if !bridge_phrases.is_empty() {
-            let pick_idx = (state.total_reviews + rng.below(bridge_phrases.len())) % bridge_phrases.len()
-            let ph = bridge_phrases[pick_idx].clone()
-            let ph_script: Script = if ph.script == "m" { .Kata } else { .Hira }
-            let note = if ph.units.contains("を") {
-                "を marks the object (pronounced o)"
-            } else {
-                ""
+    // 4. Dedicated offline 4-rung Ladder block (1..3 ungraded phrase/sentence reads) once >= 3 phrases readable
+    let readable_phrases = list_readable_phrases(lex, state)
+    if readable_phrases.len() >= LADDER_MIN_READABLE_PHRASES {
+        let ladder_want: u64 = if target_len <= 8 {
+            1u64
+        } else if target_len <= 13 {
+            2u64
+        } else {
+            3u64
+        }
+        let ladder_cap = if ladder_want < readable_phrases.len() { ladder_want } else { readable_phrases.len() }
+        let rung = ladder_rung_for_state(state)
+        let chosen_phrase_ids: Set<u64> = Set.new()
+
+        // If Katakana is active and katakana/mixed phrases exist, reserve the first ladder slot for one
+        if state.settings.include_katakana {
+            let km_cands: Vec<u64> = []
+            for pi in 0u64..readable_phrases.len() {
+                if readable_phrases[pi].script == "k" || readable_phrases[pi].script == "m" {
+                    km_cands.push(pi)
+                }
             }
-            let f_idx = rng.below(FONT_COUNT.to_u64()).to_u8()
-            all_items.push(SessionItem {
-                id: next_id,
-                exercise: .PhraseBridge,
+            if !km_cands.is_empty() {
+                let pick = km_cands[(state.total_reviews + rng.below(km_cands.len())) % km_cands.len()]
+                let ph = readable_phrases[pick].clone()
+                chosen_phrase_ids.insert(ph.id)
+                let li = build_ladder_item(lex, state, readable_phrases, ph, next_id, rung, mut rng)
+                all_items.push(move li)
+                next_id += 1
+            }
+        }
+
+        let offset = (state.total_reviews + state.ladder_clears + rng.below(readable_phrases.len())) % readable_phrases.len()
+        let added = chosen_phrase_ids.len()
+        let attempt_i: u64 = 0
+        while added < ladder_cap && attempt_i < readable_phrases.len() {
+            let idx = (offset + attempt_i) % readable_phrases.len()
+            attempt_i += 1
+            let ph = readable_phrases[idx].clone()
+            if chosen_phrase_ids.contains(ph.id) { continue }
+            chosen_phrase_ids.insert(ph.id)
+            let li = build_ladder_item(lex, state, readable_phrases, ph, next_id, rung, mut rng)
+            all_items.push(move li)
+            next_id += 1
+            added += 1
+        }
+    }
+
+    // 5. Optional 45s Speed Rush finisher pool (up to 20 exposure-only rapid FlashPick items)
+    let rush_items: Vec<SessionItem> = []
+    if state.settings.enable_speed_rush && pool.len() >= 8 {
+        let pickable: Vec<Word> = []
+        for w in pool {
+            if is_pickable(pool, w, false) {
+                pickable.push(w.clone())
+            }
+        }
+        // Shuffle pickable words
+        let pn = pickable.len()
+        if pn > 1 {
+            let i = pn
+            loop {
+                if i <= 1 { break }
+                i -= 1
+                let j = rng.below(i + 1)
+                if j != i {
+                    let tmp = pickable[i].clone()
+                    pickable[i] = pickable[j].clone()
+                    pickable[j] = move tmp
+                }
+            }
+        }
+        let rush_cap: u64 = if pickable.len() < 20 { pickable.len() } else { 20 }
+        let rush_raw: Vec<SessionItem> = []
+        for ri in 0u64..rush_cap {
+            let w = pickable[ri].clone()
+            let font_idx = rng.below(FONT_COUNT.to_u64()).to_u8()
+            let option_font_idx = ((font_idx + 1u8 + rng.below((FONT_COUNT - 1).to_u64()).to_u8()) % FONT_COUNT)
+            let pace = if w.script == .Hira { state.ms_per_mora_hira } else { state.ms_per_mora_kata }
+            let scaf = scaffold_of(state, w.id)
+            let tight_scaf = if scaf >= MAX_SCAFFOLD_LEVEL { MAX_SCAFFOLD_LEVEL } else { scaf + 1u8 }
+            let f_ms = flash_exposure_ms(w.mora, pace, tight_scaf)
+            let cfg = OptionConfig { wrong_count: 3, allow_none: false, require_distinct_gloss: false }
+            let (opts, corr_idx) = generate_options(pool, w, cfg, mut rng)
+            rush_raw.push(SessionItem {
+                id: 1000u64 + ri,
+                exercise: .FlashPick,
                 skill: .Read,
-                word_id: ph.id,
-                kana: ph.kana.clone(),
-                gloss: ph.gloss.clone(),
-                units: ph.units.clone(),
-                script: ph_script,
-                scaffold_level: 0,
-                font_idx: f_idx,
-                option_font_idx: (f_idx + 1) % FONT_COUNT,
-                options: [],
-                correct_option_idx: 0,
+                word_id: w.id,
+                kana: w.kana.clone(),
+                gloss: w.gloss.clone(),
+                units: w.units.clone(),
+                script: w.script,
+                scaffold_level: scaf,
+                font_idx,
+                option_font_idx,
+                options: opts,
+                correct_option_idx: corr_idx,
                 tiles: [],
                 is_graded: false,
-                meet_symbol: ph.kanji.clone(),
-                meet_rule: note,
+                meet_symbol: "",
+                meet_rule: "",
                 meet_words: [],
+                flash_ms: f_ms,
             })
         }
+        rush_items = interleave_items(move rush_raw)
     }
 
     Session {
@@ -817,6 +923,7 @@ pub fn start_session(lex: Lexicon, mut state: LearnerState, now_ts: i64, seed: u
         correct_count: 0,
         total_answered: 0,
         started_ts: now_ts,
+        rush_items,
     }
 }
 
@@ -891,8 +998,8 @@ pub fn start_targeted_session(
 
     let target_len: u64 = 6
     let quiet = state.settings.quiet_mode
-    let normal_cycle: [Exercise; 3] = [.AudioPick, .KanaBuild, .SpeakCheck]
-    let quiet_cycle: [Exercise; 2] = [.AudioPick, .KanaBuild]
+    let normal_cycle: [Exercise; 6] = [.FlashPick, .SpeakCheck, .AudioPick, .SilentRead, .KanaBuild, .FlashPick]
+    let quiet_cycle: [Exercise; 6] = [.FlashPick, .SilentRead, .AudioPick, .FlashPick, .KanaBuild, .SilentRead]
     let drill_items: Vec<SessionItem> = []
     let used_word_ids: Set<u64> = Set.new()
     let next_id: u64 = 1
@@ -903,9 +1010,9 @@ pub fn start_targeted_session(
         let w = pool[pair.1].clone()
         if used_word_ids.contains(w.id) { continue }
         let ex: Exercise = if quiet {
-            quiet_cycle[cycle_pos % 2]
+            quiet_cycle[cycle_pos % 6]
         } else {
-            normal_cycle[cycle_pos % 3]
+            normal_cycle[cycle_pos % 6]
         }
         cycle_pos += 1
         let actual_ex = resolve_exercise(pool, w, ex, quiet)
@@ -1034,14 +1141,14 @@ priv fn push_attempt_bounded(mut state: LearnerState, att: Attempt) {
     }
 }
 
-/// Processes one answered SessionItem, updating FSRS-6 cards (at most 1 graded review per card/day),
-/// unit fluency stats, scaffold level, streak, and checking for new kana unlocks.
-pub fn submit_answer(
+/// Processes one answered SessionItem with an explicit `hint_level` (e.g. FlashPick replays cap rating at Hard).
+pub fn submit_answer_with_hint(
     lex: Lexicon,
     mut state: LearnerState,
     item: SessionItem,
     chosen_idx: u64,
     self_rating: Option<Rating>,
+    hint_level: u8,
     response_ms: u64,
     now_ts: i64
 ) -> AnswerFeedback {
@@ -1050,6 +1157,37 @@ pub fn submit_answer(
         return AnswerFeedback {
             correct: true,
             rating: .Good,
+            counted_as_review: false,
+            next_due_days: 0,
+            diff: .None,
+            unlocked_symbol: .None,
+            unlocked_gain: 0,
+            target_kana: item.kana.clone(),
+            target_gloss: item.gloss.clone(),
+            target_kanji: item.meet_symbol.clone(),
+        }
+    }
+
+    // LadderRung is ungraded comprehension exposure: updates ladder_clears & gentle pace only.
+    // Never creates FSRS cards or phantom unit states for particle を.
+    if item.exercise == .LadderRung {
+        let correct = chosen_idx == item.correct_option_idx
+        let rating: Rating = if !correct { .Again } else if hint_level > 0 { .Hard } else { .Good }
+        if correct {
+            state.ladder_clears += 1
+            let mora = if item.units.is_empty() { 1u64 } else { item.units.len() }
+            if response_ms > onset_base_ms(.LadderRung) {
+                let sample = std.f64.clamp((response_ms - onset_base_ms(.LadderRung)).to_f64() / mora.to_f64(), 150.0, 3000.0)
+                if item.script == .Kata {
+                    state.ms_per_mora_kata = state.ms_per_mora_kata + 0.08 * (sample - state.ms_per_mora_kata)
+                } else {
+                    state.ms_per_mora_hira = state.ms_per_mora_hira + 0.08 * (sample - state.ms_per_mora_hira)
+                }
+            }
+        }
+        return AnswerFeedback {
+            correct,
+            rating,
             counted_as_review: false,
             next_due_days: 0,
             diff: .None,
@@ -1117,13 +1255,13 @@ pub fn submit_answer(
     let chosen_word_opt: Option<Word> = .None
     let diff_opt: Option<DiffResult> = .None
 
-    if item.exercise == .SpeakCheck {
+    if item.exercise == .SpeakCheck || item.exercise == .SilentRead {
         let sr = self_rating ?? .Good
         rating = sr
         correct = sr != .Again
     } else {
         correct = chosen_idx == item.correct_option_idx
-        rating = grade_response(correct, 0, response_ms, exp_ms)
+        rating = grade_response(correct, hint_level, response_ms, exp_ms)
         if chosen_idx < item.options.len() {
             let opt = item.options[chosen_idx].clone()
             chosen_word_id = opt.word_id
@@ -1170,7 +1308,7 @@ pub fn submit_answer(
         rating,
         chosen_word_id,
         response_ms,
-        hint_level: 0,
+        hint_level,
         ts: now_ts,
         is_exposure: !counted_as_review,
     })
@@ -1219,6 +1357,47 @@ pub fn submit_answer(
         target_kana: word.kana.clone(),
         target_gloss: word.gloss.clone(),
         target_kanji: word.kanji.clone(),
+    }
+}
+
+/// Processes one answered SessionItem, updating FSRS-6 cards (at most 1 graded review per card/day),
+/// unit fluency stats, scaffold level, streak, and checking for new kana unlocks.
+pub fn submit_answer(
+    lex: Lexicon,
+    mut state: LearnerState,
+    item: SessionItem,
+    chosen_idx: u64,
+    self_rating: Option<Rating>,
+    response_ms: u64,
+    now_ts: i64
+) -> AnswerFeedback {
+    submit_answer_with_hint(lex, mut state, item, chosen_idx, self_rating, 0u8, response_ms, now_ts)
+}
+
+/// Records one Speed Rush finisher response (exposure-only: updates reading pace and best score,
+/// never mutates FSRS cards or penalizes streaks). Returns true if a new personal best was set.
+pub fn record_rush_result(
+    lex: Lexicon,
+    mut state: LearnerState,
+    item: SessionItem,
+    correct: bool,
+    response_ms: u64,
+    score_so_far: u64
+) -> bool {
+    let _ = lex
+    if correct && !item.units.is_empty() && response_ms > onset_base_ms(.FlashPick) {
+        let sample = std.f64.clamp((response_ms - onset_base_ms(.FlashPick)).to_f64() / item.units.len().to_f64(), 150.0, 3000.0)
+        if item.script == .Kata {
+            state.ms_per_mora_kata = state.ms_per_mora_kata + 0.08 * (sample - state.ms_per_mora_kata)
+        } else {
+            state.ms_per_mora_hira = state.ms_per_mora_hira + 0.08 * (sample - state.ms_per_mora_hira)
+        }
+    }
+    if score_so_far > state.rush_best_score {
+        state.rush_best_score = score_so_far
+        true
+    } else {
+        false
     }
 }
 
@@ -1403,5 +1582,8 @@ pub fn stats_summary(lex: Lexicon, state: LearnerState, now_ts: i64) -> StatsSum
         ms_per_mora_kata: state.ms_per_mora_kata,
         next_unlock_symbol: next_sym,
         next_unlock_gain: next_gain,
+        ladder_rung: ladder_rung_for_state(state),
+        readable_phrases: list_readable_phrases(lex, state).len(),
+        rush_best_score: state.rush_best_score,
     }
 }

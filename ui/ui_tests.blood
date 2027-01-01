@@ -11,6 +11,12 @@ priv fn has_action_prefix(actions: [str], prefix: str) -> bool {
     false
 }
 
+priv fn send_host_event(mut m: AppModel, ev: str) {
+    provide { std.Log.Null } {
+        m.apply_host_event(ev)
+    }
+}
+
 priv fn step_frame(m: AppModel, mut w: ui.Scene<Msg>, mut sh: ui.FakeShell) {
     let _ = w.step_with(m, mut sh, ui.OutlineText {}, draw)
 }
@@ -89,20 +95,63 @@ test "session handles AudioPick, KanaBuild tile assembly + miss diff, SpeakCheck
         if sess.cursor >= sess.items.len() { break }
         let item = sess.items[sess.cursor].clone()
 
-        assert item.exercise != .MeaningPick
-        assert item.exercise != .ReadingPick
+        std.test.assert_ne("session must not emit MeaningPick", item.exercise, .MeaningPick)
+        std.test.assert_ne("session must not emit ReadingPick", item.exercise, .ReadingPick)
         assert item.exercise == .KanaMeet
             || item.exercise == .AudioPick
             || item.exercise == .KanaBuild
             || item.exercise == .SpeakCheck
+            || item.exercise == .FlashPick
+            || item.exercise == .SilentRead
+            || item.exercise == .LadderRung
             || item.exercise == .PhraseBridge
 
         // Advance ms clock by 850ms so ms-accurate timing is exercised
-        m.apply_host_event("clock_ms:${m.now_ms + 850}")
+        send_host_event(mut m, "clock_ms:${m.now_ms + 850}")
+
+        if m.rush_stage == 1 {
+            apply_msg(mut m, .SkipRush)
+            break
+        }
 
         match item.exercise {
             .KanaMeet => {
                 apply_msg(mut m, .CompleteMeet)
+                step_frame(m, mut w, mut sh)
+            }
+            .FlashPick => {
+                assert m.flash_visible
+                apply_msg(mut m, .FlashReady)
+                assert !m.flash_visible
+                step_frame(m, mut w, mut sh)
+                apply_msg(mut m, .ChooseOption { idx: item.correct_option_idx })
+                let f_acts = m.drain_actions()
+                if has_action_prefix(f_acts, "save:") { saw_save = true }
+                assert has_action_prefix(f_acts, "speak:")
+                assert m.feedback.is_some()
+                step_frame(m, mut w, mut sh)
+                apply_msg(mut m, .NextItem)
+                step_frame(m, mut w, mut sh)
+            }
+            .SilentRead => {
+                assert !m.silent_revealed
+                apply_msg(mut m, .RevealSilent)
+                assert m.silent_revealed
+                step_frame(m, mut w, mut sh)
+                apply_msg(mut m, .SelfGrade { rating: .Good })
+                let s_acts = m.drain_actions()
+                if has_action_prefix(s_acts, "save:") { saw_save = true }
+                assert m.feedback.is_some()
+                step_frame(m, mut w, mut sh)
+                apply_msg(mut m, .NextItem)
+                step_frame(m, mut w, mut sh)
+            }
+            .LadderRung => {
+                step_frame(m, mut w, mut sh)
+                apply_msg(mut m, .ChooseOption { idx: item.correct_option_idx })
+                let _ = m.drain_actions()
+                step_frame(m, mut w, mut sh)
+                apply_msg(mut m, .NextItem)
                 step_frame(m, mut w, mut sh)
             }
             .SpeakCheck => {
@@ -209,6 +258,9 @@ test "session handles AudioPick, KanaBuild tile assembly + miss diff, SpeakCheck
         }
     }
 
+    if m.rush_stage == 1 {
+        apply_msg(mut m, .SkipRush)
+    }
     assert saw_pick
     assert saw_build
     assert saw_build_miss
@@ -384,16 +436,16 @@ test "settings voice mode, quiet mode, daily goal, backup export/import safety, 
     let sh = ui.FakeShell {}
 
     // Inject telemetry, tz, clock_ms, and audio_state host events
-    m.apply_host_event("tz:-25200")
+    send_host_event(mut m, "tz:-25200")
     assert m.state.tz_offset_secs == -25200
-    m.apply_host_event("clock_ms:1767225600450")
+    send_host_event(mut m, "clock_ms:1767225600450")
     assert m.now_ms == 1_767_225_600_450i64
     assert m.now_ts == 1_767_225_600i64
-    m.apply_host_event("audio_state:playing")
+    send_host_event(mut m, "audio_state:playing")
     assert m.audio_playing
-    m.apply_host_event("audio_state:idle")
+    send_host_event(mut m, "audio_state:idle")
     assert !m.audio_playing
-    m.apply_host_event("telemetry:web|WebGPU|988 KB|0|VOICEVOX 2-voice MP3 (2202 clips)")
+    send_host_event(mut m, "telemetry:web|WebGPU|988 KB|0|VOICEVOX 2-voice MP3 (2202 clips)")
     assert m.telemetry_target == "web"
     assert m.telemetry_renderer == "WebGPU"
     assert m.telemetry_wasm_size == "988 KB"
@@ -438,7 +490,7 @@ test "settings voice mode, quiet mode, daily goal, backup export/import safety, 
     apply_msg(mut m, .StartSession)
     if m.session is .Some(qsess) {
         for it in qsess.items {
-            assert it.exercise != .SpeakCheck
+            std.test.assert_ne("quiet mode must omit SpeakCheck", it.exercise, .SpeakCheck)
         }
     } else {
         assert false
@@ -457,7 +509,7 @@ test "settings voice mode, quiet mode, daily goal, backup export/import safety, 
     assert has_action_prefix(exp_acts, "export_state:")
 
     // Corrupt backup import MUST NOT wipe live progress, and toast renders pinned at top outside scroll!
-    m.apply_host_event("import_json:{not valid json")
+    send_host_event(mut m, "import_json:{not valid json")
     assert m.state.total_reviews == 17
     assert m.status_toast is .Some(t) && t == "Invalid backup file — progress kept safe"
     let _ = m.drain_actions()
@@ -485,7 +537,7 @@ test "settings voice mode, quiet mode, daily goal, backup export/import safety, 
     let exported = chiren_core.encode_state(m.state)
     let m2 = AppModel.new(1_767_139_200i64)
     let _ = m2.drain_actions()
-    m2.apply_host_event("import_json:${exported}")
+    send_host_event(mut m2, "import_json:${exported}")
     assert m2.state.total_reviews == 17
     assert m2.state.settings.voice_mode == chiren_core.VOICE_TAKEHIRO
     assert m2.status_toast is .Some(t2) && t2 == "Backup imported (17 reviews)"
@@ -495,9 +547,9 @@ test "settings voice mode, quiet mode, daily goal, backup export/import safety, 
     assert has_action_prefix(imp_acts, "voice_mode:2")
 
     // Shortcuts launch session or constellation directly
-    m2.apply_host_event("shortcut:constellation")
+    send_host_event(mut m2, "shortcut:constellation")
     assert m2.screen == .Constellation
-    m2.apply_host_event("shortcut:session")
+    send_host_event(mut m2, "shortcut:session")
     assert m2.screen == .Session
 }
 
@@ -544,7 +596,7 @@ priv fn assert_button_vertically_centered(
     lbl_id: ui.Id,
     expected_label: str,
     expected_h: f32,
-) {
+) needs { std.test.Asserts } {
     let .Some(btn_r) = find_shown_rect(w, btn_id) else {
         assert false
         return
@@ -555,8 +607,7 @@ priv fn assert_button_vertically_centered(
     }
 
     // Button box matches expected fixed height
-    let h_err = if btn_r.h > expected_h { btn_r.h - expected_h } else { expected_h - btn_r.h }
-    assert h_err < 0.5
+    std.test.assert_close("button height", btn_r.h.to_f64(), expected_h.to_f64(), 0.5)
 
     // Verify clickable hit target exists for the button
     let hit_ok = false
@@ -597,8 +648,7 @@ priv fn assert_button_vertically_centered(
     // Text run vertical midpoint must align within +-3pt of button vertical midpoint
     let btn_cy = btn_r.y + btn_r.h * 0.5
     let lbl_cy = lbl_r.y + lbl_r.h * 0.5
-    let cy_err = if btn_cy > lbl_cy { btn_cy - lbl_cy } else { lbl_cy - btn_cy }
-    assert cy_err <= 3.0
+    std.test.assert_close("button vertical midpoint", lbl_cy.to_f64(), btn_cy.to_f64(), 3.0)
 }
 
 test "fixed-height buttons vertically center their text runs inside button quads" {
@@ -713,8 +763,8 @@ test "fixed-height buttons vertically center their text runs inside button quads
             continue
         }
 
-        assert item.exercise != .MeaningPick
-        assert item.exercise != .ReadingPick
+        std.test.assert_ne("session must not emit MeaningPick", item.exercise, .MeaningPick)
+        std.test.assert_ne("session must not emit ReadingPick", item.exercise, .ReadingPick)
         match item.exercise {
             .KanaMeet => {
                 let meet_go = footer_id.child("meet_continue")
@@ -743,6 +793,33 @@ test "fixed-height buttons vertically center their text runs inside button quads
             .AudioPick => {
                 let opt_id = shell_id.child("session_body").child("options_list").child("opt_${item.correct_option_idx}")
                 click_id(mut m, mut w, mut sh, opt_id)
+                let cont_id = footer_id.child("continue_btn")
+                click_id(mut m, mut w, mut sh, cont_id)
+            }
+            .FlashPick => {
+                apply_msg(mut m, .FlashReady)
+                w.pending = .Rebuild(.Msg)
+                step_frame(m, mut w, mut sh)
+                apply_msg(mut m, .ChooseOption { idx: item.correct_option_idx })
+                w.pending = .Rebuild(.Msg)
+                step_frame(m, mut w, mut sh)
+                let cont_id = footer_id.child("continue_btn")
+                click_id(mut m, mut w, mut sh, cont_id)
+            }
+            .SilentRead => {
+                apply_msg(mut m, .RevealSilent)
+                w.pending = .Rebuild(.Msg)
+                step_frame(m, mut w, mut sh)
+                apply_msg(mut m, .SelfGrade { rating: .Good })
+                w.pending = .Rebuild(.Msg)
+                step_frame(m, mut w, mut sh)
+                let cont_id = footer_id.child("continue_btn")
+                click_id(mut m, mut w, mut sh, cont_id)
+            }
+            .LadderRung => {
+                apply_msg(mut m, .ChooseOption { idx: item.correct_option_idx })
+                w.pending = .Rebuild(.Msg)
+                step_frame(m, mut w, mut sh)
                 let cont_id = footer_id.child("continue_btn")
                 click_id(mut m, mut w, mut sh, cont_id)
             }
@@ -861,6 +938,26 @@ test "desktop keyboard-only flow covers Home, Meet, AudioPick, SpeakCheck, Feedb
             .KanaMeet => {
                 press_key(mut m, mut w, mut sh, .Enter)
             }
+            .FlashPick => {
+                press_key(mut m, mut w, mut sh, .Space)
+                press_key(mut m, mut w, mut sh, .Char { ch: '1' })
+                assert m.feedback.is_some()
+                let _ = m.drain_actions()
+                press_key(mut m, mut w, mut sh, .Enter)
+            }
+            .SilentRead => {
+                press_key(mut m, mut w, mut sh, .Space)
+                assert m.silent_revealed
+                press_key(mut m, mut w, mut sh, .Char { ch: '3' })
+                assert m.feedback.is_some()
+                let _ = m.drain_actions()
+                press_key(mut m, mut w, mut sh, .Enter)
+            }
+            .LadderRung => {
+                press_key(mut m, mut w, mut sh, .Char { ch: '1' })
+                let _ = m.drain_actions()
+                press_key(mut m, mut w, mut sh, .Enter)
+            }
             .PhraseBridge => {
                 press_key(mut m, mut w, mut sh, .Enter)
                 assert m.phrase_revealed
@@ -898,6 +995,7 @@ test "kanji after answering defaults off, toggles with save, stays hidden pre-an
     assert has_action_prefix(m.drain_actions(), "save:")
 
     // Start a session and advance to a real word that has a kanji orthography
+    m.state.settings.session_length = 16
     apply_msg(mut m, .StartSession)
     w.pending = .Rebuild(.Msg)
     step_frame(m, mut w, mut sh)
@@ -916,20 +1014,31 @@ test "kanji after answering defaults off, toggles with save, stays hidden pre-an
             step_frame(m, mut w, mut sh)
             continue
         }
+        if item.exercise == .LadderRung {
+            apply_msg(mut m, .ChooseOption { idx: item.correct_option_idx })
+            apply_msg(mut m, .NextItem)
+            step_frame(m, mut w, mut sh)
+            continue
+        }
         let kanji = match m.lex.find_word(item.word_id) {
             .Some(wd) => wd.kanji.clone(),
             .None => "",
         }
         if kanji.is_empty() {
-            apply_msg(mut m, .ChooseOption { idx: item.correct_option_idx })
-            if m.feedback.is_none() {
-                if item.exercise == .SpeakCheck {
-                    apply_msg(mut m, .RevealSpeak)
-                    apply_msg(mut m, .SelfGrade { rating: .Good })
-                } else {
-                    apply_msg(mut m, .TapBuildTile { tile_idx: 0 })
-                    apply_msg(mut m, .SubmitBuild)
-                }
+            if item.exercise == .FlashPick {
+                apply_msg(mut m, .FlashReady)
+                apply_msg(mut m, .ChooseOption { idx: item.correct_option_idx })
+            } else if item.exercise == .SilentRead {
+                apply_msg(mut m, .RevealSilent)
+                apply_msg(mut m, .SelfGrade { rating: .Good })
+            } else if item.exercise == .SpeakCheck {
+                apply_msg(mut m, .RevealSpeak)
+                apply_msg(mut m, .SelfGrade { rating: .Good })
+            } else if item.exercise == .KanaBuild {
+                apply_msg(mut m, .TapBuildTile { tile_idx: 0 })
+                apply_msg(mut m, .SubmitBuild)
+            } else {
+                apply_msg(mut m, .ChooseOption { idx: item.correct_option_idx })
             }
             apply_msg(mut m, .NextItem)
             step_frame(m, mut w, mut sh)
@@ -953,6 +1062,12 @@ test "kanji after answering defaults off, toggles with save, stays hidden pre-an
         if !checked_ok {
             if item.exercise == .AudioPick {
                 apply_msg(mut m, .ChooseOption { idx: item.correct_option_idx })
+            } else if item.exercise == .FlashPick {
+                apply_msg(mut m, .FlashReady)
+                apply_msg(mut m, .ChooseOption { idx: item.correct_option_idx })
+            } else if item.exercise == .SilentRead {
+                apply_msg(mut m, .RevealSilent)
+                apply_msg(mut m, .SelfGrade { rating: .Good })
             } else if item.exercise == .SpeakCheck {
                 apply_msg(mut m, .RevealSpeak)
                 apply_msg(mut m, .SelfGrade { rating: .Good })
@@ -986,11 +1101,15 @@ test "kanji after answering defaults off, toggles with save, stays hidden pre-an
             }
             assert saw_run
             checked_ok = true
-        } else if !checked_miss && (item.exercise == .AudioPick || item.exercise == .KanaBuild) {
+        } else if !checked_miss && (item.exercise == .AudioPick || item.exercise == .FlashPick || item.exercise == .KanaBuild) {
             if !m.state.settings.kanji_after_answer {
                 apply_msg(mut m, .ToggleKanjiAfterAnswer)
             }
-            if item.exercise == .AudioPick {
+            if item.exercise == .FlashPick {
+                apply_msg(mut m, .FlashReady)
+                let wrong_idx: u64 = if item.correct_option_idx == 0 { 1 } else { 0 }
+                apply_msg(mut m, .ChooseOption { idx: wrong_idx })
+            } else if item.exercise == .AudioPick {
                 let wrong_idx: u64 = if item.correct_option_idx == 0 { 1 } else { 0 }
                 apply_msg(mut m, .ChooseOption { idx: wrong_idx })
             } else {
@@ -1020,11 +1139,17 @@ test "kanji after answering defaults off, toggles with save, stays hidden pre-an
             }
             assert saw_run
             checked_miss = true
-        } else if !checked_off {
+        } else if !checked_off && checked_miss {
             apply_msg(mut m, .ToggleKanjiAfterAnswer)
             assert !m.state.settings.kanji_after_answer
             if item.exercise == .AudioPick {
                 apply_msg(mut m, .ChooseOption { idx: item.correct_option_idx })
+            } else if item.exercise == .FlashPick {
+                apply_msg(mut m, .FlashReady)
+                apply_msg(mut m, .ChooseOption { idx: item.correct_option_idx })
+            } else if item.exercise == .SilentRead {
+                apply_msg(mut m, .RevealSilent)
+                apply_msg(mut m, .SelfGrade { rating: .Good })
             } else if item.exercise == .SpeakCheck {
                 apply_msg(mut m, .RevealSpeak)
                 apply_msg(mut m, .SelfGrade { rating: .Good })
@@ -1049,6 +1174,17 @@ test "kanji after answering defaults off, toggles with save, stays hidden pre-an
                 .child("ok_kanji_row")
             assert find_shown_rect(w, ok_kj_id).is_none()
             checked_off = true
+        } else {
+            // Advance past non-matching item (e.g. SpeakCheck/SilentRead while waiting for miss check)
+            if item.exercise == .SpeakCheck {
+                apply_msg(mut m, .RevealSpeak)
+                apply_msg(mut m, .SelfGrade { rating: .Good })
+            } else if item.exercise == .SilentRead {
+                apply_msg(mut m, .RevealSilent)
+                apply_msg(mut m, .SelfGrade { rating: .Good })
+            } else {
+                apply_msg(mut m, .ChooseOption { idx: item.correct_option_idx })
+            }
         }
         apply_msg(mut m, .NextItem)
         step_frame(m, mut w, mut sh)
@@ -1081,7 +1217,7 @@ test "offline audio host events and settings controls emit exact protocol action
     assert enter_acts.contains("audio_pack_status")
 
     // Downloading state updates ephemeral fields, renders progress rail + Cancel button
-    m.apply_host_event("audio_pack:downloading|250|1000|900000|v1")
+    send_host_event(mut m, "audio_pack:downloading|250|1000|900000|v1")
     assert m.audio_pack_state == "downloading"
     assert m.audio_pack_done == 250
     assert m.audio_pack_total == 1000
@@ -1095,7 +1231,7 @@ test "offline audio host events and settings controls emit exact protocol action
     assert m.drain_actions().contains("audio_pack_cancel")
 
     // Ready state renders Clear offline audio button
-    m.apply_host_event("audio_pack:ready|1000|1000|3600000|v1")
+    send_host_event(mut m, "audio_pack:ready|1000|1000|3600000|v1")
     assert m.audio_pack_state == "ready"
     assert m.audio_pack_done == 1000
     assert m.audio_pack_bytes == 3600000
@@ -1107,7 +1243,7 @@ test "offline audio host events and settings controls emit exact protocol action
     assert m.drain_actions().contains("audio_pack_clear")
 
     // Idle state renders Download button and emits audio_pack_download
-    m.apply_host_event("audio_pack:idle|0|1000|0|v0")
+    send_host_event(mut m, "audio_pack:idle|0|1000|0|v0")
     assert m.audio_pack_state == "idle"
     assert m.audio_pack_done == 0
     assert m.audio_pack_scope == "v0"
@@ -1119,7 +1255,7 @@ test "offline audio host events and settings controls emit exact protocol action
     assert m.drain_actions().contains("audio_pack_download")
 
     // Error state with partial cache shows both Download and Clear; narrow 360px layout renders cleanly
-    m.apply_host_event("audio_pack:error|120|1000|420000|all")
+    send_host_event(mut m, "audio_pack:error|120|1000|420000|all")
     assert m.audio_pack_state == "error"
     assert m.audio_pack_scope == "all"
     let wn = ui.Scene.open<Msg>(512, 360.0, 1400.0)
@@ -1130,25 +1266,26 @@ test "offline audio host events and settings controls emit exact protocol action
     assert find_shown_rect(wn, off_id.child("off_clear_btn")).is_some()
 
     // Unavailable state renders notice without action buttons
-    m.apply_host_event("audio_pack:unavailable|0|0|0|v1")
+    send_host_event(mut m, "audio_pack:unavailable|0|0|0|v1")
     assert m.audio_pack_state == "unavailable"
     wn.pending = .Rebuild(.Msg)
     step_frame(m, mut wn, mut shn)
     assert find_shown_rect(wn, off_id.child("off_dl_btn")).is_none()
 
     // Malformed host events are safely ignored
-    m.apply_host_event("audio_pack:bogus|1|2|3|v1")
-    m.apply_host_event("audio_pack:ready|-1|10|0|v1")
-    m.apply_host_event("audio_pack:ready|1|10|0|v9")
+    send_host_event(mut m, "audio_pack:bogus|1|2|3|v1")
+    send_host_event(mut m, "audio_pack:ready|-1|10|0|v1")
+    send_host_event(mut m, "audio_pack:ready|1|10|0|v9")
     assert m.audio_pack_state == "unavailable"
     assert m.audio_pack_done == 0
 }
 
-test "phrase bridge renders cleanly and advancing leaves cards and attempts untouched" {
+test "ladder rung renders cleanly, steps down spacing, speaks on answer, and leaves cards untouched" {
     let m = AppModel.new(1_767_139_200i64)
     while chiren_core.unlocked_count_script(m.lex, m.state, .Hira) < 18 {
         apply_msg(mut m, .UnlockNextKana)
     }
+    m.state.ladder_clears = 18 // Start at Rung 3 so "Need spacing?" can step down
     let _ = m.drain_actions()
 
     let w = ui.Scene.open<Msg>(512, 360.0, 780.0)
@@ -1157,38 +1294,38 @@ test "phrase bridge renders cleanly and advancing leaves cards and attempts unto
     let footer_id = ui.key("app_root").child("app_frame").child("footer_wrap").child("footer_center").child("footer_inner")
 
     apply_msg(mut m, .StartSession)
-    let found_bridge = false
+    let found_ladder = false
     let safety: u64 = 0
     while m.screen == .Session && safety < 40 {
         safety += 1
         let .Some(sess) = m.session else { break }
         if sess.cursor >= sess.items.len() { break }
         let item = sess.items[sess.cursor].clone()
-        if item.exercise == .PhraseBridge {
-            found_bridge = true
+        if item.exercise == .LadderRung {
+            found_ladder = true
             let cards_before = m.state.cards.len()
             let attempts_before = m.state.attempts.len()
             let reviews_before = m.state.total_reviews
+            let clears_before = m.state.ladder_clears
             let _ = m.drain_actions()
 
-            // Pre-reveal render at 360px
+            // Pre-answer render at 360px with Rung 3 -> click "Need spacing?" -> Rung 2
             step_frame(m, mut w, mut sh)
-            let rev_card_id = shell_id.child("session_body").child("phrase_bridge_body").child("phrase_reveal_card")
-            assert find_shown_rect(w, rev_card_id).is_some()
+            let help_btn_id = shell_id.child("session_body").child("ladder_stage").child("ladder_stage_inner").child("ladder_help_btn")
+            assert find_shown_rect(w, help_btn_id).is_some()
+            click_id(mut m, mut w, mut sh, help_btn_id)
+            assert m.ladder_rung_override == 2u8
 
-            // Tap to reveal plays phrase audio and shows gloss card
-            click_id(mut m, mut w, mut sh, rev_card_id)
-            assert m.phrase_revealed
+            // Answering plays VOICEVOX audio and increments ladder_clears without touching cards/attempts
+            apply_msg(mut m, .ChooseOption { idx: item.correct_option_idx })
             assert has_action_prefix(m.drain_actions(), "speak:")
-            let mean_card_id = shell_id.child("session_body").child("phrase_bridge_body").child("phrase_meaning_card")
-            assert find_shown_rect(w, mean_card_id).is_some()
-
-            // Advance via pinned Continue button; cards, attempts, and total_reviews remain untouched
-            let cont_id = footer_id.child("phrase_continue_btn")
+            step_frame(m, mut w, mut sh)
+            let cont_id = footer_id.child("continue_btn")
             click_id(mut m, mut w, mut sh, cont_id)
             assert m.state.cards.len() == cards_before
             assert m.state.attempts.len() == attempts_before
             assert m.state.total_reviews == reviews_before
+            assert m.state.ladder_clears == clears_before + 1
             break
         }
         // Step past earlier session items
@@ -1197,6 +1334,16 @@ test "phrase bridge renders cleanly and advancing leaves cards and attempts unto
             .SpeakCheck => {
                 apply_msg(mut m, .RevealSpeak)
                 apply_msg(mut m, .SelfGrade { rating: .Good })
+                apply_msg(mut m, .NextItem)
+            }
+            .SilentRead => {
+                apply_msg(mut m, .RevealSilent)
+                apply_msg(mut m, .SelfGrade { rating: .Good })
+                apply_msg(mut m, .NextItem)
+            }
+            .FlashPick => {
+                apply_msg(mut m, .FlashReady)
+                apply_msg(mut m, .ChooseOption { idx: item.correct_option_idx })
                 apply_msg(mut m, .NextItem)
             }
             .KanaBuild => {
@@ -1208,10 +1355,10 @@ test "phrase bridge renders cleanly and advancing leaves cards and attempts unto
                 apply_msg(mut m, .ChooseOption { idx: item.correct_option_idx })
                 apply_msg(mut m, .NextItem)
             }
-            .PhraseBridge => {}
+            .PhraseBridge | .LadderRung => {}
         }
     }
-    assert found_bridge
+    assert found_ladder
 }
 
 test "words library phrases filter shows empty state early and lists readable phrases once unlocked" {
@@ -1270,6 +1417,20 @@ priv fn advance_to_speak_check(mut m: AppModel) -> bool {
                 apply_msg(mut m, .NextItem)
             }
             .PhraseBridge => apply_msg(mut m, .ContinuePhraseBridge),
+            .LadderRung => {
+                apply_msg(mut m, .ChooseOption { idx: item.correct_option_idx })
+                apply_msg(mut m, .NextItem)
+            }
+            .FlashPick => {
+                apply_msg(mut m, .FlashReady)
+                apply_msg(mut m, .ChooseOption { idx: item.correct_option_idx })
+                apply_msg(mut m, .NextItem)
+            }
+            .SilentRead => {
+                apply_msg(mut m, .RevealSilent)
+                apply_msg(mut m, .SelfGrade { rating: .Good })
+                apply_msg(mut m, .NextItem)
+            }
             .AudioPick | .ReadingPick | .MeaningPick => {
                 apply_msg(mut m, .ChooseOption { idx: item.correct_option_idx })
                 apply_msg(mut m, .NextItem)
@@ -1290,7 +1451,7 @@ priv fn action_index(actions: [str], prefix: str) -> i64 {
 test "voice recording UI hides on rec_cap:0 and preserves locked geometry on rec_cap:1" {
     let m = AppModel.new(1_767_139_200i64)
     assert !m.can_record_audio
-    m.apply_host_event("rec_cap:0")
+    send_host_event(mut m, "rec_cap:0")
     assert !m.can_record_audio
     assert advance_to_speak_check(mut m)
     let _ = m.drain_actions()
@@ -1319,7 +1480,7 @@ test "voice recording UI hides on rec_cap:0 and preserves locked geometry on rec
 
     // Enable rec_cap:1 on a fresh SpeakCheck and verify locked stage_kana.y & footer_wrap geometry
     let m1 = AppModel.new(1_767_139_200i64)
-    m1.apply_host_event("rec_cap:1")
+    send_host_event(mut m1, "rec_cap:1")
     assert m1.can_record_audio
     assert advance_to_speak_check(mut m1)
     let _ = m1.drain_actions()
@@ -1336,7 +1497,7 @@ test "voice recording UI hides on rec_cap:0 and preserves locked geometry on rec
     apply_msg(mut m1, .ToggleRecord)
     assert m1.rec_active
     assert has_action_prefix(m1.drain_actions(), "rec_start")
-    m1.apply_host_event("rec_state:recording")
+    send_host_event(mut m1, "rec_state:recording")
     assert m1.rec_active
 
     apply_msg(mut m1, .RevealSpeak)
@@ -1347,8 +1508,8 @@ test "voice recording UI hides on rec_cap:0 and preserves locked geometry on rec
     assert !rev_acts.contains("rec_clear")
 
     // Inject compact pitch & waveform CSV (with unvoiced -1 gaps) and verify Stage 2 renders at 360px & 412px
-    m1.apply_host_event("rec_state:ready")
-    m1.apply_host_event("rec_meta:840|-1,42,50,61,72,68,-1,38,32,28|-1,45,52,65,70,62,-1,40,30,25|0,20,65,92,85,54,12,48,30,8|0,18,60,90,88,60,15,44,28,10")
+    send_host_event(mut m1, "rec_state:ready")
+    send_host_event(mut m1, "rec_meta:840|-1,42,50,61,72,68,-1,38,32,28|-1,45,52,65,70,62,-1,40,30,25|0,20,65,92,85,54,12,48,30,8|0,18,60,90,88,60,15,44,28,10")
     assert m1.rec_has_clip
     assert m1.rec_duration_ms == 840
     assert m1.rec_native_ok
@@ -1397,7 +1558,7 @@ test "voice recording UI hides on rec_cap:0 and preserves locked geometry on rec
 
     // rec_err:no_native_pcm and decode_fail show friendly toast while keeping rec_has_clip intact
     // and anchoring the toast cleanly above footer_wrap (never covering top bar or word_stage).
-    m1.apply_host_event("rec_err:no_native_pcm")
+    send_host_event(mut m1, "rec_err:no_native_pcm")
     assert m1.rec_has_clip
     assert m1.status_toast.is_some()
     w412.pending = .Rebuild(.Msg)
@@ -1410,7 +1571,7 @@ test "voice recording UI hides on rec_cap:0 and preserves locked geometry on rec
     } else {
         assert false
     }
-    m1.apply_host_event("rec_err:decode_fail")
+    send_host_event(mut m1, "rec_err:decode_fail")
     assert m1.rec_has_clip
 
     // Feedback screen retains compare panel when clip exists without moving footer_wrap
@@ -1438,8 +1599,8 @@ test "voice recording UI hides on rec_cap:0 and preserves locked geometry on rec
     assert m1.wave_native.is_empty()
 
     // ExitSession also emits rec_clear and resets clip state
-    m1.apply_host_event("rec_state:ready")
-    m1.apply_host_event("rec_meta:500|50,55||40,60|")
+    send_host_event(mut m1, "rec_state:ready")
+    send_host_event(mut m1, "rec_meta:500|50,55||40,60|")
     assert m1.rec_has_clip
     let _ = m1.drain_actions()
     apply_msg(mut m1, .ExitSession)
@@ -1452,7 +1613,7 @@ test "voice recording UI hides on rec_cap:0 and preserves locked geometry on rec
 
 test "voice recording keyboard shortcuts v, y, a, o emit expected actions without breaking Space/3/Enter/Esc" {
     let m = AppModel.new(1_767_139_200i64)
-    m.apply_host_event("rec_cap:1")
+    send_host_event(mut m, "rec_cap:1")
     assert advance_to_speak_check(mut m)
     let _ = m.drain_actions()
 
@@ -1474,8 +1635,8 @@ test "voice recording keyboard shortcuts v, y, a, o emit expected actions withou
     let _ = m.drain_actions()
 
     // Once clip is ready, y / a / o emit rec_play_you / rec_play_ab: / rec_play_overlap:
-    m.apply_host_event("rec_state:ready")
-    m.apply_host_event("rec_meta:620|40,55,60|42,56,62|20,80,45|22,78,40")
+    send_host_event(mut m, "rec_state:ready")
+    send_host_event(mut m, "rec_meta:620|40,55,60|42,56,62|20,80,45|22,78,40")
     w.pending = .Rebuild(.Msg)
     step_frame(m, mut w, mut sh)
 
@@ -1495,4 +1656,150 @@ test "voice recording keyboard shortcuts v, y, a, o emit expected actions withou
     let _ = m.drain_actions()
     press_key(mut m, mut w, mut sh, .Escape)
     assert m.screen == .Home
+}
+
+test "host lifecycle events emit structured std.Log records captured by std.Log.Sim" {
+    provide { std.Log.Sim } {
+        let m = AppModel.new(1_767_139_200i64)
+        let _ = m.drain_actions()
+
+        // 1. Corrupt hydrate falls back cleanly and emits a Warn event
+        m.hydrate("{not valid json")
+        let h_fallback = std.sim.Log.drain()
+        assert h_fallback.len() == 1
+        assert h_fallback[0].level == .Warn
+        assert h_fallback[0].msg == "state hydrate fallback"
+
+        // 2. Valid hydrate emits an Info event
+        m.state.total_reviews = 9
+        let valid_json = chiren_core.encode_state(m.state)
+        m.hydrate(valid_json)
+        let h_ok = std.sim.Log.drain()
+        assert h_ok.len() == 1
+        assert h_ok[0].level == .Info
+        assert h_ok[0].msg == "state hydrated"
+
+        // 3. Invalid & valid backup imports, audio_pack error, malformed audio_pack, and rec_err
+        m.apply_host_event("import_json:{bad")
+        m.apply_host_event("import_json:${valid_json}")
+        m.apply_host_event("audio_pack:error|12|100|4096|v1")
+        m.apply_host_event("audio_pack:bogus|0|0|0|v1")
+        m.apply_host_event("rec_err:decode_fail")
+
+        let events = std.sim.Log.events()
+        assert events.len() == 5
+        assert events[0].level == .Warn && events[0].msg == "backup import rejected"
+        assert events[1].level == .Info && events[1].msg == "backup imported"
+        assert events[2].level == .Warn && events[2].msg == "audio pack error"
+        assert events[3].level == .Warn && events[3].msg == "audio pack malformed event"
+        assert events[4].level == .Warn && events[4].msg == "recording host error"
+        std.sim.Log.clear()
+        assert std.sim.Log.len() == 0
+    }
+}
+
+test "reading-first FlashPick, SilentRead, and SpeedRush behave with zero entry autoplay" {
+    let m = AppModel.new(1_767_139_200i64)
+    m.state.settings.session_length = 12
+    let _ = m.drain_actions()
+    let w = ui.Scene.open<Msg>(512, 412.0, 915.0)
+    let sh = ui.FakeShell {}
+
+    apply_msg(mut m, .StartSession)
+    let _ = m.drain_actions()
+    let saw_flash = false
+    let saw_silent = false
+    let safety: u64 = 0
+    while m.screen == .Session && m.rush_stage == 0 && safety < 40 {
+        safety += 1
+        let .Some(sess) = m.session else { break }
+        if sess.cursor >= sess.items.len() { break }
+        let item = sess.items[sess.cursor].clone()
+        match item.exercise {
+            .FlashPick => {
+                saw_flash = true
+                assert m.flash_visible
+                assert !m.pending_timers.is_empty()
+                // Replay increments flash_replays and caps correct answer at Hard
+                apply_msg(mut m, .FlashReady)
+                assert !m.flash_visible
+                step_frame(m, mut w, mut sh)
+                apply_msg(mut m, .FlashReplay)
+                assert m.flash_replays == 1u8
+                assert m.flash_visible
+                apply_msg(mut m, .FlashHide { token: m.flash_token })
+                assert !m.flash_visible
+                let _ = m.drain_actions()
+                apply_msg(mut m, .ChooseOption { idx: item.correct_option_idx })
+                assert has_action_prefix(m.drain_actions(), "speak:")
+                if m.feedback is .Some(fb) {
+                    assert fb.correct
+                    assert fb.rating == .Hard
+                }
+                apply_msg(mut m, .NextItem)
+                let _ = m.drain_actions()
+            }
+            .SilentRead => {
+                saw_silent = true
+                assert !m.silent_revealed
+                send_host_event(mut m, "clock_ms:${m.now_ms + 900}")
+                apply_msg(mut m, .RevealSilent)
+                assert m.silent_revealed
+                assert m.silent_read_ms >= 900
+                let _ = m.drain_actions()
+                step_frame(m, mut w, mut sh)
+                apply_msg(mut m, .SelfGrade { rating: .Good })
+                assert m.feedback.is_some()
+                apply_msg(mut m, .NextItem)
+                let _ = m.drain_actions()
+            }
+            .SpeakCheck => {
+                apply_msg(mut m, .RevealSpeak)
+                apply_msg(mut m, .SelfGrade { rating: .Good })
+                apply_msg(mut m, .NextItem)
+                let _ = m.drain_actions()
+            }
+            .KanaBuild => {
+                apply_msg(mut m, .TapBuildTile { tile_idx: 0 })
+                apply_msg(mut m, .SubmitBuild)
+                apply_msg(mut m, .NextItem)
+                let _ = m.drain_actions()
+            }
+            .KanaMeet => {
+                apply_msg(mut m, .CompleteMeet)
+                let _ = m.drain_actions()
+            }
+            _ => {
+                apply_msg(mut m, .ChooseOption { idx: item.correct_option_idx })
+                apply_msg(mut m, .NextItem)
+                let _ = m.drain_actions()
+            }
+        }
+    }
+    assert saw_flash
+    assert saw_silent
+    assert m.rush_stage == 1
+    let cards_before = m.state.cards.len()
+    step_frame(m, mut w, mut sh)
+
+    // Start Rush, answer item 0 correctly, advance via RushNext, then expire via RushTick
+    apply_msg(mut m, .StartRush)
+    assert m.rush_stage == 2
+    assert m.flash_visible
+    apply_msg(mut m, .FlashReady)
+    assert !m.flash_visible
+    step_frame(m, mut w, mut sh)
+    let r_corr = if m.session is .Some(rs) { rs.rush_items[0].correct_option_idx } else { 0u64 }
+    apply_msg(mut m, .RushChoose { idx: r_corr })
+    assert m.rush_stage == 3
+    assert m.rush_score == 1
+    assert m.state.rush_best_score == 1
+    assert m.state.cards.len() == cards_before
+    apply_msg(mut m, .RushNext { token: m.rush_token })
+    assert m.rush_stage == 2
+    m.rush_remaining_ms = 500u64
+    apply_msg(mut m, .RushTick { token: m.rush_token })
+    assert m.screen == .Summary
+    assert m.rush_stage == 0
+    step_frame(m, mut w, mut sh)
 }

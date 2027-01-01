@@ -9,11 +9,11 @@ priv const BASE_TS: i64 = 1_700_000_000
 // 1. Unit Tests
 // ============================================================================
 
-test "lexicon loads 1975 clean-room words, 234 units, and 60 bridging phrases with full DAG integrity" {
+test "lexicon loads 1975 clean-room words, 234 units, and 260 graded Ladder phrases with full DAG integrity" {
     let lex = build_lexicon()
     assert lex.words.len() == 1975
     assert lex.units.len() == 234
-    assert lex.phrases.len() == 60
+    assert lex.phrases.len() == 260
     assert hira_seed_word_count(lex) == 23
     assert kata_seed_word_count(lex) == 13
     let hira_words: u64 = 0
@@ -34,7 +34,7 @@ test "lexicon loads 1975 clean-room words, 234 units, and 60 bridging phrases wi
     // Verify prereq_ids and twin_ids resolve and form an acyclic DAG
     for u in lex.units {
         for pid in u.prereq_ids {
-            assert pid != u.id
+            std.test.assert_ne("unit must not depend on itself", pid, u.id)
             assert lex.find_unit_by_id(pid).is_some()
         }
         if u.twin_id is .Some(tid) {
@@ -61,14 +61,20 @@ test "lexicon loads 1975 clean-room words, 234 units, and 60 bridging phrases wi
     }
     assert resolved.len() == lex.units.len()
 
-    // Verify bridging phrases parse cleanly; "を" stays out of UNITS_TSV
+    // Verify graded Ladder phrases parse cleanly with byte-for-byte chunks; "を" stays out of UNITS_TSV
     assert lex.find_unit("を").is_none()
+    let seen_pkana: Set<str> = Set.new()
     for p in lex.phrases {
-        assert p.id >= 2001 && p.id <= 2060
-        assert p.script == "h" || p.script == "m"
+        assert p.id >= 2001 && p.id <= 2260
+        assert p.script == "h" || p.script == "k" || p.script == "m"
         assert !p.kana.is_empty()
         assert !p.gloss.is_empty()
         assert !p.units.is_empty()
+        assert !p.chunks.is_empty()
+        assert !seen_pkana.contains(p.kana)
+        seen_pkana.insert(p.kana.clone())
+        let rebuilt = p.chunks.replace("|", "").replace("*", "")
+        assert rebuilt == p.kana
         for u in p.units {
             assert u == "を" || lex.find_unit(u).is_some()
         }
@@ -127,12 +133,17 @@ test "katakana seed unlocks 13 immediately pickable real loanwords" {
 
 test "fsrs6 reference math and intervals" {
     let c0 = fresh_card(1, .Read, BASE_TS)
-    assert retrievability(c0, BASE_TS) == 0.0
+    std.test.assert_close("new card retrievability", retrievability(c0, BASE_TS), 0.0, 1.0e-12)
 
     let (c_again, iv_a) = review_card(c0.clone(), .Again, BASE_TS, DEFAULT_RETENTION)
     let (c_hard, iv_h) = review_card(c0.clone(), .Hard, BASE_TS, DEFAULT_RETENTION)
     let (c_good, iv_g) = review_card(c0.clone(), .Good, BASE_TS, DEFAULT_RETENTION)
     let (c_easy, iv_e) = review_card(c0.clone(), .Easy, BASE_TS, DEFAULT_RETENTION)
+
+    std.test.assert_close("fsrs6 initial stability Again", c_again.stability, 0.212, 1.0e-9)
+    std.test.assert_close("fsrs6 initial stability Hard", c_hard.stability, 1.2931, 1.0e-9)
+    std.test.assert_close("fsrs6 initial stability Good", c_good.stability, 2.3065, 1.0e-9)
+    std.test.assert_close("fsrs6 initial stability Easy", c_easy.stability, 8.2956, 1.0e-9)
 
     assert c_again.state == CARD_STATE_REVIEW
     assert c_easy.stability > c_good.stability
@@ -163,6 +174,7 @@ test "diff_words produces calm taxonomy-aware teaching rules" {
     let w_kitte = test_word(2, "きって", "stamp")
     let d_sok = diff_words(w_kite, w_kitte)
     assert d_sok.headline == "Watch the small っ pause."
+    std.test.assert_contains("sokuon diff mentions small tsu", d_sok.headline, "っ")
 
     let w_oba = test_word(3, "おばさん", "aunt")
     let w_obaa = test_word(4, "おばあさん", "grandmother")
@@ -220,23 +232,39 @@ test "session composes real-word drills and handles speak_check self-grading and
     assert meet_fb.correct
     assert !meet_fb.counted_as_review
 
-    // Answer every drill item, exercising AudioPick, KanaBuild, and SpeakCheck
-    // Every session item must be strictly KanaMeet, AudioPick, KanaBuild, or SpeakCheck
+    // Answer every drill item, exercising reading-first (FlashPick, SilentRead, SpeakCheck) + AudioPick + KanaBuild
     let saw_audio: bool = false
     let saw_build: bool = false
     let saw_speak: bool = false
+    let saw_flash: bool = false
+    let saw_silent: bool = false
     for i in 1u64..sess.items.len() {
         let item = sess.items[i].clone()
-        assert item.exercise != .KanaMeet
-        assert item.exercise != .MeaningPick
-        assert item.exercise != .ReadingPick
-        assert item.exercise == .AudioPick || item.exercise == .KanaBuild || item.exercise == .SpeakCheck
+        std.test.assert_ne("no KanaMeet after slot 0", item.exercise, .KanaMeet)
+        std.test.assert_ne("no MeaningPick in session", item.exercise, .MeaningPick)
+        std.test.assert_ne("no ReadingPick in session", item.exercise, .ReadingPick)
+        assert item.exercise == .AudioPick
+            || item.exercise == .KanaBuild
+            || item.exercise == .SpeakCheck
+            || item.exercise == .FlashPick
+            || item.exercise == .SilentRead
+            || item.exercise == .LadderRung
         assert item.units.len() >= 2
         if item.exercise == .SpeakCheck {
             saw_speak = true
             let fb = submit_answer(lex, mut state, item, 0, .Some(.Good), 1500, BASE_TS + DAY_SECS)
             assert fb.correct
             assert fb.rating == .Good
+        } else if item.exercise == .SilentRead {
+            saw_silent = true
+            let fb = submit_answer(lex, mut state, item, 0, .Some(.Good), 1100, BASE_TS + DAY_SECS)
+            assert fb.correct
+            assert fb.rating == .Good
+        } else if item.exercise == .FlashPick {
+            saw_flash = true
+            assert item.flash_ms > 0
+            let fb = submit_answer(lex, mut state, item, item.correct_option_idx, .None, 1400, BASE_TS + DAY_SECS)
+            assert fb.correct
         } else if item.exercise == .KanaBuild {
             saw_build = true
             assert item.tiles.len() >= item.units.len()
@@ -252,6 +280,8 @@ test "session composes real-word drills and handles speak_check self-grading and
     assert saw_audio
     assert saw_build
     assert saw_speak
+    assert saw_flash
+    assert saw_silent
     assert state.streak_days == 1
     assert state.total_reviews >= 10
     let summary = stats_summary(lex, state, BASE_TS + DAY_SECS)
@@ -294,7 +324,13 @@ test "start_session routes legacy due cards cleanly and never emits MeaningPick 
     for item in sess.items {
         assert item.exercise != .MeaningPick
         assert item.exercise != .ReadingPick
-        assert item.exercise == .KanaMeet || item.exercise == .AudioPick || item.exercise == .KanaBuild || item.exercise == .SpeakCheck
+        assert item.exercise == .KanaMeet
+            || item.exercise == .AudioPick
+            || item.exercise == .KanaBuild
+            || item.exercise == .SpeakCheck
+            || item.exercise == .FlashPick
+            || item.exercise == .SilentRead
+            || item.exercise == .LadderRung
         if item.is_graded {
             if item.word_id == w_listen {
                 assert item.exercise == .AudioPick
@@ -303,7 +339,7 @@ test "start_session routes legacy due cards cleanly and never emits MeaningPick 
                 assert item.exercise == .AudioPick
                 saw_meaning_routed = true
             } else if item.word_id == w_read {
-                assert item.exercise == .KanaBuild
+                assert item.exercise == .FlashPick
                 saw_read_routed = true
             } else if item.word_id == w_speak {
                 assert item.exercise == .SpeakCheck
@@ -326,6 +362,7 @@ test "json codec round-trips full learner state and recovers safely from corrupt
 
     let encoded = encode_state(state)
     assert !encoded.is_empty()
+    std.test.assert_contains("encoded state carries version 1", encoded, "\"version\":1")
     let decoded = decode_state(encoded, BASE_TS + 999, 1)
     assert decoded.version == state.version
     assert decoded.unlock_order == state.unlock_order
@@ -509,8 +546,11 @@ test "kana_build tiles, submit_build_answer confusions, quiet mode, and session 
     let saw_build = false
     let saw_audio = false
     for item in sess.items {
-        assert item.exercise != .SpeakCheck
-        assert item.exercise == .AudioPick || item.exercise == .KanaBuild
+        std.test.assert_ne("quiet mode must exclude SpeakCheck", item.exercise, .SpeakCheck)
+        assert item.exercise == .AudioPick
+            || item.exercise == .KanaBuild
+            || item.exercise == .FlashPick
+            || item.exercise == .SilentRead
         assert !seen_ids.contains(item.word_id)
         seen_ids.insert(item.word_id)
         if item.exercise == .KanaBuild {
@@ -827,7 +867,7 @@ test "words with 7 or more mora never receive KanaBuild in normal or quiet sessi
     let sess_normal = start_session(lex, mut state, BASE_TS + 300 * DAY_SECS, 505)
     for item in sess_normal.items {
         if item.is_graded && item.units.len() >= 7 {
-            assert item.exercise != .KanaBuild
+            std.test.assert_ne("7+ mora word must not use KanaBuild", item.exercise, .KanaBuild)
         }
     }
 
@@ -835,19 +875,19 @@ test "words with 7 or more mora never receive KanaBuild in normal or quiet sessi
     let sess_quiet = start_session(lex, mut state, BASE_TS + 300 * DAY_SECS, 606)
     for item in sess_quiet.items {
         if item.is_graded && item.units.len() >= 7 {
-            assert item.exercise != .KanaBuild
-            assert item.exercise != .SpeakCheck
+            std.test.assert_ne("7+ mora quiet word must not use KanaBuild", item.exercise, .KanaBuild)
+            std.test.assert_ne("7+ mora quiet word must not use SpeakCheck", item.exercise, .SpeakCheck)
         }
     }
 }
 
-test "bridging phrases gate on threshold and を via お and never mutate learner state" {
+test "offline 4-rung Ladder gates on threshold, を via お, katakana script, and never mutates FSRS cards" {
     let lex = build_lexicon()
     let early = LearnerState.new(BASE_TS, 1)
     assert list_readable_phrases(lex, early).is_empty()
     let early_sess = start_session(lex, mut early, BASE_TS + DAY_SECS, 11)
     for item in early_sess.items {
-        assert item.exercise != .PhraseBridge
+        std.test.assert_ne("early session must not schedule LadderRung", item.exercise, .LadderRung)
     }
 
     // Unlock enough Hiragana units to cross 15 and include お + み/ず/の/む
@@ -860,7 +900,7 @@ test "bridging phrases gate on threshold and を via お and never mutate learne
     assert unlocked_count_script(lex, state, .Hira) == 15
 
     let readable = list_readable_phrases(lex, state)
-    assert !readable.is_empty()
+    assert readable.len() >= 3
     // Ensure a "を" phrase is readable while "お" is unlocked, and locked if "お" is removed
     let saw_wo = false
     for p in readable {
@@ -874,30 +914,31 @@ test "bridging phrases gate on threshold and を via お and never mutate learne
     }
     assert saw_wo
 
-    // Ensure mixed "m" phrase stays locked when include_katakana is false
+    // Ensure mixed "m" and pure kata "k" phrases stay locked when include_katakana is false
     let kata_state = state.clone()
     kata_state.settings.include_katakana = false
     for p in list_readable_phrases(lex, kata_state) {
         assert p.script == "h"
     }
 
-    // Session appends 1 non-graded .PhraseBridge at the end
+    // Session appends ungraded .LadderRung items at the end
     let sess = start_session(lex, mut state, BASE_TS + 2 * DAY_SECS, 404)
     let last = sess.items[sess.items.len() - 1].clone()
-    assert last.exercise == .PhraseBridge
+    assert last.exercise == .LadderRung
     assert !last.is_graded
     assert last.skill == .Read
-    assert last.word_id >= 2001 && last.word_id <= 2060
-    if last.units.contains("を") {
-        assert !last.meet_rule.is_empty()
-    }
+    assert last.word_id >= 2001 && last.word_id <= 2260
+    assert last.options.len() == 3
+    assert !last.ladder_pieces.is_empty()
+    assert last.ladder_rung >= 1 && last.ladder_rung <= 4
 
     let before_cards = state.cards.len()
     let before_attempts = state.attempts.len()
     let before_reviews = state.total_reviews
     let before_streak = state.streak_days
     let before_units = state.units.len()
-    let fb = submit_answer(lex, mut state, last, 0, .None, 2000, BASE_TS + 2 * DAY_SECS)
+    let before_clears = state.ladder_clears
+    let fb = submit_answer(lex, mut state, last, last.correct_option_idx, .None, 2000, BASE_TS + 2 * DAY_SECS)
     assert fb.correct
     assert !fb.counted_as_review
     assert state.cards.len() == before_cards
@@ -905,14 +946,7 @@ test "bridging phrases gate on threshold and を via お and never mutate learne
     assert state.total_reviews == before_reviews
     assert state.streak_days == before_streak
     assert state.units.len() == before_units
-
-    let fb2 = submit_build_answer(lex, mut state, last, [], 2000, BASE_TS + 2 * DAY_SECS)
-    assert !fb2.counted_as_review
-    assert state.cards.len() == before_cards
-    assert state.attempts.len() == before_attempts
-    assert state.total_reviews == before_reviews
-    assert state.streak_days == before_streak
-    assert state.units.len() == before_units
+    assert state.ladder_clears == before_clears + 1
 }
 
 // ============================================================================
@@ -986,6 +1020,7 @@ test "property: review-vs-exposure gating and deterministic replay invariance" {
                 .SpeakCheck => .Speak,
                 .KanaMeet => .Read,
                 .PhraseBridge => .Read,
+                .FlashPick | .SilentRead | .LadderRung => .Read,
             }
             let is_graded = t.pick(4) != 0
             let item = SessionItem {
@@ -1117,11 +1152,18 @@ test "property: sessions never build single-kana quizzes and always rotate optio
             if item.exercise == .KanaMeet {
                 // Single kana allowed ONLY in KanaMeet, and must show real words
                 if item.is_graded || item.meet_words.is_empty() { return false }
-            } else if item.exercise == .PhraseBridge {
-                // Bridging phrases are non-graded multi-mora exposures
+            } else if item.exercise == .PhraseBridge || item.exercise == .LadderRung {
+                // Bridging phrases and Ladder rungs are non-graded multi-mora exposures
                 if item.is_graded || item.units.len() < 2 { return false }
             } else {
-                if item.exercise != .AudioPick && item.exercise != .KanaBuild && item.exercise != .SpeakCheck { return false }
+                if item.exercise != .AudioPick
+                    && item.exercise != .KanaBuild
+                    && item.exercise != .SpeakCheck
+                    && item.exercise != .FlashPick
+                    && item.exercise != .SilentRead
+                {
+                    return false
+                }
                 // Every quiz/drill item MUST be a real word (>= 2 mora)
                 if item.units.len() < 2 { return false }
                 // Pick options must use a different font than the prompt
@@ -1271,4 +1313,121 @@ test "model check: fsrs6 daily review cap and bounds across all reachable states
         max_states: .Some(600),
         max_depth: .Some(8),
     })
+}
+
+test "flash_exposure_ms scales down strictly across scaffold levels and clamps bounds" {
+    let s0 = flash_exposure_ms(3, 600.0, 0)
+    let s1 = flash_exposure_ms(3, 600.0, 1)
+    let s2 = flash_exposure_ms(3, 600.0, 2)
+    let s3 = flash_exposure_ms(3, 600.0, 3)
+    let s4 = flash_exposure_ms(3, 600.0, 4)
+    assert s0 > s1 && s1 > s2 && s2 > s3 && s3 > s4
+    assert flash_exposure_ms(1, 50.0, 0) == 1200
+    assert flash_exposure_ms(10, 2000.0, 0) == 4500
+    assert flash_exposure_ms(1, 50.0, 4) == 420
+    assert flash_exposure_ms(10, 2000.0, 4) == 1600
+}
+
+test "render_ladder_chunks renders all 4 rungs accurately" {
+    let kana = "でんしゃにのってえきでおりる"
+    let chunks = "でんしゃ*に|のって|えき*で|おりる"
+
+    let r1 = render_ladder_chunks(kana, chunks, 1)
+    let r1_spaces: u64 = 0
+    let r1_particles: u64 = 0
+    for pc in r1 {
+        if pc.space_after { r1_spaces += 1 }
+        if pc.is_particle { r1_particles += 1 }
+    }
+    assert r1_spaces == 3
+    assert r1_particles == 2
+
+    let r2 = render_ladder_chunks(kana, chunks, 2)
+    let r2_spaces: u64 = 0
+    let r2_particles: u64 = 0
+    for pc in r2 {
+        if pc.space_after { r2_spaces += 1 }
+        if pc.is_particle { r2_particles += 1 }
+    }
+    assert r2_spaces >= 1 && r2_spaces < r1_spaces
+    assert r2_particles == 2
+
+    let r3 = render_ladder_chunks(kana, chunks, 3)
+    let r3_spaces: u64 = 0
+    let r3_particles: u64 = 0
+    for pc in r3 {
+        if pc.space_after { r3_spaces += 1 }
+        if pc.is_particle { r3_particles += 1 }
+    }
+    assert r3_spaces == 0
+    assert r3_particles == 2
+
+    let r4 = render_ladder_chunks(kana, chunks, 4)
+    assert r4.len() == 1
+    assert r4[0].text == kana
+    assert !r4[0].is_particle
+    assert !r4[0].space_after
+}
+
+test "reading-first session ratio exceeds 60 pct in normal and quiet mode and builds rush_items" {
+    let lex = build_lexicon()
+    let st = LearnerState.new(BASE_TS, 1)
+    st.settings.session_length = 16
+    let sess = start_session(lex, mut st, BASE_TS + DAY_SECS, 707)
+    let read_first: u64 = 0
+    let total_drills: u64 = 0
+    for it in sess.items {
+        if !it.is_graded { continue }
+        total_drills += 1
+        if it.exercise == .FlashPick || it.exercise == .SilentRead || it.exercise == .SpeakCheck {
+            read_first += 1
+        }
+    }
+    assert total_drills >= 12
+    assert read_first * 100 >= total_drills * 60
+    assert !sess.rush_items.is_empty() && sess.rush_items.len() <= 20
+    for ri in 0u64..sess.rush_items.len() {
+        assert !sess.rush_items[ri].is_graded
+        if ri > 0 {
+            assert sess.rush_items[ri].units[0] != sess.rush_items[ri - 1].units[0]
+        }
+    }
+
+    let cards_before = st.cards.len()
+    let is_best = record_rush_result(lex, mut st, sess.rush_items[0].clone(), true, 1000, 7)
+    assert is_best
+    assert st.rush_best_score == 7
+    assert st.cards.len() == cards_before
+
+    // Quiet mode also stays >= 60% read-first with zero SpeakCheck
+    st.settings.quiet_mode = true
+    let qsess = start_session(lex, mut st, BASE_TS + 2 * DAY_SECS, 808)
+    let q_read: u64 = 0
+    let q_total: u64 = 0
+    for it in qsess.items {
+        if !it.is_graded { continue }
+        std.test.assert_ne("quiet mode must not emit SpeakCheck", it.exercise, .SpeakCheck)
+        q_total += 1
+        if it.exercise == .FlashPick || it.exercise == .SilentRead {
+            q_read += 1
+        }
+    }
+    assert q_total >= 12
+    assert q_read * 100 >= q_total * 60
+}
+
+test "legacy v4 json migrates cleanly with reading-first defaults" {
+    let v4_json = """
+        {"version":1,"created_ts":1700000000,"last_active_ts":1700000000,"streak_days":3,"last_session_day":19675,"total_reviews":12,"total_correct":10,"ms_per_mora_hira":600.0,"ms_per_mora_kata":600.0,"unlock_order":["あ","い","か","し","た"],"units":{},"cards":[],"learner_words":[],"attempts":[],"settings":{"dark_mode":true,"include_katakana":false,"tts_rate":0.95,"session_length":12,"sound_effects":true,"voice_mode":2,"audio_repeat_mode":0,"quiet_mode":false,"daily_goal":12,"kanji_after_answer":true},"unlocks_today_day":19675,"unlocks_today_count":0,"last_unlock_ts":1700000000,"pending_meets":[],"tz_offset_secs":32400,"today_day":19675,"today_reviews":4}
+        """
+    let dec = try_decode_state(v4_json)
+    let .Some(st) = dec else {
+        assert false
+        return
+    }
+    assert st.settings.kanji_after_answer
+    assert st.settings.enable_speed_rush
+    assert st.ladder_clears == 0
+    assert st.rush_best_score == 0
+    assert st.tz_offset_secs == 32400
 }

@@ -14,7 +14,7 @@ Every change must preserve these five pedagogy invariants (verified by `core/ver
 2. **Never build a single-kana quiz.** Single kana appear only in the brief, ungraded `KanaMeet` warm-up paired with 3 real words (Start / Middle / End positions).
 3. **Real words from Lesson 1.** Each unlock maximizes newly readable real-word yield (with row and visual-confusable clash penalties).
 4. **Defeat guessing.** Multiple-choice distractors are real readable words sharing the target's starting kana and differing in the middle or end. Options shuffle, 5 Japanese fonts rotate, and `"None of these"` activates once the pool reaches 18+ words.
-5. **Clean-room & local-first.** All vocabulary in `core/lexicon.blood` (`1,975` words + `60` bridging phrases) is original, everyday modern Japanese — never copy Kanjium, JMdict, or proprietary corpora. Core learning never requires cloud API keys or backend services.
+5. **Clean-room & local-first.** All vocabulary in `core/lexicon.blood` (`1,975` words + `260` graded 4-rung Ladder phrases) is original, everyday modern Japanese — never copy Kanjium, JMdict, or proprietary corpora. Core learning never requires cloud API keys or backend services.
 
 ---
 
@@ -22,7 +22,7 @@ Every change must preserve these five pedagogy invariants (verified by `core/ver
 
 | Path | Package / Role |
 | --- | --- |
-| `core/` | `chiren_core` — Pure Blood (`caps: []`) engine: `types`, `lexicon`, `srs` (FSRS-6), `unlock` (yield planner & empirical Bayes fluency), `distractors`, `session`, `codec`, `bench`, `verify_tests`. |
+| `core/` | `chiren_core` — Pure Blood (`caps: []`) engine: `types`, `lexicon`, `ladder` (4-rung bunsetsu/particle renderer), `srs` (FSRS-6 + `flash_exposure_ms`), `unlock` (yield planner & empirical Bayes fluency), `distractors`, `session` (reading-first composer + Speed Rush), `codec`, `bench`, `verify_tests`. |
 | `ui/` | `chiren_ui` — Platform-neutral Blood `pkg/ui` screens & reducer: `theme` (Instrument Dark/Light), `model`, `view`, `words` (`All \| Hira \| Kata \| Weak \| Phrases`), `constellation`, `ui_tests`. |
 | `web/` | `chiren_web` — Zero-import WASM32 cdylib (`frame.blood`), JS host bridge (`app.js`, `audio-compare.js`, `host/*`), Service Worker (`sw.js`), PWA manifest, icons, and pre-generated 2-voice VOICEVOX MP3 pack (`web/audio/`). |
 | `desktop/` | `chiren_desktop` — Native macOS `AppKit + Metal + CoreText` shell (`main.blood`) reusing `chiren_ui` directly, playing bundled MP3s via `afplay` with `say -v Kyoko` fallback. |
@@ -36,8 +36,9 @@ Every change must preserve these five pedagogy invariants (verified by `core/ver
 ## Key Engineering Invariants
 
 - **Zero WASM imports:** `chiren_core` declares `caps: []`, and CI + Pages + Release workflows verify `web/surface.wasm` has `0` WASM import entries.
-- **Forward-safe state persistence (`core/codec.blood`):** `STATE_VERSION` stays `1`; `try_decode_state` cascades current → `LegacyLearnerStateV3` → `V2` → `V1` and validates `unlock_order` and settings bounds via `sanitize_state`. Keep new `LearnerState` / `Settings` fields backward-compatible with legacy decoders and defaults.
-- **Bridging phrase isolation:** `PHRASES_TSV` parses into `Lexicon.phrases` (separate from `lex.words`). Particle `を` stays out of `UNITS_TSV` so it never enters single-word distractor pools or phantom `UnitState` entries. `Exercise.PhraseBridge` is ungraded and early-returns before mutating `cards`, `attempts`, `units`, or `streak_days`.
+- **Forward-safe state persistence (`core/codec.blood`):** `STATE_VERSION` stays `1`; `try_decode_state` cascades current → `LegacyLearnerStateV4` → `V3` → `V2` → `V1` and validates `unlock_order` and settings bounds via `sanitize_state`. Keep new `LearnerState` / `Settings` fields backward-compatible with legacy decoders and defaults.
+- **Ladder & bridging phrase isolation:** `PHRASES_TSV` (`260` phrases with 8th `chunks` column using `|` bunsetsu and `*` particle markers) parses into `Lexicon.phrases` (separate from `lex.words`). Particle `を` stays out of `UNITS_TSV` so it never enters single-word distractor pools or phantom `UnitState` entries. `Exercise.LadderRung` and `Exercise.PhraseBridge` never mutate `cards`, `attempts`, `units`, or `streak_days` (`LadderRung` updates only `ladder_clears` and gentle `ms_per_mora`).
+- **Reading-first autoplay invariant:** `FlashPick`, `SilentRead`, `SpeakCheck`, `LadderRung`, and `PhraseBridge` NEVER autoplay audio on entry; `AudioPick`, `KanaBuild`, and `KanaMeet` autoplay. Native `ui.Cmds.after(std.time.millis(...))` drives `FlashHide`, `RushTick`, and `RushNext` identically on WebAssembly and macOS Desktop.
 - **Host action ↔ event protocol (`web/app.js` ↔ `ui/model.blood` ↔ `desktop/main.blood`):**
   - Actions drained synchronously via `take_host_actions` so audio starts inside the user-gesture stack: `speak:<tenths>:<kana>`, `speak_stop`, `voice_mode:<0..3>`, `audio_repeat:<0..2>`, `preload:<tab-joined>`, `sfx:<kind>`, `save:<json>`, `export_state:<json>`, `import_state`, `theme:<light|dark>`, `listen_start`/`listen_stop`, `rec_*`, `audio_pack_download|cancel|clear|status`.
   - Async events sent back via `push_host_event`: `audio_pack:<state>|<done>|<total>|<bytes>|<scope>` (`idle|downloading|ready|bundled|error|unavailable`, `v0|v1|all`), `rec_*`, `import_json:<json>`, `telemetry:...`.
@@ -71,7 +72,7 @@ bash -n scripts/build-web.sh scripts/build-desktop.sh scripts/bundle-macos-app.s
 # Build artifacts (gitignored)
 ./scripts/build-web.sh                # web/surface.wasm (requires llvm@22 + lld@22 for --release LTO)
 ./scripts/build-desktop.sh            # dist/chiren (macOS arm64)
-./scripts/bundle-macos-app.sh         # dist/ChiRen.app (~33 MB, includes 4,538 MP3s)
+./scripts/bundle-macos-app.sh         # dist/ChiRen.app (~36 MB, includes 4,926 MP3s)
 
 # Local preview server
 python3 scripts/serve-web.py          # http://127.0.0.1:4173

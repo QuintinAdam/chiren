@@ -1,0 +1,330 @@
+namespace chiren_core
+
+// Offline 4-rung sentence & phrase reading ladder:
+//   Rung 1: spaced by bunsetsu, particles highlighted
+//   Rung 2: merged ~6-mora phrase chunks (fewer gaps, tail < 3 mora folds into previous), particles highlighted
+//   Rung 3: no spaces, particles highlighted
+//   Rung 4: no spaces, no highlights (raw wild kana)
+
+pub const LADDER_PHRASE_MORA: u64 = 6
+pub const LADDER_TAIL_MIN_MORA: u64 = 3
+pub const LADDER_OPTIONS_COUNT: u64 = 3
+pub const LADDER_MIN_READABLE_PHRASES: u64 = 3
+
+/// Computes the learner's default Ladder rung (1..4) from cleared ladder items.
+pub fn ladder_rung_for_state(state: LearnerState) -> u8 {
+    if state.ladder_clears >= 30 {
+        4u8
+    } else if state.ladder_clears >= 16 {
+        3u8
+    } else if state.ladder_clears >= 6 {
+        2u8
+    } else {
+        1u8
+    }
+}
+
+priv fn clamp_rung(rung: u8) -> u8 {
+    if rung < 1u8 { 1u8 } else if rung > 4u8 { 4u8 } else { rung }
+}
+
+priv fn parse_bunsetsu_pieces(raw_bunsetsu: str) -> Vec<LadderPiece> {
+    let out: Vec<LadderPiece> = []
+    if raw_bunsetsu.is_empty() { return out }
+    let star_opt: Option<u64> = {
+        let pos = raw_bunsetsu.find("*") catch {
+            std.NotFound => return [LadderPiece { text: raw_bunsetsu.clone(), is_particle: false, space_after: false }],
+        }
+        .Some(pos)
+    }
+    match star_opt {
+        .Some(pos) => {
+            let stem = raw_bunsetsu[0..pos].clone()
+            let particle = raw_bunsetsu[(pos + 1)..].clone()
+            if !stem.is_empty() {
+                out.push(LadderPiece { text: stem, is_particle: false, space_after: false })
+            }
+            if !particle.is_empty() {
+                out.push(LadderPiece { text: particle, is_particle: true, space_after: false })
+            }
+        }
+        .None => {
+            out.push(LadderPiece { text: raw_bunsetsu.clone(), is_particle: false, space_after: false })
+        }
+    }
+    out
+}
+
+priv fn group_mora(pieces: [LadderPiece]) -> u64 {
+    let total: u64 = 0
+    for pc in pieces {
+        total += segment_kana(pc.text).len()
+    }
+    total
+}
+
+priv fn merge_bunsetsu_groups(bunsetsu: Vec<Vec<LadderPiece>>) -> Vec<Vec<LadderPiece>> {
+    let groups: Vec<Vec<LadderPiece>> = []
+    if bunsetsu.is_empty() { return groups }
+    let cur: Vec<LadderPiece> = []
+    for b in bunsetsu {
+        if !cur.is_empty() && group_mora(cur) >= LADDER_PHRASE_MORA {
+            groups.push(move cur)
+            cur = []
+        }
+        for pc in b {
+            cur.push(pc.clone())
+        }
+    }
+    if !cur.is_empty() {
+        groups.push(move cur)
+    }
+    if groups.len() > 1 {
+        let last_idx = groups.len() - 1
+        if group_mora(groups[last_idx]) < LADDER_TAIL_MIN_MORA {
+            let tail = groups[last_idx].clone()
+            groups.truncate(last_idx)
+            let prev_idx = groups.len() - 1
+            for pc in tail {
+                groups[prev_idx].push(pc.clone())
+            }
+        }
+    }
+    groups
+}
+
+/// Renders a chunk-annotated phrase (`|` bunsetsu boundaries, `*` trailing particle marker)
+/// at rung 1..4.
+pub fn render_ladder_chunks(kana: str, chunks: str, rung: u8) -> Vec<LadderPiece> {
+    let r = clamp_rung(rung)
+    if r == 4u8 || chunks.is_empty() {
+        return [LadderPiece { text: kana.clone(), is_particle: false, space_after: false }]
+    }
+
+    let raw_parts = chunks.split("|")
+    let bunsetsu: Vec<Vec<LadderPiece>> = []
+    for part in raw_parts {
+        let p_vec = parse_bunsetsu_pieces(part)
+        if !p_vec.is_empty() {
+            bunsetsu.push(move p_vec)
+        }
+    }
+    if bunsetsu.is_empty() {
+        return [LadderPiece { text: kana.clone(), is_particle: false, space_after: false }]
+    }
+
+    let groups: Vec<Vec<LadderPiece>> = if r == 1u8 {
+        bunsetsu
+    } else if r == 2u8 {
+        merge_bunsetsu_groups(bunsetsu)
+    } else {
+        let flat: Vec<LadderPiece> = []
+        for b in bunsetsu {
+            for pc in b {
+                flat.push(pc.clone())
+            }
+        }
+        [move flat]
+    }
+
+    let out: Vec<LadderPiece> = []
+    let g_count = groups.len()
+    for gi in 0u64..g_count {
+        let grp = groups[gi].clone()
+        let p_count = grp.len()
+        for pi in 0u64..p_count {
+            let pc = grp[pi].clone()
+            let sp = (pi + 1 == p_count) && (gi + 1 < g_count)
+            out.push(LadderPiece {
+                text: pc.text,
+                is_particle: pc.is_particle,
+                space_after: sp,
+            })
+        }
+    }
+    out
+}
+
+/// Renders a `Phrase` at rung 1..4.
+pub fn render_ladder_rung(phrase: Phrase, rung: u8) -> Vec<LadderPiece> {
+    render_ladder_chunks(phrase.kana, phrase.chunks, rung)
+}
+
+priv fn has_unit(units: [str], sym: str) -> bool {
+    for u in units {
+        if u == sym { return true }
+    }
+    false
+}
+
+/// Concise particle pronunciation note for non-phonetic case/topic particles marked with `*`.
+pub fn particle_note_for_chunks(chunks: str, units: [str]) -> str {
+    let notes: Vec<str> = []
+    if chunks.contains("*を") || (chunks.is_empty() && has_unit(units, "を")) {
+        notes.push("を marks the object (o)")
+    }
+    if chunks.contains("*は") || chunks.contains("*のは") {
+        notes.push("は marks the topic (wa)")
+    }
+    if chunks.contains("*へ") {
+        notes.push("へ marks direction (e)")
+    }
+    if notes.is_empty() {
+        ""
+    } else {
+        std.text.join(notes, "  ·  ")
+    }
+}
+
+priv fn gloss_diff(a: str, b: str) -> u64 {
+    let al = a.len()
+    let bl = b.len()
+    if al >= bl { al - bl } else { bl - al }
+}
+
+priv fn pick_ladder_distractors(
+    pool: [Phrase],
+    fallback_pool: [Phrase],
+    target: Phrase,
+    mut rng: std.rand.Rng
+) -> Vec<Phrase> {
+    let target_len = target.gloss.len()
+    let spread: u64 = if target_len / 2 > 8 { target_len / 2 } else { 8 }
+    let cands: Vec<Phrase> = []
+    let seen_gloss: Set<str> = Set.new()
+    seen_gloss.insert(target.gloss.clone())
+
+    for p in pool {
+        if p.id == target.id || p.kana == target.kana { continue }
+        if seen_gloss.contains(p.gloss) { continue }
+        if gloss_diff(p.gloss, target.gloss) <= spread {
+            seen_gloss.insert(p.gloss.clone())
+            cands.push(p.clone())
+        }
+    }
+    if cands.len() < 2 {
+        for p in pool {
+            if p.id == target.id || p.kana == target.kana { continue }
+            if seen_gloss.contains(p.gloss) { continue }
+            seen_gloss.insert(p.gloss.clone())
+            cands.push(p.clone())
+        }
+    }
+    if cands.len() < 2 {
+        for p in fallback_pool {
+            if p.id == target.id || p.kana == target.kana { continue }
+            if seen_gloss.contains(p.gloss) { continue }
+            if gloss_diff(p.gloss, target.gloss) <= spread {
+                seen_gloss.insert(p.gloss.clone())
+                cands.push(p.clone())
+            }
+        }
+    }
+    if cands.len() < 2 {
+        for p in fallback_pool {
+            if p.id == target.id || p.kana == target.kana { continue }
+            if seen_gloss.contains(p.gloss) { continue }
+            seen_gloss.insert(p.gloss.clone())
+            cands.push(p.clone())
+        }
+    }
+
+    let picked: Vec<Phrase> = []
+    let avail = cands
+    while picked.len() < 2 && !avail.is_empty() {
+        let idx = rng.below(avail.len())
+        picked.push(avail[idx].clone())
+        let last = avail.len() - 1
+        if idx < last {
+            avail[idx] = avail[last].clone()
+        }
+        avail.truncate(last)
+    }
+    picked
+}
+
+/// Builds one ungraded 3-option "What does it say?" LadderRung session item.
+pub fn build_ladder_item(
+    lex: Lexicon,
+    state: LearnerState,
+    readable_phrases: [Phrase],
+    target: Phrase,
+    id: u64,
+    rung: u8,
+    mut rng: std.rand.Rng
+) -> SessionItem {
+    let _ = state
+    let r = clamp_rung(rung)
+    let distractors = pick_ladder_distractors(readable_phrases, lex.phrases, target, mut rng)
+    let options: Vec<PickOption> = [
+        PickOption {
+            word_id: .Some(target.id),
+            kana: target.kana.clone(),
+            gloss: target.gloss.clone(),
+            is_none: false,
+        }
+    ]
+    for d in distractors {
+        options.push(PickOption {
+            word_id: .Some(d.id),
+            kana: d.kana.clone(),
+            gloss: d.gloss.clone(),
+            is_none: false,
+        })
+    }
+
+    // Fisher-Yates shuffle options and track correct index
+    let corr_id = target.id
+    let n = options.len()
+    if n > 1 {
+        let i = n
+        loop {
+            if i <= 1 { break }
+            i -= 1
+            let j = rng.below(i + 1)
+            if j != i {
+                let tmp = options[i].clone()
+                options[i] = options[j].clone()
+                options[j] = move tmp
+            }
+        }
+    }
+    let corr_idx: u64 = 0
+    for idx in 0u64..options.len() {
+        if options[idx].word_id is .Some(wid) && wid == corr_id {
+            corr_idx = idx
+            break
+        }
+    }
+
+    let ph_script: Script = if target.script == "k" { .Kata } else { .Hira }
+    let f_idx = rng.below(5u64).to_u8()
+    let opt_f_idx = (f_idx + 1u8 + rng.below(4u64).to_u8()) % 5u8
+    let pieces = render_ladder_rung(target, r)
+    let note = particle_note_for_chunks(target.chunks, target.units)
+
+    SessionItem {
+        id,
+        exercise: .LadderRung,
+        skill: .Read,
+        word_id: target.id,
+        kana: target.kana.clone(),
+        gloss: target.gloss.clone(),
+        units: target.units.clone(),
+        script: ph_script,
+        scaffold_level: 0,
+        font_idx: f_idx,
+        option_font_idx: opt_f_idx,
+        options,
+        correct_option_idx: corr_idx,
+        tiles: [],
+        is_graded: false,
+        meet_symbol: target.kanji.clone(),
+        meet_rule: note,
+        meet_words: [],
+        flash_ms: 0,
+        ladder_rung: r,
+        ladder_pieces: pieces,
+        ladder_chunks: target.chunks.clone(),
+    }
+}

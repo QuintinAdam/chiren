@@ -41,16 +41,8 @@ pub fn local_day_end_ts(ts: i64, tz_offset_secs: i64) -> i64 {
     (local_day_index(ts, tz_offset_secs) + 1) * DAY_SECS - tz_offset_secs + ROLLOVER_OFFSET_SECS
 }
 
-pub fn day_index(ts: i64) -> i64 {
-    local_day_index(ts, 0)
-}
-
 pub fn same_day(a: i64, b: i64) -> bool {
     local_same_day(a, b, 0)
-}
-
-pub fn day_end_ts(ts: i64) -> i64 {
-    local_day_end_ts(ts, 0)
 }
 
 pub fn rating_num(r: Rating) -> u64 {
@@ -247,7 +239,38 @@ pub fn onset_base_ms(exercise: Exercise) -> u64 {
         .KanaBuild => 1400,
         .KanaMeet => 600,
         .PhraseBridge => 600,
+        .FlashPick => 450,
+        .SilentRead => 350,
+        .LadderRung => 800,
     }
+}
+
+/// Adaptive sight-reading flash window (ms) tightening across scaffold_level 0..4.
+pub fn flash_exposure_ms(mora: u64, ms_per_mora: f64, scaffold_level: u8) -> u64 {
+    let m = if mora == 0 { 1 } else { mora }
+    let mult: f64 = match scaffold_level {
+        0 => 1.65,
+        1 => 1.30,
+        2 => 1.05,
+        3 => 0.85,
+        _ => 0.70,
+    }
+    let min_ms: f64 = match scaffold_level {
+        0 => 1200.0,
+        1 => 950.0,
+        2 => 750.0,
+        3 => 550.0,
+        _ => 420.0,
+    }
+    let max_ms: f64 = match scaffold_level {
+        0 => 4500.0,
+        1 => 3600.0,
+        2 => 2800.0,
+        3 => 2200.0,
+        _ => 1600.0,
+    }
+    let raw = 250.0 + (ms_per_mora * m.to_f64() * mult)
+    std.f64.round(std.f64.clamp(raw, min_ms, max_ms)).to_u64()
 }
 
 pub fn expected_ms(exercise: Exercise, mora: u64, ms_per_mora: f64) -> u64 {
@@ -282,7 +305,7 @@ pub fn grade_response(correct: bool, hint_level: u8, actual_ms: u64, expected: u
 pub fn replay_attempts_tz(attempts: [Attempt], tz_offset_secs: i64) -> Vec<Card> {
     let cards: Vec<Card> = []
     for att in attempts {
-        if att.is_exposure || att.exercise == .KanaMeet || att.exercise == .PhraseBridge {
+        if att.is_exposure || att.exercise == .KanaMeet || att.exercise == .PhraseBridge || att.exercise == .LadderRung {
             continue
         }
         let idx_opt = find_card_index(cards, att.word_id, att.skill)

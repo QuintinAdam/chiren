@@ -2222,66 +2222,266 @@ priv const KATA_WORDS_TSV: str = """
 """
 
 priv const PHRASES_TSV: str = """
-2001	h	98	みずをのむ	to drink water	水を飲む	12
-2002	h	97	ほんをよむ	to read a book	本を読む	15
-2003	h	96	えきへいく	to go to the station	駅へ行く	15
-2004	h	96	えきにいく	to go to the station	駅に行く	15
-2005	h	95	いえにかえる	to go home	家に帰る	18
-2006	h	95	あさおきる	to wake up in the morning	朝起きる	18
-2007	h	94	よるねる	to sleep at night	夜寝る	15
-2008	h	95	てをあらう	to wash hands	手を洗う	18
-2009	h	94	まどをあける	to open the window	窓を開ける	22
-2010	h	93	でんきをけす	to turn off the light	電気を消す	25
-2011	h	96	ごはんをたべる	to eat a meal	ご飯を食べる	22
-2012	h	95	おちゃをのむ	to drink tea	お茶を飲む	22
-2013	h	94	あめがふる	it rains	雨が降る	20
-2014	h	93	ゆきがふる	it snows	雪が降る	22
-2015	h	93	かぜがつよい	the wind is strong	風が強い	25
-2016	h	92	きょうはあつい	today is hot	今日は暑い	25
-2017	h	92	きょうはさむい	today is cold	今日は寒い	25
-2018	h	94	おなかがすく	to get hungry	お腹が空く	22
-2019	h	92	のどがかわく	to get thirsty	喉が渇く	22
-2020	h	94	ともだちとあう	to meet a friend	友達と会う	25
-2021	h	94	えいがをみる	to watch a movie	映画を見る	25
-2022	h	93	おんがくをきく	to listen to music	音楽を聞く	25
-2023	h	93	てがみをかく	to write a letter	手紙を書く	22
-2024	h	93	しゃしんをとる	to take a photo	写真を撮る	28
-2025	h	92	りょうりをする	to cook	料理をする	28
-2026	h	92	さんぽにいく	to go for a walk	散歩に行く	28
-2027	h	93	かいものにいく	to go shopping	買い物に行く	25
-2028	h	94	でんしゃにのる	to ride the train	電車に乗る	28
-2029	h	92	えきでおりる	to get off at the station	駅で降りる	25
-2030	h	92	くつをはく	to put on shoes	靴を履く	20
-2031	h	91	ぼうしをかぶる	to put on a hat	帽子をかぶる	25
-2032	h	91	めがねをかける	to wear glasses	眼鏡をかける	25
-2033	h	92	かさをさす	to hold an umbrella	傘をさす	18
-2034	h	92	みちをわたる	to cross the street	道を渡る	20
-2035	h	91	そらをみる	to look at the sky	空を見る	18
-2036	h	91	うみでおよぐ	to swim in the sea	海で泳ぐ	22
-2037	h	92	やまにのぼる	to climb a mountain	山に登る	22
-2038	h	91	はなをかう	to buy flowers	花を買う	18
-2039	h	91	りんごをたべる	to eat an apple	りんごを食べる	22
-2040	h	92	いぬとあそぶ	to play with a dog	犬と遊ぶ	22
-2041	h	92	ねこがねている	the cat is sleeping	猫が寝ている	25
-2042	h	91	とりがないている	a bird is singing	鳥が鳴いている	25
-2043	h	92	なまえをかく	to write one's name	名前を書く	20
-2044	h	92	じかんがない	there is no time	時間がない	25
-2045	h	93	にほんごをまなぶ	to study Japanese	日本語を学ぶ	28
-2046	m	98	コーヒーをのむ	to drink coffee	コーヒーを飲む	20
-2047	m	97	バスにのる	to get on the bus	バスに乗る	20
-2048	m	96	パンをたべる	to eat bread	パンを食べる	20
-2049	m	95	テレビをみる	to watch TV	テレビを見る	20
-2050	m	95	メールをおくる	to send an email	メールを送る	25
-2051	m	94	スマホをみる	to look at a phone	スマホを見る	25
-2052	m	93	タクシーをよぶ	to call a taxi	タクシーを呼ぶ	25
-2053	m	93	ホテルにとまる	to stay at a hotel	ホテルに泊まる	25
-2054	m	93	チケットをかう	to buy a ticket	チケットを買う	25
-2055	m	92	シャワーをあびる	to take a shower	シャワーを浴びる	28
-2056	m	93	ケーキをたべる	to eat cake	ケーキを食べる	22
-2057	m	92	ピザをたのむ	to order pizza	ピザを頼む	22
-2058	m	91	スポーツをする	to play sports	スポーツをする	25
-2059	m	92	カードではらう	to pay by card	カードで払う	25
-2060	m	91	ジュースをかう	to buy juice	ジュースを買う	25
+2001	h	98	みずをのむ	to drink water	水を飲む	12	みず*を|のむ
+2002	h	97	ほんをよむ	to read a book	本を読む	15	ほん*を|よむ
+2003	h	96	えきへいく	to go to the station	駅へ行く	15	えき*へ|いく
+2004	h	96	えきにいく	to go to the station	駅に行く	15	えき*に|いく
+2005	h	95	いえにかえる	to go home	家に帰る	18	いえ*に|かえる
+2006	h	95	あさおきる	to wake up in the morning	朝起きる	18	あさ|おきる
+2007	h	94	よるねる	to sleep at night	夜寝る	15	よる|ねる
+2008	h	95	てをあらう	to wash hands	手を洗う	18	て*を|あらう
+2009	h	94	まどをあける	to open the window	窓を開ける	22	まど*を|あける
+2010	h	93	でんきをけす	to turn off the light	電気を消す	25	でんき*を|けす
+2011	h	96	ごはんをたべる	to eat a meal	ご飯を食べる	22	ごはん*を|たべる
+2012	h	95	おちゃをのむ	to drink tea	お茶を飲む	22	おちゃ*を|のむ
+2013	h	94	あめがふる	it rains	雨が降る	20	あめ*が|ふる
+2014	h	93	ゆきがふる	it snows	雪が降る	22	ゆき*が|ふる
+2015	h	93	かぜがつよい	the wind is strong	風が強い	25	かぜ*が|つよい
+2016	h	92	きょうはあつい	today is hot	今日は暑い	25	きょう*は|あつい
+2017	h	92	きょうはさむい	today is cold	今日は寒い	25	きょう*は|さむい
+2018	h	94	おなかがすく	to get hungry	お腹が空く	22	おなか*が|すく
+2019	h	92	のどがかわく	to get thirsty	喉が渇く	22	のど*が|かわく
+2020	h	94	ともだちとあう	to meet a friend	友達と会う	25	ともだち*と|あう
+2021	h	94	えいがをみる	to watch a movie	映画を見る	25	えいが*を|みる
+2022	h	93	おんがくをきく	to listen to music	音楽を聞く	25	おんがく*を|きく
+2023	h	93	てがみをかく	to write a letter	手紙を書く	22	てがみ*を|かく
+2024	h	93	しゃしんをとる	to take a photo	写真を撮る	28	しゃしん*を|とる
+2025	h	92	りょうりをする	to cook	料理をする	28	りょうり*を|する
+2026	h	92	さんぽにいく	to go for a walk	散歩に行く	28	さんぽ*に|いく
+2027	h	93	かいものにいく	to go shopping	買い物に行く	25	かいもの*に|いく
+2028	h	94	でんしゃにのる	to ride the train	電車に乗る	28	でんしゃ*に|のる
+2029	h	92	えきでおりる	to get off at the station	駅で降りる	25	えき*で|おりる
+2030	h	92	くつをはく	to put on shoes	靴を履く	20	くつ*を|はく
+2031	h	91	ぼうしをかぶる	to put on a hat	帽子をかぶる	25	ぼうし*を|かぶる
+2032	h	91	めがねをかける	to wear glasses	眼鏡をかける	25	めがね*を|かける
+2033	h	92	かさをさす	to hold an umbrella	傘をさす	18	かさ*を|さす
+2034	h	92	みちをわたる	to cross the street	道を渡る	20	みち*を|わたる
+2035	h	91	そらをみる	to look at the sky	空を見る	18	そら*を|みる
+2036	h	91	うみでおよぐ	to swim in the sea	海で泳ぐ	22	うみ*で|およぐ
+2037	h	92	やまにのぼる	to climb a mountain	山に登る	22	やま*に|のぼる
+2038	h	91	はなをかう	to buy flowers	花を買う	18	はな*を|かう
+2039	h	91	りんごをたべる	to eat an apple	りんごを食べる	22	りんご*を|たべる
+2040	h	92	いぬとあそぶ	to play with a dog	犬と遊ぶ	22	いぬ*と|あそぶ
+2041	h	92	ねこがねている	the cat is sleeping	猫が寝ている	25	ねこ*が|ねている
+2042	h	91	とりがないている	a bird is singing	鳥が鳴いている	25	とり*が|ないている
+2043	h	92	なまえをかく	to write one's name	名前を書く	20	なまえ*を|かく
+2044	h	92	じかんがない	there is no time	時間がない	25	じかん*が|ない
+2045	h	93	にほんごをまなぶ	to study Japanese	日本語を学ぶ	28	にほんご*を|まなぶ
+2046	m	98	コーヒーをのむ	to drink coffee	コーヒーを飲む	20	コーヒー*を|のむ
+2047	m	97	バスにのる	to get on the bus	バスに乗る	20	バス*に|のる
+2048	m	96	パンをたべる	to eat bread	パンを食べる	20	パン*を|たべる
+2049	m	95	テレビをみる	to watch TV	テレビを見る	20	テレビ*を|みる
+2050	m	95	メールをおくる	to send an email	メールを送る	25	メール*を|おくる
+2051	m	94	スマホをみる	to look at a phone	スマホを見る	25	スマホ*を|みる
+2052	m	93	タクシーをよぶ	to call a taxi	タクシーを呼ぶ	25	タクシー*を|よぶ
+2053	m	93	ホテルにとまる	to stay at a hotel	ホテルに泊まる	25	ホテル*に|とまる
+2054	m	93	チケットをかう	to buy a ticket	チケットを買う	25	チケット*を|かう
+2055	m	92	シャワーをあびる	to take a shower	シャワーを浴びる	28	シャワー*を|あびる
+2056	m	93	ケーキをたべる	to eat cake	ケーキを食べる	22	ケーキ*を|たべる
+2057	m	92	ピザをたのむ	to order pizza	ピザを頼む	22	ピザ*を|たのむ
+2058	m	91	スポーツをする	to play sports	スポーツをする	25	スポーツ*を|する
+2059	m	92	カードではらう	to pay by card	カードで払う	25	カード*で|はらう
+2060	m	91	ジュースをかう	to buy juice	ジュースを買う	25	ジュース*を|かう
+2061	h	97	あかいかさ	red umbrella	赤い傘	8	あかい|かさ
+2062	h	96	あかいいす	red chair	赤い椅子	8	あかい|いす
+2063	h	96	あおいそら	blue sky	青い空	10	あおい|そら
+2064	h	95	しろいねこ	white cat	白い猫	10	しろい|ねこ
+2065	h	95	くろいいぬ	black dog	黒い犬	10	くろい|いぬ
+2066	h	95	あついおちゃ	hot tea	熱いお茶	12	あつい|おちゃ
+2067	h	94	つめたいみず	cold water	冷たい水	12	つめたい|みず
+2068	h	94	おいしいさかな	delicious fish	美味しい魚	10	おいしい|さかな
+2069	h	94	おおきいいえ	big house	大きい家	10	おおきい|いえ
+2070	h	93	ちいさいとり	small bird	小さい鳥	10	ちいさい|とり
+2071	h	93	あしたいく	to go tomorrow	明日行く	8	あした|いく
+2072	h	93	あさおきた	woke up in the morning	朝起きた	10	あさ|おきた
+2073	h	92	ここにある	it is here	ここにある	8	ここ*に|ある
+2074	h	92	そこにいる	someone is there	そこにいる	8	そこ*に|いる
+2075	h	92	うえにある	it is on top	上にある	8	うえ*に|ある
+2076	h	92	したにある	it is underneath	下にある	8	した*に|ある
+2077	h	91	なかにある	it is inside	中にある	8	なか*に|ある
+2078	h	91	そとへいく	to go outside	外へ行く	10	そと*へ|いく
+2079	h	91	あさのそら	morning sky	朝の空	10	あさ*の|そら
+2080	h	91	あきのやま	autumn mountain	秋の山	10	あき*の|やま
+2081	h	91	なつのうみ	summer sea	夏の海	10	なつ*の|うみ
+2082	h	90	ふゆのあさ	winter morning	冬の朝	10	ふゆ*の|あさ
+2083	h	90	はるのはな	spring flower	春の花	12	はる*の|はな
+2084	h	90	あたらしいくつ	new shoes	新しい靴	10	あたらしい|くつ
+2085	h	90	ふるいえき	old station	古い駅	10	ふるい|えき
+2086	h	90	たかいやま	tall mountain	高い山	10	たかい|やま
+2087	h	90	やすいかばん	cheap bag	安い鞄	12	やすい|かばん
+2088	h	89	ながいみち	long road	長い道	10	ながい|みち
+2089	h	89	ちかいえき	nearby station	近い駅	10	ちかい|えき
+2090	h	89	とおいまち	distant town	遠い町	10	とおい|まち
+2091	h	89	あかるいへや	bright room	明るい部屋	12	あかるい|へや
+2092	h	89	くらいよる	dark night	暗い夜	10	くらい|よる
+2093	h	89	しずかなうみ	quiet sea	静かな海	12	しずかな|うみ
+2094	h	89	ひろいそら	wide sky	広い空	12	ひろい|そら
+2095	h	88	せまいへや	narrow room	狭い部屋	12	せまい|へや
+2096	h	88	はやいくるま	fast car	速い車	12	はやい|くるま
+2097	h	88	あたたかいはる	warm spring	暖かい春	12	あたたかい|はる
+2098	h	88	あまいなし	sweet pear	甘い梨	10	あまい|なし
+2099	h	88	あおいみず	blue water	青い水	10	あおい|みず
+2100	h	88	しろいくも	white cloud	白い雲	10	しろい|くも
+2101	h	88	あかいはな	red flower	赤い花	10	あかい|はな
+2102	h	87	きいろいはな	yellow flower	黄色い花	12	きいろい|はな
+2103	h	87	あおいとり	blue bird	青い鳥	10	あおい|とり
+2104	h	87	いぬがいる	there is a dog	犬がいる	10	いぬ*が|いる
+2105	h	87	ねこがいる	there is a cat	猫がいる	10	ねこ*が|いる
+2106	h	87	さかながいる	there is a fish	魚がいる	10	さかな*が|いる
+2107	h	87	かさをかう	to buy an umbrella	傘を買う	10	かさ*を|かう
+2108	h	87	いすにすわる	to sit on a chair	椅子に座る	10	いす*に|すわる
+2109	h	86	いえにいる	to be at home	家にいる	10	いえ*に|いる
+2110	h	86	みせにはいる	to enter a shop	店に入る	12	みせ*に|はいる
+2111	h	95	あさはおちゃをのむ	I drink tea in the morning	朝はお茶を飲む	18	あさ*は|おちゃ*を|のむ
+2112	h	94	えきまであるく	to walk to the station	駅まで歩く	16	えき*まで|あるく
+2113	h	94	いえでほんをよむ	to read a book at home	家で本を読む	18	いえ*で|ほん*を|よむ
+2114	h	93	ともだちとあそぶ	to hang out with a friend	友達と遊ぶ	18	ともだち*と|あそぶ
+2115	h	93	よるはやくねる	to go to bed early at night	夜早く寝る	16	よる|はやく|ねる
+2116	h	93	みずをたくさんのむ	to drink lots of water	水をたくさん飲む	16	みず*を|たくさん|のむ
+2117	h	92	えきでともだちにあう	to meet a friend at the station	駅で友達に会う	20	えき*で|ともだち*に|あう
+2118	h	92	あめだからかさをもつ	it's raining so bring an umbrella	雨だから傘を持つ	20	あめ*だから|かさ*を|もつ
+2119	m	92	みせでパンをかう	to buy bread at the shop	店でパンを買う	18	みせ*で|パン*を|かう
+2120	h	92	にわにはながさく	flowers bloom in the garden	庭に花が咲く	16	にわ*に|はな*が|さく
+2121	h	91	そらにくもがある	there are clouds in the sky	空に雲がある	16	そら*に|くも*が|ある
+2122	h	91	つくえのうえにほんがある	there is a book on the desk	机の上に本がある	18	つくえ*の|うえ*に|ほん*が|ある
+2123	h	91	へやのなかがあたたかい	it is warm inside the room	部屋の中が暖かい	18	へや*の|なか*が|あたたかい
+2124	h	91	あさのくうきがすき	I like the morning air	朝の空気が好き	16	あさ*の|くうき*が|すき
+2125	h	91	よるのうみがしずか	the sea at night is quiet	夜の海が静か	16	よる*の|うみ*が|しずか
+2126	h	90	みぎにまがる	to turn right	右に曲がる	16	みぎ*に|まがる
+2127	h	90	ひだりにまがる	to turn left	左に曲がる	16	ひだり*に|まがる
+2128	h	90	まっすぐあるく	to walk straight ahead	まっすぐ歩く	18	まっすぐ|あるく
+2129	h	90	まどをしめる	to close the window	窓を閉める	18	まど*を|しめる
+2130	m	90	ドアをあける	to open the door	ドアを開ける	18	ドア*を|あける
+2131	h	90	でんきをつける	to turn on the light	電気をつける	20	でんき*を|つける
+2132	h	90	てぶくろをする	to put on gloves	手袋をする	20	てぶくろ*を|する
+2133	h	89	ふくをあらう	to wash clothes	服を洗う	16	ふく*を|あらう
+2134	h	89	へやをそうじする	to clean the room	部屋を掃除する	22	へや*を|そうじ|する
+2135	h	89	おゆをわかす	to boil water	お湯を沸かす	18	おゆ*を|わかす
+2136	h	89	さらをあらう	to wash the dishes	皿を洗う	16	さら*を|あらう
+2137	h	89	かみをおる	to fold paper	紙を折る	16	かみ*を|おる
+2138	h	89	えをかく	to draw a picture	絵を描く	15	え*を|かく
+2139	h	89	うたをうたう	to sing a song	歌を歌う	15	うた*を|うたう
+2140	h	89	はしるひとがいる	someone is running	走る人がいる	18	はしる|ひと*が|いる
+2141	h	88	こうえんでやすむ	to rest in the park	公園で休む	20	こうえん*で|やすむ
+2142	h	88	いえでえいがをみる	to watch a movie at home	家で映画を見る	20	いえ*で|えいが*を|みる
+2143	h	88	いぬとさんぽする	to walk with the dog	犬と散歩する	20	いぬ*と|さんぽ|する
+2144	h	88	あさごはんをたべる	to eat breakfast	朝ご飯を食べる	20	あさごはん*を|たべる
+2145	h	88	ひるごはんをつくる	to make lunch	昼ご飯を作る	20	ひるごはん*を|つくる
+2146	h	88	ばんごはんをたべる	to eat dinner	晩ご飯を食べる	22	ばんごはん*を|たべる
+2147	h	88	くだものをかう	to buy fruit	果物を買う	18	くだもの*を|かう
+2148	h	88	やさいをきる	to cut vegetables	野菜を切る	18	やさい*を|きる
+2149	h	87	さかなをやく	to grill fish	魚を焼く	16	さかな*を|やく
+2150	h	87	おちゃをいれる	to make tea	お茶を入れる	20	おちゃ*を|いれる
+2151	h	87	みせでかいものをする	to shop at the store	店で買い物をする	18	みせ*で|かいもの*を|する
+2152	h	87	かばんにほんをいれる	to put a book in the bag	鞄に本を入れる	18	かばん*に|ほん*を|いれる
+2153	h	87	さいふをさがす	to look for a wallet	財布を探す	16	さいふ*を|さがす
+2154	h	87	かぎをみつける	to find the key	鍵を見つける	18	かぎ*を|みつける
+2155	h	87	じかんをみる	to check the time	時間を見る	18	じかん*を|みる
+2156	h	87	とけいをみる	to look at the clock	時計を見る	18	とけい*を|みる
+2157	h	86	でんわをかける	to make a phone call	電話をかける	20	でんわ*を|かける
+2158	h	86	にもつをおくる	to send a package	荷物を送る	20	にもつ*を|おくる
+2159	h	86	こえがする	I hear a voice	声がする	15	こえ*が|する
+2160	h	86	おとがきこえる	I can hear a sound	音が聞こえる	16	おと*が|きこえる
+2161	h	86	においがする	there is a smell	匂いがする	16	におい*が|する
+2162	h	86	あたまがいたい	I have a headache	頭が痛い	16	あたま*が|いたい
+2163	h	86	めがつかれた	my eyes are tired	目が疲れた	16	め*が|つかれた
+2164	h	86	ねむくなってきた	I am getting sleepy	眠くなってきた	18	ねむく|なって|きた
+2165	h	85	すこしやすもう	let's rest a little	少し休もう	18	すこし|やすもう
+2166	h	93	きょうはあめがふっている	it is raining today	今日は雨が降っている	26	きょう*は|あめ*が|ふっている
+2167	h	92	あしたのあさはやくおきる	I will wake up early tomorrow morning	明日の朝早く起きる	25	あした*の|あさ|はやく|おきる
+2168	h	92	でんしゃにのってえきでおりる	take the train and get off at the station	電車に乗って駅で降りる	28	でんしゃ*に|のって|えき*で|おりる
+2169	h	92	ともだちといっしょにえいがをみる	to watch a movie together with a friend	友達と一緒に映画を見る	28	ともだち*と|いっしょ*に|えいが*を|みる
+2170	h	91	まいにちにほんごをべんきょうする	to study Japanese every day	毎日日本語を勉強する	30	まいにち|にほんご*を|べんきょう|する
+2171	h	91	あしたはてんきがいいらしい	I hear the weather will be nice tomorrow	明日は天気がいいらしい	26	あした*は|てんき*が|いい|らしい
+2172	h	91	きょうはとてもあたたかいひだ	today is a very warm day	今日はとても暖かい日だ	26	きょう*は|とても|あたたかい|ひだ
+2173	h	91	よるになるとかぜがすずしい	the breeze gets cool at night	夜になると風が涼しい	26	よる*に|なると|かぜ*が|すずしい
+2174	h	91	えきのまえにおおきいみせがある	there is a big shop in front of the station	駅の前に大きい店がある	25	えき*の|まえ*に|おおきい|みせ*が|ある
+2175	h	90	こうえんでこどもがあそんでいる	children are playing in the park	公園で子供が遊んでいる	26	こうえん*で|こども*が|あそんでいる
+2176	h	90	としょかんでしずかにほんをよむ	to quietly read a book at the library	図書館で静かに本を読む	28	としょかん*で|しずか*に|ほん*を|よむ
+2177	h	90	おんがくをききながらあるく	to walk while listening to music	音楽を聞きながら歩く	26	おんがく*を|ききながら|あるく
+2178	h	90	あついおちゃをのんでひとやすみする	to drink hot tea and take a short break	熱いお茶を飲んで一休みする	26	あつい|おちゃ*を|のんで|ひとやすみ|する
+2179	h	90	しゃしんをとってともだちにおくる	to take a photo and send it to a friend	写真を撮って友達に送る	28	しゃしん*を|とって|ともだち*に|おくる
+2180	h	89	よるおそくまでほんをよんでいた	I was reading a book until late at night	夜遅くまで本を読んでいた	26	よる|おそく*まで|ほん*を|よんでいた
+2181	h	89	さむいのでまどをしめてください	it is cold so please close the window	寒いので窓を閉めてください	26	さむい*ので|まど*を|しめて|ください
+2182	h	89	みちがこんでいるのであるいていく	the road is crowded so I will walk	道が混んでいるので歩いて行く	28	みち*が|こんでいる*ので|あるいて|いく
+2183	h	89	しゅうまつにやまへのぼりたい	I want to climb a mountain this weekend	週末に山へ登りたい	28	しゅうまつ*に|やま*へ|のぼりたい
+2184	h	89	しごとがおわったらいえにかえる	I go home after work finishes	仕事が終わったら家に帰る	28	しごと*が|おわったら|いえ*に|かえる
+2185	h	89	りょうりをつくるのはたのしい	cooking meals is fun	料理を作るのは楽しい	28	りょうり*を|つくる*のは|たのしい
+2186	h	88	きょうはかぜがつよくてさむい	today is windy and cold	今日は風が強くて寒い	26	きょう*は|かぜ*が|つよくて|さむい
+2187	h	88	じかんがないのでいそいでいく	I have no time so I am hurrying	時間がないので急いで行く	26	じかん*が|ない*ので|いそいで|いく
+2188	h	88	ゆきがふってまちがしろくなった	snow fell and the town turned white	雪が降って町が白くなった	28	ゆき*が|ふって|まち*が|しろく|なった
+2189	h	88	あたらしいくつをはいてでかける	to put on new shoes and head out	新しい靴を履いて出かける	26	あたらしい|くつ*を|はいて|でかける
+2190	h	88	うみのそばでゆうやけをみた	I watched the sunset by the sea	海のそばで夕焼けを見た	26	うみ*の|そば*で|ゆうやけ*を|みた
+2191	h	88	まいあさおなじじかんにおきる	I wake up at the same time every morning	毎朝同じ時間に起きる	26	まいあさ|おなじ|じかん*に|おきる
+2192	h	87	みずをいれておちゃをわかす	to add water and boil tea	水を入れてお茶を沸かす	25	みず*を|いれて|おちゃ*を|わかす
+2193	h	87	ねむるまえにはをみがく	to brush teeth before going to sleep	眠る前に歯を磨く	25	ねむる|まえ*に|は*を|みがく
+2194	h	87	がいしゅつするときはかぎをしめる	lock the door when going out	外出する時は鍵を閉める	30	がいしゅつ|する|とき*は|かぎ*を|しめる
+2195	h	87	りょこうのじゅんびをはじめる	to start preparing for a trip	旅行の準備を始める	30	りょこう*の|じゅんび*を|はじめる
+2196	h	87	びょういんへくすりをもらいにいく	to go to the hospital to get medicine	病院へ薬をもらいに行く	30	びょういん*へ|くすり*を|もらい*に|いく
+2197	h	87	にほんのたべものはどれもおいしい	Japanese food is all delicious	日本の食べ物はどれも美味しい	26	にほん*の|たべもの*は|どれも|おいしい
+2198	h	86	ひこうきでとおいくにへいく	to go to a distant country by plane	飛行機で遠い国へ行く	28	ひこうき*で|とおい|くに*へ|いく
+2199	h	86	はるになるとさくらがさきます	cherry blossoms bloom in spring	春になると桜が咲きます	26	はる*に|なると|さくら*が|さきます
+2200	h	86	おんせんでゆっくりからだをやすめる	to slowly rest the body at a hot spring	温泉でゆっくり体を休める	26	おんせん*で|ゆっくり|からだ*を|やすめる
+2201	h	86	おととしからはじめてまなんでいる	I have been learning since two years ago	おととしから初めて学んでいる	26	おととし*から|はじめて|まなんでいる
+2202	h	86	こたえがわかったらてをあげる	raise your hand when you know the answer	答えが分かったら手を上げる	26	こたえ*が|わかったら|て*を|あげる
+2203	h	86	あさおきてすぐにみずをのむ	I drink water right after waking up	朝起きてすぐに水を飲む	25	あさ|おきて|すぐ*に|みず*を|のむ
+2204	h	85	きょうのよるはほしがきれいだ	the stars are pretty tonight	今日の夜は星がきれいだ	26	きょう*の|よる*は|ほし*が|きれいだ
+2205	h	85	おなじえきでいつもともだちにあう	I always meet my friend at the same station	同じ駅でいつも友達に会う	26	おなじ|えき*で|いつも|ともだち*に|あう
+2206	h	85	じてんしゃでかいものにいく	to go shopping by bicycle	自転車で買い物に行く	28	じてんしゃ*で|かいもの*に|いく
+2207	h	85	かぞくみんなでりょこうにいく	the whole family goes on a trip	家族みんなで旅行に行く	28	かぞく|みんな*で|りょこう*に|いく
+2208	h	85	きょうはゆっくりいえですごす	I will relax at home today	今日はゆっくり家で過ごす	26	きょう*は|ゆっくり|いえ*で|すごす
+2209	m	85	たいせつなことをメモにかいておく	to write down important things in a memo	大切なことをメモに書いておく	28	たいせつな|こと*を|メモ*に|かいて|おく
+2210	h	85	みずうみのそばをさんぽする	to take a walk beside the lake	湖のそばを散歩する	26	みずうみ*の|そば*を|さんぽ|する
+2211	k	98	アイスコーヒー	iced coffee	アイスコーヒー	8	アイス|コーヒー
+2212	k	97	ホットコーヒー	hot coffee	ホットコーヒー	10	ホット|コーヒー
+2213	k	96	アイスティー	iced tea	アイスティー	8	アイス|ティー
+2214	k	96	ホットミルク	hot milk	ホットミルク	12	ホット|ミルク
+2215	k	96	チーズケーキ	cheesecake	チーズケーキ	10	チーズ|ケーキ
+2216	k	95	トマトスープ	tomato soup	トマトスープ	8	トマト|スープ
+2217	k	95	フライドポテト	french fries	フライドポテト	12	フライド|ポテト
+2218	k	95	オレンジジュース	orange juice	オレンジジュース	14	オレンジ|ジュース
+2219	k	94	バタートースト	butter toast	バタートースト	10	バター|トースト
+2220	k	94	ケーキセット	cake set	ケーキセット	8	ケーキ|セット
+2221	k	94	ランチセット	lunch set	ランチセット	12	ランチ|セット
+2222	k	93	サラダバー	salad bar	サラダバー	12	サラダ|バー
+2223	k	93	アイスクリーム	ice cream	アイスクリーム	10	アイス|クリーム
+2224	k	93	クリームソーダ	cream soda	クリームソーダ	12	クリーム|ソーダ
+2225	k	92	チーズバーガー	cheeseburger	チーズバーガー	14	チーズ|バーガー
+2226	k	92	ハムサンド	ham sandwich	ハムサンド	12	ハム|サンド
+2227	k	92	カフェラテ	cafe latte	カフェラテ	12	カフェ|ラテ
+2228	k	92	レモンティー	lemon tea	レモンティー	12	レモン|ティー
+2229	k	91	チョコレートケーキ	chocolate cake	チョコレートケーキ	16	チョコレート|ケーキ
+2230	k	91	ピーナッツバター	peanut butter	ピーナッツバター	14	ピーナッツ|バター
+2231	k	91	クレジットカード	credit card	クレジットカード	14	クレジット|カード
+2232	k	91	オンラインストア	online store	オンラインストア	12	オンライン|ストア
+2233	k	90	バスチケット	bus ticket	バスチケット	10	バス|チケット
+2234	k	90	ホテルカード	hotel key card	ホテルカード	12	ホテル|カード
+2235	k	90	トマトサラダ	tomato salad	トマトサラダ	10	トマト|サラダ
+2236	m	97	カフェでコーヒーをのむ	to drink coffee at a cafe	カフェでコーヒーを飲む	16	カフェ*で|コーヒー*を|のむ
+2237	m	96	バスにのってホテルへいく	take the bus and go to the hotel	バスに乗ってホテルへ行く	18	バス*に|のって|ホテル*へ|いく
+2238	m	96	スマホでメールをおくる	to send an email on a phone	スマホでメールを送る	20	スマホ*で|メール*を|おくる
+2239	m	95	スーパーでパンとミルクをかう	to buy bread and milk at the supermarket	スーパーでパンとミルクを買う	20	スーパー*で|パン*と|ミルク*を|かう
+2240	m	95	レストランでパスタをたべる	to eat pasta at a restaurant	レストランでパスタを食べる	20	レストラン*で|パスタ*を|たべる
+2241	m	95	コンビニでアイスをかう	to buy ice cream at the convenience store	コンビニでアイスを買う	18	コンビニ*で|アイス*を|かう
+2242	m	94	デパートでシャツをかう	to buy a shirt at the department store	デパートでシャツを買う	22	デパート*で|シャツ*を|かう
+2243	m	94	ノートにメモをかく	to write a memo in a notebook	ノートにメモを書く	16	ノート*に|メモ*を|かく
+2244	m	94	ソファでテレビをみる	to watch TV on the sofa	ソファでテレビを見る	18	ソファ*で|テレビ*を|みる
+2245	m	93	ベッドでぐっすりねる	to sleep soundly in bed	ベッドでぐっすり寝る	20	ベッド*で|ぐっすり|ねる
+2246	m	93	ナイフとフォークをつかう	to use a knife and fork	ナイフとフォークを使う	20	ナイフ*と|フォーク*を|つかう
+2247	m	93	スプーンでスープをのむ	to eat soup with a spoon	スプーンでスープを飲む	18	スプーン*で|スープ*を|のむ
+2248	m	92	カメラでしゃしんをとる	to take a photo with a camera	カメラで写真を撮る	24	カメラ*で|しゃしん*を|とる
+2249	m	92	インターネットでしらべる	to look it up on the internet	インターネットで調べる	22	インターネット*で|しらべる
+2250	m	92	エレベーターでうえにいく	to go up by elevator	エレベーターで上に行く	20	エレベーター*で|うえ*に|いく
+2251	m	92	シャワーをあびてスッキリする	to take a shower and feel refreshed	シャワーを浴びてスッキリする	24	シャワー*を|あびて|スッキリ|する
+2252	m	91	テストのまえにノートをみる	to review notes before the test	テストの前にノートを見る	20	テスト*の|まえ*に|ノート*を|みる
+2253	m	91	カフェでケーキセットをたのむ	to order a cake set at the cafe	カフェでケーキセットを頼む	20	カフェ*で|ケーキセット*を|たのむ
+2254	m	91	タクシーでくうこうへいく	to go to the airport by taxi	タクシーで空港へ行く	22	タクシー*で|くうこう*へ|いく
+2255	m	91	カードでランチをはらう	to pay for lunch by card	カードでランチを払う	22	カード*で|ランチ*を|はらう
+2256	m	90	サラダとトーストをつくる	to make salad and toast	サラダとトーストを作る	20	サラダ*と|トースト*を|つくる
+2257	m	90	テレビでニュースをみる	to watch the news on TV	テレビでニュースを見る	22	テレビ*で|ニュース*を|みる
+2258	m	90	スマホでアラームをかける	to set an alarm on a phone	スマホでアラームをかける	22	スマホ*で|アラーム*を|かける
+2259	m	90	メールにファイルをそえる	to attach a file to an email	メールにファイルを添える	22	メール*に|ファイル*を|そえる
+2260	m	90	ホテルのロビーでまつ	to wait in the hotel lobby	ホテルのロビーで待つ	20	ホテル*の|ロビー*で|まつ
 """
 
 pub fn is_small_yoon_char(ch: u32) -> bool {
@@ -2552,13 +2752,14 @@ priv fn parse_phrases_tsv(tsv: str, mut out: Vec<Phrase>) {
         let gloss = cols[4].clone()
         let kanji = cols[5].trim()
         let min_hira_units = std.num.parse_u64(cols[6]) ?? 0
+        let chunks = if cols.len() >= 8 { cols[7].trim() } else { "" }
         let units = segment_kana(kana)
         if id == 0 || units.is_empty() { continue }
-        out.push(Phrase { id, script, freq, kana, gloss, kanji, min_hira_units, units })
+        out.push(Phrase { id, script, freq, kana, gloss, kanji, min_hira_units, units, chunks })
     }
 }
 
-/// Builds the full clean-room Hiragana & Katakana lexicon (1975 real words, 234 units, 60 bridging phrases).
+/// Builds the full clean-room Hiragana & Katakana lexicon (1975 real words, 234 units, 260 graded Ladder phrases).
 pub fn build_lexicon() -> Lexicon {
     let words: Vec<Word> = []
     let word_by_id: Map<u64, u64> = Map.new()
