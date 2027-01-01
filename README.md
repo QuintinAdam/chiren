@@ -29,7 +29,7 @@
     <img src="docs/promo/chiren-preview.gif" alt="ChiRen (血練) Promo Walkthrough — AudioPick, KanaBuild, SpeakCheck, Constellation, and Blood Inspector" width="760">
   </a>
   <br>
-  <sub><b>29s Launch Trailer (1080p w/ real VOICEVOX Japanese audio)</b> · <a href="docs/promo/chiren-promo.mp4">Watch full <code>chiren-promo.mp4</code> (5.0 MB)</a></sub>
+  <sub><b>30s Launch Trailer (1080p w/ real VOICEVOX Japanese audio)</b> · <a href="docs/promo/chiren-promo.mp4">Watch full <code>chiren-promo.mp4</code> (6.7 MB)</a></sub>
 </p>
 
 ## Interface Gallery
