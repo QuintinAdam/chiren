@@ -159,9 +159,9 @@ function fnv1a64Hex(str) {
 
 function clampVoiceMode(mode) {
   const n = Number(mode)
-  if (!Number.isFinite(n)) return 0
+  if (!Number.isFinite(n)) return 2
   const i = Math.trunc(n)
-  return i >= 0 && i <= 3 ? i : 0
+  return i >= 0 && i <= 3 ? i : 2
 }
 
 function clampAudioRepeatMode(mode) {
@@ -175,7 +175,7 @@ class JapaneseTts {
   constructor() {
     this.voices = []
     this.selectedUri = safeGetStorage(VOICE_KEY) || ''
-    this.voiceMode = clampVoiceMode(safeGetStorage(VOICE_MODE_KEY) ?? 0)
+    this.voiceMode = clampVoiceMode(safeGetStorage(VOICE_MODE_KEY) ?? 2)
     this.audioRepeatMode = clampAudioRepeatMode(safeGetStorage(AUDIO_REPEAT_KEY) ?? 0)
     this.warnedMissing = false
     this.clipSet = new Set()

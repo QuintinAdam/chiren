@@ -307,7 +307,7 @@ test "legacy v1 json migrates cleanly with defaults and strict try_decode_state 
     assert !st.settings.dark_mode
     assert !st.settings.sound_effects
     assert st.settings.session_length == 16
-    assert st.settings.voice_mode == VOICE_SHUFFLE
+    assert st.settings.voice_mode == VOICE_TAKEHIRO
     assert st.settings.audio_repeat_mode == AUDIO_REPEAT_ONCE
     assert !st.settings.quiet_mode
     assert st.settings.daily_goal == 12

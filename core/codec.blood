@@ -42,7 +42,7 @@ priv struct LegacySettingsV2 {
     pub tts_rate: f64 = 0.95
     pub session_length: u64 = 12
     pub sound_effects: bool = true
-    pub voice_mode: u8 = 0
+    pub voice_mode: u8 = 2
     pub quiet_mode: bool = false
     pub daily_goal: u64 = 12
 }
@@ -80,7 +80,7 @@ priv struct LegacySettingsV3 {
     pub tts_rate: f64 = 0.95
     pub session_length: u64 = 12
     pub sound_effects: bool = true
-    pub voice_mode: u8 = 0
+    pub voice_mode: u8 = 2
     pub audio_repeat_mode: u8 = 0
     pub quiet_mode: bool = false
     pub daily_goal: u64 = 12
@@ -114,7 +114,7 @@ priv struct LegacyLearnerStateV3 {
 
 priv fn sanitize_state(move st: LearnerState) -> LearnerState {
     if st.settings.voice_mode > VOICE_SYSTEM {
-        st.settings.voice_mode = VOICE_SHUFFLE
+        st.settings.voice_mode = VOICE_TAKEHIRO
     }
     if st.settings.audio_repeat_mode > AUDIO_REPEAT_3X_LONG {
         st.settings.audio_repeat_mode = AUDIO_REPEAT_ONCE
@@ -234,7 +234,7 @@ priv fn migrate_v1(move old: LegacyLearnerStateV1) -> LearnerState {
             tts_rate: old.settings.tts_rate,
             session_length: old.settings.session_length,
             sound_effects: old.settings.sound_effects,
-            voice_mode: VOICE_SHUFFLE,
+            voice_mode: VOICE_TAKEHIRO,
             audio_repeat_mode: AUDIO_REPEAT_ONCE,
             quiet_mode: false,
             daily_goal: 12,

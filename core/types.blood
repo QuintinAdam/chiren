@@ -296,7 +296,7 @@ pub struct Settings {
     pub tts_rate: f64 = 0.95
     pub session_length: u64 = 12
     pub sound_effects: bool = true
-    pub voice_mode: u8 = 0
+    pub voice_mode: u8 = 2
     pub audio_repeat_mode: u8 = 0
     pub quiet_mode: bool = false
     pub daily_goal: u64 = 12

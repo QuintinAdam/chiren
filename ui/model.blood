@@ -133,7 +133,7 @@ priv fn push_theme_action(mut s: AppModel) {
 
 priv fn push_voice_mode_action(mut s: AppModel) {
     let mode = if s.state.settings.voice_mode > chiren_core.VOICE_SYSTEM {
-        chiren_core.VOICE_SHUFFLE
+        chiren_core.VOICE_TAKEHIRO
     } else {
         s.state.settings.voice_mode
     }
@@ -845,7 +845,7 @@ pub fn apply_msg(mut s: AppModel, move msg: Msg) {
             push_save_action(mut s)
         }
         .SetVoiceMode { mode } => {
-            let clamped = if mode > chiren_core.VOICE_SYSTEM { chiren_core.VOICE_SHUFFLE } else { mode }
+            let clamped = if mode > chiren_core.VOICE_SYSTEM { chiren_core.VOICE_TAKEHIRO } else { mode }
             s.state.settings.voice_mode = clamped
             push_voice_mode_action(mut s)
             push_sfx_action(mut s, "tap")

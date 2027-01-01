@@ -346,10 +346,10 @@ priv fn handle_host_action(act: str, mut s: DesktopState) needs { std.sys.Env, s
     } else if act.starts_with("voice_mode:") {
         let rest: view str = act[11..]
         let parsed = std.num.parse_u64(rest.to_owned().trim()) catch {
-            std.Malformed { .. } => 0u64,
-            std.Overflow { .. } => 0u64,
+            std.Malformed { .. } => 2u64,
+            std.Overflow { .. } => 2u64,
         }
-        s.voice_mode = if parsed <= 3 { parsed.to_u8() } else { 0u8 }
+        s.voice_mode = if parsed <= 3 { parsed.to_u8() } else { 2u8 }
         s.model.apply_host_event(desktop_telemetry_event(s.voice_mode))
     } else if act.starts_with("audio_repeat:") {
         let rest: view str = act[13..]
