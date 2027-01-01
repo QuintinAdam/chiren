@@ -48,6 +48,9 @@ const THEME_KEY = 'chiren.theme.v1'
 const VOICEVOX_BASE_SPEED = 0.95
 const MAX_IMPORT_BYTES = 5 * 1024 * 1024
 const MANIFEST_BOOT_TIMEOUT_MS = 1500
+const MANIFEST_FETCH_TIMEOUT_MS = 4000
+const AUDIO_TOAST_DURATION_MS = 2800
+const AUDIO_TOAST_FADE_MS = 180
 const THEME_COLORS = {
   light: '#f6efe5',
   dark: '#0e0c0d',
@@ -179,9 +182,12 @@ class JapaneseTts {
     this.packVoices = ['v0', 'v1']
     this.packExt = 'mp3'
     this.packReady = false
+    this.manifestSettled = false
     this.voiceCursor = Math.floor(Math.random() * 2)
     this.currentAudio = null
     this.repeatTimer = null
+    this.toastHideTimer = null
+    this.toastUnmountTimer = null
     this.playSeq = 0
     this.playing = false
     this.preloadedUrls = new Set()
@@ -205,29 +211,53 @@ class JapaneseTts {
   }
 
   async loadAudioManifest() {
-    if (typeof fetch !== 'function') return false
+    if (typeof fetch !== 'function') {
+      this.manifestSettled = true
+      return false
+    }
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null
+    let timer = null
+    let timedOut = false
+    const timeoutPromise = new Promise(resolve => {
+      timer = setTimeout(() => {
+        timedOut = true
+        try { controller?.abort() } catch {}
+        resolve(false)
+      }, MANIFEST_FETCH_TIMEOUT_MS)
+    })
+    const fetchPromise = (async () => {
+      try {
+        const resp = await fetch('./audio/manifest.json', controller ? { signal: controller.signal } : undefined)
+        if (!resp.ok) return false
+        const data = await resp.json()
+        if (timedOut) return false
+        if (Array.isArray(data?.clips)) {
+          this.clipSet = new Set(data.clips)
+        }
+        if (Array.isArray(data?.voices) && data.voices.length > 0) {
+          this.packVoices = data.voices.map(v => v.id).filter(Boolean)
+          if (!this.packVoices.length) this.packVoices = ['v0', 'v1']
+        }
+        if (typeof data?.ext === 'string' && data.ext) {
+          this.packExt = data.ext
+        }
+        this.packReady = this.clipSet.size > 0
+        return this.packReady
+      } catch {
+        // Manifest absent, timed out, or offline before first cache — fall back to Web Speech API.
+        return false
+      }
+    })()
     try {
-      const resp = await fetch('./audio/manifest.json')
-      if (!resp.ok) return false
-      const data = await resp.json()
-      if (Array.isArray(data?.clips)) {
-        this.clipSet = new Set(data.clips)
-      }
-      if (Array.isArray(data?.voices) && data.voices.length > 0) {
-        this.packVoices = data.voices.map(v => v.id).filter(Boolean)
-        if (!this.packVoices.length) this.packVoices = ['v0', 'v1']
-      }
-      if (typeof data?.ext === 'string' && data.ext) {
-        this.packExt = data.ext
-      }
-      this.packReady = this.clipSet.size > 0
-      if (this.packReady) {
+      const ready = await Promise.race([fetchPromise, timeoutPromise])
+      this.manifestSettled = true
+      if (ready) {
         try { this.onPackLoaded?.() } catch {}
       }
-      return this.packReady
-    } catch {
-      // Manifest absent or offline before first cache — fall back silently to Web Speech API.
-      return false
+      return ready
+    } finally {
+      if (timer !== null) clearTimeout(timer)
+      this.manifestSettled = true
     }
   }
 
@@ -293,7 +323,16 @@ class JapaneseTts {
   }
 
   preloadKanaList(rawList) {
-    if (!this.packReady || this.voiceMode === 3 || typeof fetch !== 'function') return
+    if (this.voiceMode === 3 || typeof fetch !== 'function') return
+    if (!this.manifestSettled) {
+      this.manifestPromise?.then(() => {
+        if (this.manifestSettled && this.packReady && this.voiceMode !== 3) {
+          this.preloadKanaList(rawList)
+        }
+      })
+      return
+    }
+    if (!this.packReady) return
     const items = Array.isArray(rawList) ? rawList : String(rawList || '').split('\t')
     const voices = this.voiceMode === 1
       ? ['v0']
@@ -410,81 +449,208 @@ class JapaneseTts {
     const hash = fnv1a64Hex(text)
     const seq = ++this.playSeq
     this.clearRepeatTimer()
-
-    const totalPlays = this.audioRepeatMode === 0 ? 1 : 3
-    const pauseMs = this.audioRepeatMode === 1 ? 350 : (this.audioRepeatMode === 2 ? 1000 : 0)
-    const usePack = this.voiceMode !== 3 && this.clipSet.has(hash) && typeof Audio !== 'undefined'
-    const voiceId = usePack ? this.pickPackVoice() : null
-
-    const scheduleNextOrDone = (pass, useFallbackTts) => {
-      if (seq !== this.playSeq) return
-      if (pass < totalPlays) {
-        this.repeatTimer = setTimeout(() => {
-          this.repeatTimer = null
-          if (seq !== this.playSeq) return
-          playPass(pass + 1, useFallbackTts)
-        }, pauseMs)
-      } else {
-        this.setPlaying(false)
-      }
+    this.stopAudioElement()
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try { window.speechSynthesis.cancel() } catch {}
     }
 
-    const playPass = (pass, forceFallbackTts = false) => {
-      if (seq !== this.playSeq) return
-      if (!forceFallbackTts && usePack && voiceId) {
-        // VOICEVOX MP3 clips were pre-synthesized at speedScale=0.95; normalize playbackRate
-        // by / 0.95 so 0.95x plays at crisp natural 1.00x instead of double-slowing to 0.9025x.
-        const mp3Rate = Math.min(1.5, Math.max(0.5, clampedRate / VOICEVOX_BASE_SPEED))
-        this.stopAudioElement()
-        if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-          try { window.speechSynthesis.cancel() } catch {}
-        }
+    let fallbackNotified = false
+    const notifyFallback = (reason, err = null) => {
+      if (fallbackNotified) return
+      fallbackNotified = true
+      console.warn('[chiren-audio] fallback to speechSynthesis:', {
+        reason,
+        text,
+        hash,
+        voiceMode: this.voiceMode,
+        err: err?.name || err?.message || err || null,
+      })
+      this.showAudioToast(`Fallback TTS · ${reason}`, 'fallback')
+    }
 
-        const src = `./audio/${voiceId}/${hash}.${this.packExt}`
-        const audio = new Audio(src)
-        audio.preload = 'auto'
-        audio.playbackRate = mp3Rate
-        audio.preservesPitch = true
-        if ('mozPreservesPitch' in audio) audio.mozPreservesPitch = true
-        if ('webkitPreservesPitch' in audio) audio.webkitPreservesPitch = true
-        this.currentAudio = audio
+    const startPlayback = () => {
+      if (seq !== this.playSeq) return false
 
-        let fellBack = false
-        const triggerFallback = () => {
-          if (fellBack || seq !== this.playSeq) return
-          fellBack = true
-          if (this.currentAudio === audio) this.currentAudio = null
-          this.speakSystemTts(text, clampedRate, seq, () => scheduleNextOrDone(pass, true))
-        }
+      const voiceMode = this.voiceMode
+      const repeatMode = this.audioRepeatMode
+      const packExt = this.packExt
+      const hasClip = this.clipSet.has(hash)
+      const hasAudioCtor = typeof Audio !== 'undefined'
+      const totalPlays = repeatMode === 0 ? 1 : 3
+      const pauseMs = repeatMode === 1 ? 350 : (repeatMode === 2 ? 1000 : 0)
+      const usePack = voiceMode !== 3 && this.packReady && hasClip && hasAudioCtor
+      const voiceId = usePack ? this.pickPackVoice() : null
 
-        audio.onloadedmetadata = () => {
-          if (seq !== this.playSeq) return
-          try { audio.playbackRate = mp3Rate } catch {}
-        }
-        audio.onerror = triggerFallback
-        audio.onended = () => {
-          if (this.currentAudio === audio) this.currentAudio = null
-          scheduleNextOrDone(pass, false)
-        }
+      let fallbackReason = null
+      if (voiceMode !== 3 && !usePack) {
+        if (!this.packReady) fallbackReason = 'pack unavailable'
+        else if (!hasClip) fallbackReason = 'clip missing'
+        else fallbackReason = 'playback failed'
+      }
 
-        this.setPlaying(true)
-        try {
-          const playPromise = audio.play()
-          if (playPromise && typeof playPromise.catch === 'function') {
-            playPromise.catch(triggerFallback)
+      const scheduleNextOrDone = (pass, useFallbackTts) => {
+        if (seq !== this.playSeq) return
+        if (pass < totalPlays) {
+          this.repeatTimer = setTimeout(() => {
+            this.repeatTimer = null
+            if (seq !== this.playSeq) return
+            playPass(pass + 1, useFallbackTts)
+          }, pauseMs)
+        } else {
+          this.setPlaying(false)
+        }
+      }
+
+      const playPass = (pass, forceFallbackTts = false) => {
+        if (seq !== this.playSeq) return false
+        if (!forceFallbackTts && usePack && voiceId) {
+          // VOICEVOX MP3 clips were pre-synthesized at speedScale=0.95; normalize playbackRate
+          // by / 0.95 so 0.95x plays at crisp natural 1.00x instead of double-slowing to 0.9025x.
+          const mp3Rate = Math.min(1.5, Math.max(0.5, clampedRate / VOICEVOX_BASE_SPEED))
+          this.stopAudioElement()
+          if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+            try { window.speechSynthesis.cancel() } catch {}
           }
-          return true
-        } catch {
-          triggerFallback()
-          return false
+
+          const src = `./audio/${voiceId}/${hash}.${packExt}`
+          const audio = new Audio(src)
+          audio.preload = 'auto'
+          audio.playbackRate = mp3Rate
+          audio.preservesPitch = true
+          if ('mozPreservesPitch' in audio) audio.mozPreservesPitch = true
+          if ('webkitPreservesPitch' in audio) audio.webkitPreservesPitch = true
+          this.currentAudio = audio
+
+          const cleanupAudio = () => {
+            audio.onerror = null
+            audio.onended = null
+            audio.onloadedmetadata = null
+            try { audio.pause() } catch {}
+            if (this.currentAudio === audio) this.currentAudio = null
+          }
+
+          let fellBack = false
+          const triggerFallback = (reason, err = null) => {
+            if (fellBack || seq !== this.playSeq) return
+            fellBack = true
+            cleanupAudio()
+            notifyFallback(reason, err)
+            this.speakSystemTts(text, clampedRate, seq, () => scheduleNextOrDone(pass, true))
+          }
+
+          const handlePlayError = err => {
+            if (fellBack || seq !== this.playSeq) return
+            const errName = err?.name || ''
+            if (errName === 'AbortError') {
+              fellBack = true
+              cleanupAudio()
+              if (seq === this.playSeq) this.setPlaying(false)
+              return
+            }
+            if (errName === 'NotAllowedError') {
+              fellBack = true
+              cleanupAudio()
+              if (seq === this.playSeq) this.setPlaying(false)
+              console.warn('[chiren-audio] playback blocked by autoplay policy:', {
+                text,
+                hash,
+                voiceMode: this.voiceMode,
+                err: errName,
+              })
+              this.showAudioToast('Tap play to enable audio', 'hint')
+              return
+            }
+            triggerFallback('playback failed', err)
+          }
+
+          audio.onloadedmetadata = () => {
+            if (seq !== this.playSeq || this.currentAudio !== audio) return
+            try { audio.playbackRate = mp3Rate } catch {}
+          }
+          audio.onerror = e => triggerFallback('clip error', audio.error || e?.type || null)
+          audio.onended = () => {
+            if (seq !== this.playSeq || this.currentAudio !== audio) return
+            this.currentAudio = null
+            scheduleNextOrDone(pass, false)
+          }
+
+          this.setPlaying(true)
+          try {
+            const playPromise = audio.play()
+            if (playPromise && typeof playPromise.catch === 'function') {
+              playPromise.catch(handlePlayError)
+            }
+            return true
+          } catch (err) {
+            handlePlayError(err)
+            return false
+          }
         }
+
+        this.stopAudioElement()
+        if (fallbackReason) notifyFallback(fallbackReason, null)
+        return this.speakSystemTts(text, clampedRate, seq, () => scheduleNextOrDone(pass, true))
       }
 
-      this.stopAudioElement()
-      return this.speakSystemTts(text, clampedRate, seq, () => scheduleNextOrDone(pass, true))
+      return playPass(1, false)
     }
 
-    return playPass(1, false)
+    if (this.manifestSettled || this.voiceMode === 3) {
+      return startPlayback()
+    }
+
+    this.setPlaying(false)
+    this.manifestPromise.then(() => {
+      if (seq !== this.playSeq) return
+      startPlayback()
+    })
+    return true
+  }
+
+  showAudioToast(message, tone = 'fallback') {
+    if (typeof document === 'undefined') return
+    const toast = document.getElementById('audio-toast')
+    const textEl = document.getElementById('audio-toast-text')
+    if (!toast || !textEl) return
+
+    if (this.toastHideTimer !== null) {
+      clearTimeout(this.toastHideTimer)
+      this.toastHideTimer = null
+    }
+    if (this.toastUnmountTimer !== null) {
+      clearTimeout(this.toastUnmountTimer)
+      this.toastUnmountTimer = null
+    }
+
+    textEl.textContent = message
+    toast.dataset.tone = tone
+    const reducedMotion = typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+    const wasHidden = toast.hidden
+    toast.hidden = false
+    if (wasHidden && !reducedMotion) {
+      toast.classList.remove('visible')
+      // Force layout so opacity transition runs from 0 -> 1 cleanly.
+      void toast.offsetWidth
+    }
+    toast.classList.add('visible')
+
+    this.toastHideTimer = setTimeout(() => {
+      this.toastHideTimer = null
+      toast.classList.remove('visible')
+      if (reducedMotion) {
+        toast.hidden = true
+        return
+      }
+      this.toastUnmountTimer = setTimeout(() => {
+        this.toastUnmountTimer = null
+        if (!toast.classList.contains('visible')) {
+          toast.hidden = true
+        }
+      }, AUDIO_TOAST_FADE_MS)
+    }, AUDIO_TOAST_DURATION_MS)
   }
 
   showMissingVoiceNotice() {

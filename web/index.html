@@ -221,6 +221,67 @@
       background: var(--accent);
       flex: none;
     }
+    #audio-toast {
+      position: fixed;
+      bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+      left: 50%;
+      transform: translateX(-50%);
+      max-width: calc(100vw - 32px);
+      z-index: 34;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--ink);
+      font: 500 11px/1.2 "IBM Plex Mono", ui-monospace, monospace;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      pointer-events: none;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+      opacity: 0;
+      transition: opacity 180ms ease;
+    }
+    #audio-toast.visible {
+      opacity: 1;
+    }
+    #audio-toast .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: var(--accent);
+      flex: none;
+    }
+    #audio-toast[data-tone="hint"] {
+      color: var(--muted);
+    }
+    #audio-toast[data-tone="hint"] .dot {
+      background: var(--muted);
+    }
+    #audio-toast-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    @media (min-width: 1080px) {
+      #audio-toast {
+        top: calc(16px + env(safe-area-inset-top, 0px));
+        right: 16px;
+        bottom: auto;
+        left: auto;
+        transform: none;
+        max-width: 248px;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #audio-toast {
+        transition: none;
+      }
+    }
     #voice-notice {
       position: fixed;
       left: 16px;
@@ -244,6 +305,7 @@
     }
     #voice-notice[hidden],
     #update-toast[hidden],
+    #audio-toast[hidden],
     #error-banner[hidden],
     .pill-btn[hidden] { display: none; }
     .sr-meta {
@@ -280,6 +342,8 @@
     <button id="update-reload-btn" class="pill-btn accent" type="button">Reload</button>
     <button id="update-dismiss-btn" class="pill-btn" type="button" aria-label="Dismiss update notice">×</button>
   </div>
+
+  <div id="audio-toast" role="status" aria-live="polite" hidden><span class="dot" aria-hidden="true"></span><span id="audio-toast-text"></span></div>
 
   <div id="voice-notice" role="status" hidden>
     <span>No local Japanese (<code lang="ja">ja-JP</code>) voice detected in this browser. Install a Japanese system voice for spoken audio.</span>
