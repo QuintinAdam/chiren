@@ -82,7 +82,7 @@
     },
     {
       "src": "./screenshots/desktop-home.png",
-      "sizes": "2560x1600",
+      "sizes": "2560x1840",
       "type": "image/png",
       "form_factor": "wide",
       "label": "ChiRen Desktop PWA — Centered Obsidian & Crimson Layout"
