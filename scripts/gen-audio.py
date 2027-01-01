@@ -98,12 +98,14 @@ _VOWEL_TO_KANA: dict[str, str] = {
     "o": "お",
 }
 _STRIP_MARKERS_RE = re.compile(r"[\s'’/／_＿、。・,.!?！？]+")
+_PHRASE_PARTICLE_MAP = str.maketrans({"を": "お", "は": "わ", "へ": "え"})
 
 
 @dataclass(frozen=True)
 class LexiconEntry:
     kana: str
     kanji: str | None = None
+    is_phrase: bool = False
 
 
 @dataclass(frozen=True)
@@ -178,6 +180,18 @@ def normalize_reading(text: str) -> str:
     return "".join(out)
 
 
+def readings_match(expected_norm: str, actual_norm: str, *, is_phrase: bool = False) -> bool:
+    """Compare normalized readings, allowing particle spelling equivalences for phrases only."""
+    if actual_norm == expected_norm:
+        return True
+    if not is_phrase:
+        return False
+    return (
+        actual_norm.translate(_PHRASE_PARTICLE_MAP)
+        == expected_norm.translate(_PHRASE_PARTICLE_MAP)
+    )
+
+
 def extract_query_reading(query: dict) -> str:
     """Extract raw kana reading from VOICEVOX /audio_query response."""
     phrases = query.get("accent_phrases") or []
@@ -191,10 +205,12 @@ def extract_query_reading(query: dict) -> str:
     return str(query.get("kana") or "")
 
 
-def extract_tsv_const(src: str, const_name: str) -> list[str]:
+def extract_tsv_const(src: str, const_name: str, *, required: bool = True) -> list[str]:
     m = re.search(rf'priv const {re.escape(const_name)}: str = """\n(.*?)"""', src, re.S)
     if not m:
-        raise RuntimeError(f"Could not locate {const_name} in lexicon.blood")
+        if required:
+            raise RuntimeError(f"Could not locate {const_name} in lexicon.blood")
+        return []
     return [line.strip() for line in m.group(1).splitlines() if line.strip()]
 
 
@@ -203,6 +219,7 @@ def collect_lexicon_entries(lexicon_path: Path) -> tuple[list[LexiconEntry], dic
     unit_lines = extract_tsv_const(src, "UNITS_TSV")
     hira_lines = extract_tsv_const(src, "HIRA_WORDS_TSV")
     kata_lines = extract_tsv_const(src, "KATA_WORDS_TSV")
+    phrase_lines = extract_tsv_const(src, "PHRASES_TSV", required=False)
 
     entries_by_kana: dict[str, LexiconEntry] = {}
 
@@ -239,12 +256,32 @@ def collect_lexicon_entries(lexicon_path: Path) -> tuple[list[LexiconEntry], dic
             entries_by_kana.setdefault(kana, LexiconEntry(kana=kana))
             kata_count += 1
 
+    phrases_count = 0
+    phrases_with_kanji = 0
+    for line in phrase_lines:
+        cols = line.split("\t")
+        if len(cols) >= 4:
+            kana = cols[3].strip()
+            if not kana:
+                continue
+            kanji: str | None = None
+            if len(cols) >= 6 and cols[5].strip():
+                primary = cols[5].split("/")[0].strip()
+                if primary:
+                    kanji = primary
+                    phrases_with_kanji += 1
+            if kana not in entries_by_kana:
+                entries_by_kana[kana] = LexiconEntry(kana=kana, kanji=kanji, is_phrase=True)
+            phrases_count += 1
+
     ordered = list(entries_by_kana.values())
     counts = {
         "units": units_count,
         "hira_words": hira_count,
         "hira_with_kanji": hira_with_kanji,
         "kata_words": kata_count,
+        "phrases": phrases_count,
+        "phrases_with_kanji": phrases_with_kanji,
         "total_unique": len(ordered),
     }
     return ordered, counts
@@ -443,7 +480,7 @@ def resolve_voicevox_query(
         expected_norm = normalize_reading(entry.kana)
         actual_raw = extract_query_reading(kanji_query)
         actual_norm = normalize_reading(actual_raw)
-        if actual_norm == expected_norm:
+        if readings_match(expected_norm, actual_norm, is_phrase=entry.is_phrase):
             return kanji_query, True, None
         mismatch = ReadingMismatch(
             voice_id=voice_id,
@@ -597,7 +634,8 @@ def main() -> int:
     print(
         f"VOICEVOX v{vv_ver} @ {args.voicevox_url} | "
         f"units={counts['units']} hira={counts['hira_words']} (kanji={counts['hira_with_kanji']}) "
-        f"kata={counts['kata_words']} unique={counts['total_unique']} | "
+        f"kata={counts['kata_words']} phrases={counts['phrases']} (kanji={counts['phrases_with_kanji']}) "
+        f"unique={counts['total_unique']} | "
         f"voices={len(VOICES)} | total_clips={total_jobs} | pipeline=Apre ({MP3_BITRATE} CBR)"
     )
 

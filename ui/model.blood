@@ -27,6 +27,7 @@ pub enum Msg {
     ReplayAudio
     SpeakMeetWord { idx: u64 }
     SpeakWordById { word_id: u64 }
+    SpeakPhrase { phrase_id: u64 }
     SpeakConfusion { idx: u64, second: bool }
     ReplayChosen
     ReplayTarget
@@ -37,6 +38,8 @@ pub enum Msg {
     ClearBuildTiles
     SubmitBuild
     RevealSpeak
+    RevealPhrase
+    ContinuePhraseBridge
     ToggleMic
     SelfGrade { rating: chiren_core.Rating }
     NextItem
@@ -56,6 +59,9 @@ pub enum Msg {
     SetSessionLength { len: u64 }
     ToggleKatakana
     UnlockNextKana
+    DownloadAudioPack
+    CancelAudioPack
+    ClearAudioPack
     ExportState
     ImportState
     RequestReset
@@ -72,6 +78,7 @@ pub struct AppModel {
     pub meet_preview: Option<chiren_core.SessionItem>
     pub screen: Screen
     pub speak_revealed: bool
+    pub phrase_revealed: bool
     pub feedback: Option<chiren_core.AnswerFeedback>
     pub chosen_option_idx: Option<u64>
     pub build_selected_indices: Vec<u64>
@@ -94,6 +101,11 @@ pub struct AppModel {
     pub telemetry_wasm_size: str
     pub telemetry_wasm_imports: str
     pub telemetry_audio_source: str
+    pub audio_pack_state: str
+    pub audio_pack_done: u64
+    pub audio_pack_total: u64
+    pub audio_pack_bytes: u64
+    pub audio_pack_scope: str
     pub show_reset_confirm: bool
     pub status_toast: Option<str>
     pub session_unlocks: Vec<str>
@@ -205,6 +217,7 @@ priv fn speak_for_item_entry(mut s: AppModel, item: chiren_core.SessionItem) {
         }
         .ReadingPick => {}
         .SpeakCheck => {}
+        .PhraseBridge => {}
     }
 }
 
@@ -260,6 +273,7 @@ pub fn AppModel.new(now_ts: i64) -> AppModel {
         meet_preview: .None,
         screen: .Home,
         speak_revealed: false,
+        phrase_revealed: false,
         feedback: .None,
         chosen_option_idx: .None,
         build_selected_indices: [],
@@ -282,6 +296,11 @@ pub fn AppModel.new(now_ts: i64) -> AppModel {
         telemetry_wasm_size: "—",
         telemetry_wasm_imports: "0",
         telemetry_audio_source: "VOICEVOX / System TTS",
+        audio_pack_state: "idle",
+        audio_pack_done: 0,
+        audio_pack_total: 0,
+        audio_pack_bytes: 0,
+        audio_pack_scope: "v1",
         show_reset_confirm: false,
         status_toast: .None,
         session_unlocks: [],
@@ -306,6 +325,7 @@ pub fn AppModel.hydrate(mut m: AppModel, json: str) {
     m.chosen_option_idx = .None
     m.build_selected_indices = []
     m.speak_revealed = false
+    m.phrase_revealed = false
     m.screen = .Home
     m.show_reset_confirm = false
     push_theme_action(mut m)
@@ -363,6 +383,40 @@ pub fn AppModel.apply_host_event(mut m: AppModel, ev: str) {
         m.audio_playing = true
     } else if trimmed == "audio_state:idle" {
         m.audio_playing = false
+    } else if trimmed.starts_with("audio_pack:") {
+        let rest: view str = trimmed[11..]
+        let parts = rest.to_owned().split("|")
+        if parts.len() >= 5 {
+            let st = parts[0].trim()
+            let valid_state = st == "idle"
+                || st == "downloading"
+                || st == "ready"
+                || st == "error"
+                || st == "unavailable"
+            let sc = parts[4].trim()
+            let valid_scope = sc == "v0" || sc == "v1" || sc == "all"
+            if valid_state && valid_scope {
+                let done_i = std.num.parse_i64(parts[1].trim()) catch {
+                    std.Malformed { .. } => return,
+                    std.Overflow { .. } => return,
+                }
+                let total_i = std.num.parse_i64(parts[2].trim()) catch {
+                    std.Malformed { .. } => return,
+                    std.Overflow { .. } => return,
+                }
+                let bytes_i = std.num.parse_i64(parts[3].trim()) catch {
+                    std.Malformed { .. } => return,
+                    std.Overflow { .. } => return,
+                }
+                if done_i >= 0 && total_i >= 0 && bytes_i >= 0 {
+                    m.audio_pack_state = st
+                    m.audio_pack_done = done_i.to_u64()
+                    m.audio_pack_total = total_i.to_u64()
+                    m.audio_pack_bytes = bytes_i.to_u64()
+                    m.audio_pack_scope = sc
+                }
+            }
+        }
     } else if trimmed == "shortcut:session" {
         enter_session(mut m)
     } else if trimmed == "shortcut:constellation" {
@@ -384,6 +438,7 @@ pub fn AppModel.apply_host_event(mut m: AppModel, ev: str) {
                 m.chosen_option_idx = .None
                 m.build_selected_indices = []
                 m.speak_revealed = false
+                m.phrase_revealed = false
                 m.heard_transcript = .None
                 m.mic_listening = false
                 m.selected_node_idx = .None
@@ -432,6 +487,7 @@ priv fn activate_session(mut s: AppModel, move sess: chiren_core.Session, state_
     s.chosen_option_idx = .None
     s.build_selected_indices = []
     s.speak_revealed = false
+    s.phrase_revealed = false
     s.heard_transcript = .None
     s.mic_listening = false
     s.session_unlocks = []
@@ -472,6 +528,7 @@ priv fn advance_session(mut s: AppModel) {
     s.chosen_option_idx = .None
     s.build_selected_indices = []
     s.speak_revealed = false
+    s.phrase_revealed = false
     s.heard_transcript = .None
     s.item_started_ts = s.now_ts
     s.item_started_ms = s.now_ms
@@ -620,6 +677,7 @@ pub fn apply_msg(mut s: AppModel, move msg: Msg) {
             s.screen = .Settings
             s.show_reset_confirm = false
             s.status_toast = .None
+            s.pending_actions.push("audio_pack_status")
             push_sfx_action(mut s, "tap")
         }
         .OpenMeetPreview => {
@@ -654,6 +712,7 @@ pub fn apply_msg(mut s: AppModel, move msg: Msg) {
             s.chosen_option_idx = .None
             s.build_selected_indices = []
             s.speak_revealed = false
+            s.phrase_revealed = false
             s.screen = .Home
             push_sfx_action(mut s, "tap")
         }
@@ -682,6 +741,14 @@ pub fn apply_msg(mut s: AppModel, move msg: Msg) {
         .SpeakWordById { word_id } => {
             if s.lex.find_word(word_id) is .Some(w) {
                 push_speak_action(mut s, w.kana)
+            }
+        }
+        .SpeakPhrase { phrase_id } => {
+            for i in 0u64..s.lex.phrases.len() {
+                if s.lex.phrases[i].id == phrase_id {
+                    push_speak_action(mut s, s.lex.phrases[i].kana)
+                    break
+                }
             }
         }
         .SpeakConfusion { idx, second } => {
@@ -729,7 +796,7 @@ pub fn apply_msg(mut s: AppModel, move msg: Msg) {
         .ChooseOption { idx } => {
             if s.feedback.is_some() { return }
             if current_item_clone(s) is .Some(item) {
-                if item.exercise == .KanaMeet || item.exercise == .SpeakCheck || item.exercise == .KanaBuild { return }
+                if item.exercise == .KanaMeet || item.exercise == .SpeakCheck || item.exercise == .KanaBuild || item.exercise == .PhraseBridge { return }
                 if idx >= item.options.len() { return }
                 handle_answer(mut s, item, idx, .None)
             }
@@ -779,6 +846,19 @@ pub fn apply_msg(mut s: AppModel, move msg: Msg) {
                 }
                 s.speak_revealed = true
                 push_speak_action(mut s, item.kana)
+            }
+        }
+        .RevealPhrase => {
+            if current_item_clone(s) is .Some(item) && item.exercise == .PhraseBridge {
+                s.phrase_revealed = true
+                push_speak_action(mut s, item.kana)
+            }
+        }
+        .ContinuePhraseBridge => {
+            if current_item_clone(s) is .Some(item) && item.exercise == .PhraseBridge {
+                s.pending_actions.push("speak_stop")
+                push_sfx_action(mut s, "tap")
+                advance_session(mut s)
             }
         }
         .ToggleMic => {
@@ -899,7 +979,8 @@ pub fn apply_msg(mut s: AppModel, move msg: Msg) {
             if s.state.settings.include_katakana {
                 let added = chiren_core.unlock_katakana_seed(s.lex, mut s.state, s.now_ts)
                 if added {
-                    s.status_toast = .Some("Katakana seed unlocked: イ カ ス ト ー (+13 loanwords)")
+                    let kata_seed = chiren_core.kata_seed_word_count(s.lex)
+                    s.status_toast = .Some("Katakana seed unlocked: イ カ ス ト ー (+${kata_seed} loanwords)")
                     push_sfx_action(mut s, "unlock")
                 } else {
                     push_sfx_action(mut s, "tap")
@@ -921,6 +1002,18 @@ pub fn apply_msg(mut s: AppModel, move msg: Msg) {
                 s.status_toast = .Some("All kana in the active scripts are unlocked!")
                 push_sfx_action(mut s, "tap")
             }
+        }
+        .DownloadAudioPack => {
+            s.pending_actions.push("audio_pack_download")
+            push_sfx_action(mut s, "tap")
+        }
+        .CancelAudioPack => {
+            s.pending_actions.push("audio_pack_cancel")
+            push_sfx_action(mut s, "tap")
+        }
+        .ClearAudioPack => {
+            s.pending_actions.push("audio_pack_clear")
+            push_sfx_action(mut s, "tap")
         }
         .ExportState => {
             let encoded = chiren_core.encode_state(s.state)
@@ -965,9 +1058,11 @@ pub fn apply_msg(mut s: AppModel, move msg: Msg) {
             s.chosen_option_idx = .None
             s.build_selected_indices = []
             s.speak_revealed = false
+            s.phrase_revealed = false
             s.selected_node_idx = .None
             s.show_reset_confirm = false
-            s.status_toast = .Some("Progress reset to Lesson 1 (23 readable words).")
+            let hira_seed = chiren_core.hira_seed_word_count(s.lex)
+            s.status_toast = .Some("Progress reset to Lesson 1 (${hira_seed} readable words).")
             push_sfx_action(mut s, "tap")
             push_voice_mode_action(mut s)
             push_audio_repeat_action(mut s)

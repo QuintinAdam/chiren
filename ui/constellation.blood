@@ -252,13 +252,14 @@ pub fn draw_constellation_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
                 radius: 10.0,
                 font: ui.Font.aligned(15.0, FACE_UI_SEMI, .Center),
             }
+            let kata_seed = chiren_core.kata_seed_word_count(s.lex)
             v.col("kata_empty", ui.Box { style: empty_st, gap: 10.0 }) { mut v =>
                 v.col("ke_lines", ui.Box { gap: 4.0 }) { mut v =>
                     v.text_box("ke_l1", "Katakana unlocks after Hiragana fluency,", .Fill, .Hug, body_st)
                     v.text_box("ke_l2", "or start the non-gojuon seed right now:", .Fill, .Hug, body_st)
-                    v.text_box("ke_l3", "イ カ ス ト ー  (+13 real loanwords)", .Fill, .Hug, body_st)
+                    v.text_box("ke_l3", "イ カ ス ト ー  (+${kata_seed} real loanwords)", .Fill, .Hug, body_st)
                 }
-                draw_centered_button(mut v, "ke_btn", "Start Katakana Seed (+13 words)", .Fill, .Fixed { pt: 48.0 }, cta_st, .ToggleKatakana)
+                draw_centered_button(mut v, "ke_btn", "Start Katakana Seed (+${kata_seed} words)", .Fill, .Fixed { pt: 48.0 }, cta_st, .ToggleKatakana)
             }
         } else {
             draw_constellation_canvas(mut v, cmap.clone(), s.selected_node_idx, p)

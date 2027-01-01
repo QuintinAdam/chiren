@@ -25,7 +25,7 @@ ChiRen (血練) is released under the [MIT License](./LICENSE). It incorporates 
   - VOICEVOX general terms: <https://voicevox.hiroshiba.jp/term/>
   - 春日部つむぎ (Kasukabe Tsumugi) character & voice terms: <https://tsukushinyoki10.wixsite.com/ktsumugiofficial/利用規約>
   - 玄野武宏 (Kurono Takehiro) character & voice terms: <https://virvoxproject.wixsite.com/official/玄野武宏の利用規約>
-- **Usage**: The pre-generated 32 kbps mono 24 kHz MP3 clips under `web/audio/{v0,v1}/` were synthesized offline with VOICEVOX for Japanese kana/word pronunciation drills. Any redistribution, fork, or deployment that includes these audio clips **must retain the speaker credits** (`VOICEVOX:春日部つむぎ` and `VOICEVOX:玄野武宏`) and comply with each speaker's published terms of use.
+- **Usage**: The pre-generated 48 kbps mono 24 kHz MP3 clips under `web/audio/{v0,v1}/` were synthesized offline with VOICEVOX for Japanese kana, word, and phrase pronunciation drills. Any redistribution, fork, or deployment that includes these audio clips **must retain the speaker credits** (`VOICEVOX:春日部つむぎ` and `VOICEVOX:玄野武宏`) and comply with each speaker's published terms of use.
 
 ---
 
@@ -54,4 +54,4 @@ Full SIL Open Font License 1.1 text: <https://openfontlicense.org/open-font-lice
 
 ## 5. Clean-Room Vocabulary
 
-All 916 Japanese Hiragana & Katakana words and English glosses in `core/lexicon.blood` are original, standard everyday vocabulary written specifically for ChiRen. No third-party dictionary databases or proprietary pitch-accent corpora are bundled.
+All 1,975 Japanese Hiragana & Katakana words, 60 bridging phrases, and English glosses in `core/lexicon.blood` are original, standard everyday vocabulary written specifically for ChiRen. No third-party dictionary databases or proprietary pitch-accent corpora are bundled.

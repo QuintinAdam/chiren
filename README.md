@@ -83,10 +83,10 @@ ChiRen enforces five non-negotiable learning principles — verified automatical
 
 1. **Never teach or display kana in gojūon row order** — not in unlock order, drills, word lists, or mastery maps. Your progress is plotted as an **Archimedean spiral Constellation** in exact unlock order.
 2. **Never build a single-kana quiz.** A lone kana appears *only* in a brief `KanaMeet` warm-up right after unlocking it, immediately paired with 3 real words showing it in initial, medial, and final positions.
-3. **Real words from Lesson 1.** You start with a 5-kana non-gojūon Hiragana seed (`あ・い・か・し・た`) that immediately unlocks **23 real Japanese words**. Every subsequent kana is chosen by **unlock yield** (how many newly readable real words it unlocks, minus row/confusable clashes) across a clean-room **916-word** Hiragana (643) + Katakana (273) curriculum.
+3. **Real words from Lesson 1.** You start with a 5-kana non-gojūon Hiragana seed (`あ・い・か・し・た`) that immediately unlocks **23 real Japanese words**. Every subsequent kana is chosen by **unlock yield** (how many newly readable real words it unlocks, minus row/confusable clashes) across a clean-room **1,975-word** Hiragana (1,123) + Katakana (852) curriculum spanning **234** kana units and **60** short bridging phrases.
 4. **Defeat guessing.** Every multiple-choice distractor is a **real readable word sharing the target's starting kana**, differing in the middle or end. Option order rotates, Japanese fonts rotate across 5 styles (`Noto Sans JP`, `Noto Serif JP`, `Klee One`, `Zen Maru Gothic`, `Yomogi`), and `"None of these"` appears once your readable pool grows.
 5. **100% local-first neural audio & active recall loop.** No cloud API keys or backend required:
-   - **Pre-generated 2-voice VOICEVOX audio pack (2,202 clips)**: Every one of the 916 words and 185 kana units ships with compact neural MP3 clips in **two distinct voices** (`VOICEVOX:春日部つむぎ` female and `VOICEVOX:玄野武宏` male), cached lazily for offline playback with speed-normalized rates (`/ 0.95`).
+   - **Pre-generated 2-voice VOICEVOX audio pack (4,538 clips, ~18.5 MiB total)**: Every one of the 1,975 words, 234 kana units, and 60 bridging phrases ships with compact 48 kbps neural MP3 clips in **two distinct voices** (`VOICEVOX:春日部つむぎ` female, 9.8 MiB; `VOICEVOX:玄野武宏` male, 8.7 MiB), with lazy caching plus a **one-tap offline download** button in Settings for airplane-mode use.
    - **4-Way Voice Mode & Automatic Fallback**: Choose `Shuffle`, `Tsumugi (F)`, `Takehiro (M)`, or `System TTS`. If a clip is unavailable, the PWA falls back seamlessly to the browser's local Web Speech API (`ja-JP`), and the macOS app falls back to built-in `say -v Kyoko`.
 
 ---
@@ -99,11 +99,11 @@ ChiRen enforces five non-negotiable learning principles — verified automatical
   - **Build (`KanaBuild`)**: Hear a real word → assemble its kana unit-by-unit from 5–9 scrambled unlocked tiles biased toward your personal confusions and voicing twins (`1`–`9` keyboard shortcuts, tap-to-pop, `⌫`, `Clear`), graded with `DiffWord` feedback.
   - **Speak Aloud (`SpeakCheck`)**: Read the written word in a rotated Japanese font → speak aloud → tap **"I spoke it — Check audio ▶"** (or optional browser mic) → hear VOICEVOX audio and self-grade **Missed / Almost / Got it** into **FSRS-6**.
 - **Quiet Mode**: One toggle in Settings switches sessions to `[AudioPick, KanaBuild]` only (skipping speaking prompts for trains, offices, or late-night study).
-- **Readable Word Bank (`Words` tab)**: Browse only your currently unlocked real words, filter by `All | Hira | Kata | Weak`, sort by FSRS memory (`Weakest | Due | Recent | Mastered` — never gojūon), inspect live retrievability bars and due status, and tap any word to hear VOICEVOX audio.
+- **Readable Word Bank (`Words` tab)**: Browse only your currently unlocked real words, filter by `All | Hira | Kata | Weak | Phrases`, sort by FSRS memory (`Weakest | Due | Recent | Mastered` — never gojūon), inspect live retrievability bars and due status, and tap any word or bridging phrase to hear VOICEVOX audio.
 - **Kana Constellation & Confusion Radar (`Map` tab)**: Responsive Archimedean spiral showing mastery rings and crimson confusion edges, tappable unlocked example words on every node, `Preview Meet` + `Unlock` on the next Rim kana, and a live **Confusion Radar** (`a ↔ b`) with one-tap **Drill Weak Kana (6 words)** targeted sessions.
 - **Daily Review Goal & Local-Timezone Rollover**: Set `8`, `12`, or `20` daily reviews with a 4:00 AM local-time rollover and Home progress bar.
 - **Portable JSON Backup (Export / Import)**: Export your full FSRS history and settings to `chiren-backup-YYYY-MM-DD.json` and restore safely via strict validation (`try_decode_state` handles legacy v1 schemas and rejects corrupt files without touching live progress).
-- **Engine & Blood Inspector**: Live diagnostic card in Settings showing the compiler version (`Blood v0.0.28`, `caps: []`), active renderer (`WebGPU` / `Canvas 2D` / `Metal + CoreText`), WASM binary size (`1117 KB`, `0 imports`), active audio engine (`2202 clips`), and live FSRS card/attempt counts.
+- **Engine & Blood Inspector**: Live diagnostic card in Settings showing the compiler version (`Blood v0.0.28`, `caps: []`), active renderer (`WebGPU` / `Canvas 2D` / `Metal + CoreText`), WASM binary size (`1233 KB`, `0 imports`), active audio engine (`4538 clips`), and live FSRS card/attempt counts.
 
 ---
 
@@ -128,7 +128,7 @@ One pure-Blood learning engine and one shared Blood UI drive **two native target
 ```
                    ┌──────────────────────────────────────────┐
                    │   chiren_core  (pure Blood, caps: [])    │
-                   │  • 916-word clean-room Hira+Kata lexicon │
+                   │  • 1,975-word clean-room lexicon + 60 phrases │
                    │  • FSRS-6 (21-param) + 4 AM TZ rollover  │
                    │  • Yield-based non-gojūon unlock planner │
                    │  • Same-start distractors + KanaBuild    │
@@ -173,7 +173,7 @@ chiren/
 │   ├── frame.blood          # ui.web.Surface + host action/state exports
 │   ├── index.html           # No-flash dark-default PWA shell + OG/Twitter metadata
 │   ├── app.js               # VOICEVOX MP3 player, SFX, backup import/export, SW update toast
-│   ├── audio/               # Pre-generated 2-voice VOICEVOX MP3 pack (2,202 clips + manifest)
+│   ├── audio/               # Pre-generated 2-voice VOICEVOX MP3 pack (4,538 clips + manifest)
 │   ├── manifest.json        # Standalone PWA manifest (shortcuts + narrow/wide screenshots)
 │   ├── sw.js                # Cache-first offline Service Worker + graceful reload update
 │   ├── host/                # Vendored & CJK-enhanced Blood ui.web JS host
@@ -210,7 +210,7 @@ export PATH="$HOME/.blood/bin:$PATH"
 blood pkg lock
 blood check                                         # 0 errors
 blood lint                                          # 0 lint findings
-blood test                                          # 30/30 passed (unit + verify + FakeShell + desktop)
+blood test                                          # 40/40 passed (unit + verify + FakeShell + desktop)
 blood bench --samples 3 --warmup-ms 20 --min-ms 10  # 5/5 core benchmarks (-O3)
 ```
 
@@ -227,16 +227,16 @@ Override the port with `PORT=8080 python3 scripts/serve-web.py`.
 ### 3. Install on an Android Phone or Deploy to GitHub Pages
 
 - **GitHub Pages (automated)**: Enable Pages (source: *GitHub Actions*) on your repository; `.github/workflows/pages.yml` builds `web/surface.wasm`, asserts `0` WASM imports, stages the static PWA into `_site/` (excluding `.blood` sources), and deploys automatically on every push to `main`. Every asset path is relative `./`, so subpath deploys (`https://<user>.github.io/chiren/`) work out of the box.
-- **Android / Chrome PWA**: Open your HTTPS deployment in Android Chrome and tap **Install** (*Add to Home screen*). `web/sw.js` precaches `surface.wasm`, JS host modules, `audio/manifest.json`, and icons upfront, caches VOICEVOX MP3 clips lazily into `chiren-audio-v1` on first playback, and shows a non-intrusive **"Update ready · Reload"** toast when a new version is available.
+- **Android / Chrome PWA**: Open your HTTPS deployment in Android Chrome and tap **Install** (*Add to Home screen*). `web/sw.js` precaches `surface.wasm`, JS host modules, `audio/manifest.json`, and icons upfront, caches VOICEVOX MP3 clips into `chiren-audio-v2` lazily on playback or all at once via Settings' **Download audio for offline** button, and shows a non-intrusive **"Update ready · Reload"** toast when a new version is available.
 
 ### 4. Build & Run the Native macOS Desktop App or `.app` Bundle
 
 ```sh
-# Raw native arm64 binary (2.6 MB):
+# Raw native arm64 binary (2.7 MB):
 ./scripts/build-desktop.sh
 ./dist/chiren
 
-# Standalone signed macOS app bundle (13 MB, includes ChiRen.icns + 2,202 VOICEVOX MP3s):
+# Standalone signed macOS app bundle (33 MB, includes ChiRen.icns + 4,538 VOICEVOX MP3s):
 ./scripts/bundle-macos-app.sh
 open dist/ChiRen.app
 ```
@@ -245,7 +245,7 @@ Progress is persisted locally at `~/.local/share/chiren/state.json` (and JSON ba
 
 ### 5. Regenerating the Pre-Generated VOICEVOX Audio Pack
 
-The repository ships with pre-generated 32 kbps mono 24 kHz MP3 clips under `web/audio/{v0,v1}/<fnv1a64>.mp3` plus `web/audio/manifest.json`, indexed by 64-bit FNV-1a hex over UTF-8 kana bytes.
+The repository ships with pre-generated 48 kbps mono 24 kHz MP3 clips under `web/audio/{v0,v1}/<fnv1a64>.mp3` plus `web/audio/manifest.json`, indexed by 64-bit FNV-1a hex over UTF-8 kana bytes.
 
 To regenerate or extend the pack after editing `core/lexicon.blood` (requires a local [VOICEVOX Engine](https://github.com/VOICEVOX/voicevox_engine) on `http://127.0.0.1:50021` and `ffmpeg`):
 
@@ -259,7 +259,7 @@ python3 scripts/gen-audio.py --resume
 
 Notes for engineers exploring Blood:
 
-- **Single-codebase Blood UI works across macOS Metal + WebAssembly.** The exact same `chiren_ui.draw` / `chiren_ui.on` compiles cleanly into both a `2.6 MB` native arm64 macOS binary (`AppKit` + `Metal` + `CoreText`) and a **0-import** `wasm32-unknown-unknown` cdylib (`1,144,242 bytes` raw / `458,904 bytes` (~`448 KB`) gzipped with `--release --opt z`, including the full 916-word lexicon, FSRS-6 engine, and retained-mode UI layout engine).
+- **Single-codebase Blood UI works across macOS Metal + WebAssembly.** The exact same `chiren_ui.draw` / `chiren_ui.on` compiles cleanly into both a `2.7 MB` native arm64 macOS binary (`AppKit` + `Metal` + `CoreText`) and a **0-import** `wasm32-unknown-unknown` cdylib (`1,262,421 bytes` raw / `504,621 bytes` (~`493 KB`) gzipped with `--release --opt z`, including the full 1,975-word lexicon, 60 bridging phrases, FSRS-6 engine, and retained-mode UI layout engine).
 - **`pkg/verify` property tests, model checking, and `blood bench` are standouts.** Writing randomized properties for FSRS-6 monotonicity, local-TZ daily review caps, distractor non-guessability, and unlock-graph convergence right beside the engine code caught subtle edge cases immediately and runs fast via `blood test`.
 - **Zero-import WASM + synchronous host action draining keeps mobile audio clean.** Rather than fighting custom WASM host imports, `web/frame.blood` exports `take_host_actions`, `hydrate_state`, and `push_host_event` alongside `ui.web.Surface` (joining `FrameKind.Rebuild` on async host events so `import_json:`, `audio_state:`, and `telemetry:` repaint immediately on the next `EV.tick`). Draining actions synchronously inside `host.js`'s `send()` keeps `Audio.play()`, `speechSynthesis.speak()`, and Web Audio `AudioContext` inside Android Chrome's user-gesture call stack.
 - **Release WASM LTO needs matching LLVM & LLD major versions.** Blood `v0.0.28` requires LTO (`--lto thin|full`) for `--release` WebAssembly builds. On macOS with Homebrew `llvm@22`, installing matching `brew install lld@22` unlocks compact `--release --opt z` LTO (~`446 KB` gzipped).

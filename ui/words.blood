@@ -1,7 +1,9 @@
 namespace chiren_ui
 
 // Readable Word Library: browse ONLY unlocked readable words (NEVER gojuon order!).
-// Filtered by script or weak status; sorted by Weakest, Due Soon, Recently Practiced, or Mastered.
+// Filtered by script, weak status, or bridging phrases; sorted by Weakest, Due Soon, Recently Practiced, or Mastered.
+
+pub const WORDS_FILTER_PHRASES: u8 = 4
 
 priv fn due_badge_text(ws: chiren_core.WordStrength) -> str {
     if ws.reps == 0 {
@@ -30,8 +32,18 @@ pub fn draw_words_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
     v.key(.Char { ch: 'w' }, ui.Mods {}, .GoWords)
     v.key(.Char { ch: 'm' }, ui.Mods {}, .GoConstellation)
     v.key(.Char { ch: 'g' }, ui.Mods {}, .GoSettings)
-    let rows = chiren_core.list_readable_words(s.lex, s.state, s.now_ts, s.words_filter, s.words_sort)
-    let total = rows.len()
+    let is_phrases = s.words_filter == WORDS_FILTER_PHRASES
+    let rows = if is_phrases {
+        []
+    } else {
+        chiren_core.list_readable_words(s.lex, s.state, s.now_ts, s.words_filter, s.words_sort)
+    }
+    let phrases = if is_phrases {
+        chiren_core.list_readable_phrases(s.lex, s.state)
+    } else {
+        []
+    }
+    let total = if is_phrases { phrases.len() } else { rows.len() }
     let shown = if total < s.words_page_limit { total } else { s.words_page_limit }
 
     let heading_st = v.style(ui.Style {
@@ -50,7 +62,7 @@ pub fn draw_words_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
         bg: .Some(p.press),
         color: .Some(p.press_ink),
         radius: 8.0,
-        font: ui.Font.aligned(12.0, FACE_UI_SEMI, .Center),
+        font: ui.Font.aligned(11.5, FACE_UI_SEMI, .Center),
     }
     let pill_off = ui.Style {
         bg: .Some(p.surface),
@@ -60,7 +72,7 @@ pub fn draw_words_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
         border_w: 1.0,
         radius: 8.0,
         color: .Some(p.muted),
-        font: ui.Font.aligned(12.0, FACE_UI_MED, .Center),
+        font: ui.Font.aligned(11.5, FACE_UI_MED, .Center),
     }
     let sort_on = ui.Style {
         bg: .Some(p.accent),
@@ -92,27 +104,35 @@ pub fn draw_words_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
     v.col("words_body", ui.Box { gap: 12.0 }) { mut v =>
         v.col("words_hdr", ui.Box { gap: 4.0 }) { mut v =>
             v.text_box("w_title", "Readable Words", .Fill, .Hug, heading_st)
-            v.text_box("w_sub", "${total} unlocked words · tap any word to hear VOICEVOX.", .Fill, .Hug, sub_st)
+            let sub_txt = if is_phrases {
+                "${total} unlocked bridging phrases · tap any phrase to hear."
+            } else {
+                "${total} unlocked words · tap any word to hear VOICEVOX."
+            }
+            v.text_box("w_sub", sub_txt, .Fill, .Hug, sub_st)
         }
 
-        // Filter pills: All | Hira | Kata | Weak
-        v.row("words_filters", ui.Box { gap: 6.0 }) { mut v =>
+        // Filter pills: All | Hira | Kata | Weak | Phrases
+        v.row("words_filters", ui.Box { gap: 4.0 }) { mut v =>
             let f = s.words_filter
             draw_centered_button(mut v, "wf_all", "All", .Fill, .Fixed { pt: 44.0 }, if f == chiren_core.WORDS_FILTER_ALL { pill_on } else { pill_off }, .SetWordsFilter { filter: chiren_core.WORDS_FILTER_ALL })
             draw_centered_button(mut v, "wf_hira", "Hira", .Fill, .Fixed { pt: 44.0 }, if f == chiren_core.WORDS_FILTER_HIRA { pill_on } else { pill_off }, .SetWordsFilter { filter: chiren_core.WORDS_FILTER_HIRA })
             draw_centered_button(mut v, "wf_kata", "Kata", .Fill, .Fixed { pt: 44.0 }, if f == chiren_core.WORDS_FILTER_KATA { pill_on } else { pill_off }, .SetWordsFilter { filter: chiren_core.WORDS_FILTER_KATA })
             draw_centered_button(mut v, "wf_weak", "Weak", .Fill, .Fixed { pt: 44.0 }, if f == chiren_core.WORDS_FILTER_WEAK { pill_on } else { pill_off }, .SetWordsFilter { filter: chiren_core.WORDS_FILTER_WEAK })
+            draw_centered_button(mut v, "wf_phrases", "Phrases", .Fill, .Fixed { pt: 44.0 }, if f == WORDS_FILTER_PHRASES { pill_on } else { pill_off }, .SetWordsFilter { filter: WORDS_FILTER_PHRASES })
         }
 
         // Sort pills: Weakest | Due | Recent | Mastered (NEVER gojuon!)
-        v.col("words_sort_wrap", ui.Box { gap: 6.0 }) { mut v =>
-            v.text_box("ws_lbl", "SORT BY MEMORY (NEVER GOJUON)", .Fill, .Hug, mono_lbl)
-            v.row("words_sorts", ui.Box { gap: 6.0 }) { mut v =>
-                let sm = s.words_sort
-                draw_centered_button(mut v, "ws_weak", "Weakest", .Fill, .Fixed { pt: 44.0 }, if sm == chiren_core.WORDS_SORT_WEAKEST { sort_on } else { sort_off }, .SetWordsSort { sort: chiren_core.WORDS_SORT_WEAKEST })
-                draw_centered_button(mut v, "ws_due", "Due", .Fill, .Fixed { pt: 44.0 }, if sm == chiren_core.WORDS_SORT_DUE { sort_on } else { sort_off }, .SetWordsSort { sort: chiren_core.WORDS_SORT_DUE })
-                draw_centered_button(mut v, "ws_rec", "Recent", .Fill, .Fixed { pt: 44.0 }, if sm == chiren_core.WORDS_SORT_RECENT { sort_on } else { sort_off }, .SetWordsSort { sort: chiren_core.WORDS_SORT_RECENT })
-                draw_centered_button(mut v, "ws_mas", "Mastered", .Fill, .Fixed { pt: 44.0 }, if sm == chiren_core.WORDS_SORT_MASTERED { sort_on } else { sort_off }, .SetWordsSort { sort: chiren_core.WORDS_SORT_MASTERED })
+        if !is_phrases {
+            v.col("words_sort_wrap", ui.Box { gap: 6.0 }) { mut v =>
+                v.text_box("ws_lbl", "SORT BY MEMORY (NEVER GOJUON)", .Fill, .Hug, mono_lbl)
+                v.row("words_sorts", ui.Box { gap: 6.0 }) { mut v =>
+                    let sm = s.words_sort
+                    draw_centered_button(mut v, "ws_weak", "Weakest", .Fill, .Fixed { pt: 44.0 }, if sm == chiren_core.WORDS_SORT_WEAKEST { sort_on } else { sort_off }, .SetWordsSort { sort: chiren_core.WORDS_SORT_WEAKEST })
+                    draw_centered_button(mut v, "ws_due", "Due", .Fill, .Fixed { pt: 44.0 }, if sm == chiren_core.WORDS_SORT_DUE { sort_on } else { sort_off }, .SetWordsSort { sort: chiren_core.WORDS_SORT_DUE })
+                    draw_centered_button(mut v, "ws_rec", "Recent", .Fill, .Fixed { pt: 44.0 }, if sm == chiren_core.WORDS_SORT_RECENT { sort_on } else { sort_off }, .SetWordsSort { sort: chiren_core.WORDS_SORT_RECENT })
+                    draw_centered_button(mut v, "ws_mas", "Mastered", .Fill, .Fixed { pt: 44.0 }, if sm == chiren_core.WORDS_SORT_MASTERED { sort_on } else { sort_off }, .SetWordsSort { sort: chiren_core.WORDS_SORT_MASTERED })
+                }
             }
         }
 
@@ -128,15 +148,90 @@ pub fn draw_words_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
                 color: .Some(p.muted),
                 font: ui.Font.sized(14.0, FACE_UI_REG),
             })
-            let empty_msg = if s.words_filter == chiren_core.WORDS_FILTER_KATA {
+            let empty_msg = if is_phrases {
+                "Unlock 12+ Hiragana kana to start reading short bridging phrases."
+            } else if s.words_filter == chiren_core.WORDS_FILTER_KATA {
                 "Enable Katakana in Practice or Map to unlock loanwords."
             } else if s.words_filter == chiren_core.WORDS_FILTER_WEAK {
                 "No weak words flagged right now — keep drilling to track recall."
             } else {
                 "No words match this filter yet."
             }
-            v.col("words_empty", ui.Box { style: empty_st }) { mut v =>
-                v.text_box("we_txt", empty_msg, .Fill, .Hug, body_st)
+            v.col("words_empty", ui.Box { style: empty_st, gap: 4.0 }) { mut v =>
+                draw_prose(mut v, "we_txt", empty_msg, 38, body_st)
+            }
+        } else if is_phrases {
+            let row_st = v.style(ui.Style {
+                bg: .Some(p.card),
+                hover_bg: .Some(p.surface_hover),
+                pressed_bg: .Some(p.surface_pressed),
+                border: .Some(p.border),
+                border_w: 1.0,
+                radius: 10.0,
+                pad: ui.Insets.xy(14.0, 12.0),
+            })
+            let gloss_st = v.style(ui.Style {
+                color: .Some(p.muted),
+                font: ui.Font.sized(13.0, FACE_UI_REG),
+            })
+            let kanji_st = v.style(ui.Style {
+                color: .Some(p.subtle),
+                font: ui.Font.sized(12.5, kana_face(0)),
+            })
+            let note_st = v.style(ui.Style {
+                color: .Some(p.accent_text),
+                font: ui.Font.sized(11.0, FACE_MONO),
+            })
+            let hear_st = v.style(ui.Style {
+                color: .Some(p.subtle),
+                font: ui.Font.aligned(11.5, FACE_MONO, .Right),
+            })
+
+            v.col("words_list", ui.Box { gap: 8.0 }) { mut v =>
+                for i in 0u64..shown {
+                    let ph = phrases[i].clone()
+                    let ph_pt: f32 = if ph.units.len() >= 8 {
+                        17.0
+                    } else if ph.units.len() >= 6 {
+                        19.0
+                    } else {
+                        22.0
+                    }
+                    let ph_kana_st = v.style(ui.Style {
+                        color: .Some(p.ink),
+                        font: ui.Font.sized(ph_pt, kana_face(0)),
+                    })
+                    let has_o = ph.units.contains("を")
+
+                    v.row("phrase_row_${i}", ui.Box { style: row_st, gap: 10.0, align: .Center, justify: .SpaceBetween }) { mut v =>
+                        v.on_click(.SpeakPhrase { phrase_id: ph.id })
+                        v.describe_label("Hear ${ph.kana} — ${ph.gloss}")
+                        v.col("pr_l_${i}", ui.Box { gap: 3.0 }) { mut v =>
+                            v.text_box("pr_k_${i}", ph.kana, .Fill, .Hug, ph_kana_st)
+                            v.text_box("pr_g_${i}", ph.gloss, .Fill, .Hug, gloss_st)
+                            if !ph.kanji.is_empty() {
+                                v.text_box("pr_kj_${i}", ph.kanji, .Fill, .Hug, kanji_st)
+                            }
+                            if has_o {
+                                v.text_box("pr_note_${i}", "を marks the object (pronounced o)", .Fill, .Hug, note_st)
+                            }
+                        }
+                        v.text_box("pr_play_${i}", "▶ Hear", .Fixed { pt: 62.0 }, .Hug, hear_st)
+                    }
+                }
+            }
+
+            if total > shown {
+                let remaining = total - shown
+                draw_centered_button(
+                    mut v,
+                    "words_show_more",
+                    "Show more (${remaining} remaining)",
+                    .Fill,
+                    .Fixed { pt: 48.0 },
+                    more_btn,
+                    .LoadMoreWords,
+                )
             }
         } else {
             let row_st = v.style(ui.Style {

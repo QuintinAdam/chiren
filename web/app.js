@@ -16,6 +16,10 @@
 //   speak_stop
 //   voice_mode:<0|1|2|3>          0=Shuffle v0/v1, 1=Tsumugi (v0), 2=Takehiro (v1), 3=Browser TTS
 //   preload:<kana1>\t<kana2>...   Prefetch upcoming drill MP3 URLs silently into cache
+//   audio_pack_download           Download uncached MP3s for active voice scope into chiren-audio-v2
+//   audio_pack_cancel             Abort active offline audio pack download
+//   audio_pack_clear              Abort download and delete chiren-audio-v2 cache
+//   audio_pack_status             Report cached/total/bytes status for active voice scope
 //   sfx:<tap|ok|miss|unlock|complete>
 //   save:<single-line-json>
 //   export_state:<json>           Trigger browser download `chiren-backup-YYYY-MM-DD.json`
@@ -32,6 +36,7 @@
 //   clock:<unix_secs>             Legacy second wall clock (compat)
 //   telemetry:web|<renderer>|<wasm_kb>|<wasm_imports>|<audio_label>
 //   audio_state:<playing|idle>
+//   audio_pack:<state>|<done>|<total>|<bytes>|<scope>
 //   import_json:<single-line-json>
 //   heard:<transcript>
 //   listen_err:<code>
@@ -46,6 +51,11 @@ const VOICE_MODE_KEY = 'chiren.voice_mode.v1'
 const AUDIO_REPEAT_KEY = 'chiren.audio_repeat.v1'
 const THEME_KEY = 'chiren.theme.v1'
 const VOICEVOX_BASE_SPEED = 0.95
+const AUDIO_CACHE = 'chiren-audio-v2'
+const AUDIO_PACK_CONCURRENCY = 6
+const AUDIO_PACK_HEADER_CONCURRENCY = 12
+const AUDIO_PACK_PROGRESS_CLIPS = 20
+const AUDIO_PACK_PROGRESS_MS = 180
 const MAX_IMPORT_BYTES = 5 * 1024 * 1024
 const MANIFEST_BOOT_TIMEOUT_MS = 1500
 const MANIFEST_FETCH_TIMEOUT_MS = 4000
@@ -193,6 +203,7 @@ class JapaneseTts {
     this.preloadedUrls = new Set()
     this.onStateChange = null
     this.onPackLoaded = null
+    this.onManifestSettled = null
 
     this.manifestPromise = this.loadAudioManifest()
     this.refreshVoices()
@@ -254,6 +265,7 @@ class JapaneseTts {
       if (ready) {
         try { this.onPackLoaded?.() } catch {}
       }
+      try { this.onManifestSettled?.(ready) } catch {}
       return ready
     } finally {
       if (timer !== null) clearTimeout(timer)
@@ -664,6 +676,343 @@ class JapaneseTts {
 const tts = new JapaneseTts()
 
 // ---------------------------------------------------------------------------
+// 2b. Offline Audio Pack Download Manager (`chiren-audio-v2` cache)
+// ---------------------------------------------------------------------------
+
+function resolveAudioPackScope(voiceMode) {
+  const mode = clampVoiceMode(voiceMode)
+  if (mode === 1) return { scope: 'v0', requestedVoices: ['v0'] }
+  if (mode === 0 || mode === 3) return { scope: 'all', requestedVoices: ['v0', 'v1'] }
+  return { scope: 'v1', requestedVoices: ['v1'] }
+}
+
+function formatAudioPackEvent(state, done, total, bytes, scope) {
+  const safeDone = Math.max(0, Math.trunc(Number.isFinite(done) ? done : 0))
+  const safeTotal = Math.max(0, Math.trunc(Number.isFinite(total) ? total : 0))
+  const safeBytes = Math.max(0, Math.trunc(Number.isFinite(bytes) ? bytes : 0))
+  const safeScope = (scope === 'v0' || scope === 'v1' || scope === 'all') ? scope : 'v1'
+  return `audio_pack:${state}|${safeDone}|${safeTotal}|${safeBytes}|${safeScope}`
+}
+
+function nowMs() {
+  return (typeof performance !== 'undefined' && typeof performance.now === 'function')
+    ? performance.now()
+    : Date.now()
+}
+
+class AudioPackManager {
+  constructor(ttsInstance, onEvent) {
+    this.tts = ttsInstance
+    this.onEvent = onEvent
+    this.activeJob = null
+    this.statusSeq = 0
+    this.clipBytes = new Map()
+  }
+
+  emit(state, done, total, bytes, scope) {
+    this.onEvent?.(formatAudioPackEvent(state, done, total, bytes, scope))
+  }
+
+  buildPlan() {
+    const { scope, requestedVoices } = resolveAudioPackScope(this.tts.voiceMode)
+    const availableVoices = new Set(this.tts.packVoices)
+    const voices = requestedVoices.filter(v => availableVoices.has(v))
+    const canUseCache = typeof caches !== 'undefined' && typeof fetch === 'function'
+    if (!canUseCache || !this.tts.packReady || this.tts.clipSet.size === 0 || voices.length === 0) {
+      return { available: false, scope, voices: [], urls: [] }
+    }
+    const urls = []
+    for (const vid of voices) {
+      for (const hash of this.tts.clipSet) {
+        // Match the exact cache key format used by `web/sw.js` (`url.href`).
+        urls.push(new URL(`./audio/${vid}/${hash}.${this.tts.packExt}`, location.href).href)
+      }
+    }
+    return { available: true, scope, voices, urls }
+  }
+
+  sumKnownBytes(urls) {
+    let total = 0
+    const missing = []
+    for (const url of urls) {
+      const sz = this.clipBytes.get(url)
+      if (sz && sz > 0) total += sz
+      else missing.push(url)
+    }
+    return { bytes: total, missing }
+  }
+
+  async openAudioCache() {
+    if (typeof caches === 'undefined') {
+      throw new Error('Cache API unavailable')
+    }
+    return caches.open(AUDIO_CACHE)
+  }
+
+  async hydrateHeaderBytes(cache, urls, seq) {
+    let cursor = 0
+    let added = 0
+    const workerCount = Math.min(AUDIO_PACK_HEADER_CONCURRENCY, urls.length)
+    const runWorker = async () => {
+      while (cursor < urls.length && seq === this.statusSeq && !this.activeJob) {
+        const url = urls[cursor++]
+        try {
+          const resp = await cache.match(url)
+          if (!resp) continue
+          const len = Number(resp.headers.get('content-length'))
+          if (Number.isFinite(len) && len > 0) {
+            const bytes = Math.trunc(len)
+            this.clipBytes.set(url, bytes)
+            added += bytes
+          }
+        } catch {
+          // Header measurement is best-effort; skip failing entries without reading blobs.
+        }
+      }
+    }
+    await Promise.all(Array.from({ length: workerCount }, () => runWorker()))
+    return added
+  }
+
+  async emitStatus() {
+    if (this.activeJob) {
+      const job = this.activeJob
+      this.emit('downloading', job.done, job.total, job.bytes, job.scope)
+      return
+    }
+    const seq = ++this.statusSeq
+    if (!this.tts.manifestSettled) {
+      await this.tts.manifestPromise
+      if (seq !== this.statusSeq || this.activeJob) return
+    }
+    const plan = this.buildPlan()
+    if (!plan.available) {
+      this.emit('unavailable', 0, 0, 0, plan.scope)
+      return
+    }
+    let cache
+    let keys
+    try {
+      cache = await this.openAudioCache()
+      keys = await cache.keys()
+    } catch (err) {
+      console.warn('[chiren-audio-pack] failed reading cache status:', err)
+      if (seq === this.statusSeq && !this.activeJob) {
+        this.emit('unavailable', 0, 0, 0, plan.scope)
+      }
+      return
+    }
+    if (seq !== this.statusSeq || this.activeJob) return
+
+    const keySet = new Set(keys.map(req => req.url))
+    const cachedUrls = []
+    for (const url of plan.urls) {
+      if (keySet.has(url)) cachedUrls.push(url)
+    }
+    const done = cachedUrls.length
+    const total = plan.urls.length
+    const state = (done >= total && total > 0) ? 'ready' : 'idle'
+    const { bytes, missing } = this.sumKnownBytes(cachedUrls)
+    this.emit(state, done, total, bytes, plan.scope)
+
+    if (missing.length > 0 && seq === this.statusSeq && !this.activeJob) {
+      const added = await this.hydrateHeaderBytes(cache, missing, seq)
+      if (added > 0 && seq === this.statusSeq && !this.activeJob) {
+        const updated = this.sumKnownBytes(cachedUrls).bytes
+        this.emit(state, done, total, updated, plan.scope)
+      }
+    }
+  }
+
+  async fetchAndCacheClip(cache, cacheKey, signal) {
+    const resp = await fetch(cacheKey, { signal })
+    if (!resp || !resp.ok || resp.status !== 200) {
+      throw new Error(`HTTP ${resp ? resp.status : 'error'} for ${cacheKey}`)
+    }
+    const rawLength = Number(resp.headers.get('content-length'))
+    if (Number.isFinite(rawLength) && rawLength > 0) {
+      const clipSize = Math.trunc(rawLength)
+      await cache.put(cacheKey, resp)
+      return clipSize
+    }
+    const clone = resp.clone()
+    const [blob] = await Promise.all([resp.blob(), cache.put(cacheKey, clone)])
+    return blob.size
+  }
+
+  async download() {
+    if (this.activeJob) return
+    const controller = new AbortController()
+    const { scope } = resolveAudioPackScope(this.tts.voiceMode)
+    const job = {
+      controller,
+      scope,
+      done: 0,
+      total: 0,
+      bytes: 0,
+      cancelled: false,
+    }
+    this.activeJob = job
+    this.statusSeq += 1
+
+    if (!this.tts.manifestSettled) {
+      await this.tts.manifestPromise
+      if (job.cancelled) return
+    }
+
+    const plan = this.buildPlan()
+    job.scope = plan.scope
+    if (!plan.available) {
+      if (this.activeJob === job) this.activeJob = null
+      this.emit('unavailable', 0, 0, 0, plan.scope)
+      return
+    }
+
+    let cache
+    let keys
+    try {
+      cache = await this.openAudioCache()
+      keys = await cache.keys()
+    } catch (err) {
+      console.warn('[chiren-audio-pack] failed opening cache for download:', err)
+      if (job.cancelled) return
+      if (this.activeJob === job) this.activeJob = null
+      this.emit('unavailable', 0, 0, 0, plan.scope)
+      return
+    }
+    if (job.cancelled) return
+
+    const keySet = new Set(keys.map(req => req.url))
+    const cachedUrls = []
+    const uncachedUrls = []
+    for (const url of plan.urls) {
+      if (keySet.has(url)) cachedUrls.push(url)
+      else uncachedUrls.push(url)
+    }
+
+    job.total = plan.urls.length
+    job.done = cachedUrls.length
+    const { bytes: cachedBytes, missing: missingCached } = this.sumKnownBytes(cachedUrls)
+    job.bytes = cachedBytes
+
+    if (uncachedUrls.length === 0) {
+      if (this.activeJob === job) this.activeJob = null
+      this.emit('ready', job.total, job.total, job.bytes, job.scope)
+      if (missingCached.length > 0) {
+        const seq = this.statusSeq
+        const added = await this.hydrateHeaderBytes(cache, missingCached, seq)
+        if (added > 0 && seq === this.statusSeq && !this.activeJob) {
+          this.emit('ready', job.total, job.total, this.sumKnownBytes(cachedUrls).bytes, job.scope)
+        }
+      }
+      return
+    }
+
+    let lastEmitDone = job.done
+    let lastEmitAt = nowMs()
+    this.emit('downloading', job.done, job.total, job.bytes, job.scope)
+
+    const { signal } = controller
+    let cursor = 0
+    let failures = 0
+    let firstError = null
+    let quotaExceeded = false
+    const workerCount = Math.min(AUDIO_PACK_CONCURRENCY, uncachedUrls.length)
+
+    const runWorker = async () => {
+      while (cursor < uncachedUrls.length && !job.cancelled && !signal.aborted && !quotaExceeded) {
+        const cacheKey = uncachedUrls[cursor++]
+        try {
+          const clipSize = await this.fetchAndCacheClip(cache, cacheKey, signal)
+          if (job.cancelled || signal.aborted) return
+          if (clipSize > 0) this.clipBytes.set(cacheKey, clipSize)
+          job.done += 1
+          job.bytes += clipSize
+          const now = nowMs()
+          if (
+            (job.done - lastEmitDone) >= AUDIO_PACK_PROGRESS_CLIPS ||
+            (now - lastEmitAt) >= AUDIO_PACK_PROGRESS_MS
+          ) {
+            lastEmitDone = job.done
+            lastEmitAt = now
+            this.emit('downloading', job.done, job.total, job.bytes, job.scope)
+          }
+        } catch (err) {
+          if (job.cancelled || signal.aborted || err?.name === 'AbortError') return
+          failures += 1
+          if (!firstError) firstError = err
+          if (err?.name === 'QuotaExceededError') {
+            quotaExceeded = true
+            controller.abort()
+            return
+          }
+        }
+      }
+    }
+
+    await Promise.all(Array.from({ length: workerCount }, () => runWorker()))
+    if (job.cancelled) return
+    if (this.activeJob === job) this.activeJob = null
+
+    if (failures > 0) {
+      console.warn('[chiren-audio-pack] download completed with failures:', {
+        scope: job.scope,
+        done: job.done,
+        total: job.total,
+        failures,
+        quotaExceeded,
+        firstError: firstError?.message || firstError?.name || String(firstError || ''),
+      })
+      this.emit('error', job.done, job.total, job.bytes, job.scope)
+    } else {
+      this.emit('ready', job.total, job.total, job.bytes, job.scope)
+    }
+  }
+
+  cancel() {
+    if (this.activeJob) {
+      const job = this.activeJob
+      job.cancelled = true
+      this.activeJob = null
+      try { job.controller.abort() } catch {}
+    }
+    this.emitStatus()
+  }
+
+  async clear() {
+    if (this.activeJob) {
+      const job = this.activeJob
+      job.cancelled = true
+      this.activeJob = null
+      try { job.controller.abort() } catch {}
+    }
+    const seq = ++this.statusSeq
+    this.clipBytes.clear()
+    this.tts.preloadedUrls?.clear?.()
+
+    const { scope } = resolveAudioPackScope(this.tts.voiceMode)
+    if (typeof caches === 'undefined') {
+      this.emit('unavailable', 0, 0, 0, scope)
+      return
+    }
+    try {
+      await caches.delete(AUDIO_CACHE)
+    } catch (err) {
+      console.warn('[chiren-audio-pack] failed deleting cache:', err)
+      if (seq === this.statusSeq) {
+        const plan = this.buildPlan()
+        this.emit('error', 0, plan.available ? plan.urls.length : 0, 0, plan.scope)
+      }
+      return
+    }
+    if (seq !== this.statusSeq) return
+    const plan = this.buildPlan()
+    const total = plan.available ? plan.urls.length : 0
+    this.emit('idle', 0, total, 0, plan.scope)
+  }
+}
+
+// ---------------------------------------------------------------------------
 // 3. Optional Progressive SpeechRecognition (Mic Self-Check Enhancement)
 // ---------------------------------------------------------------------------
 
@@ -808,12 +1157,18 @@ function deliverHostEvent(evtStr) {
   }
 }
 
+const audioPack = new AudioPackManager(tts, deliverHostEvent)
+
 tts.onStateChange = playing => {
   deliverHostEvent(playing ? 'audio_state:playing' : 'audio_state:idle')
 }
 
 tts.onPackLoaded = () => {
   if (activeBridge) deliverHostEvent(buildTelemetryEvent(runtimeInfo))
+}
+
+tts.onManifestSettled = () => {
+  if (activeBridge) audioPack.emitStatus()
 }
 
 function setupImportPicker() {
@@ -865,11 +1220,22 @@ function dispatchHostActions(raw) {
       tts.stop()
     } else if (line.startsWith('voice_mode:')) {
       tts.setVoiceMode(line.slice(11).trim())
-      if (activeBridge) deliverHostEvent(buildTelemetryEvent(runtimeInfo))
+      if (activeBridge) {
+        deliverHostEvent(buildTelemetryEvent(runtimeInfo))
+        audioPack.emitStatus()
+      }
     } else if (line.startsWith('audio_repeat:')) {
       tts.setAudioRepeatMode(line.slice(13).trim())
     } else if (line.startsWith('preload:')) {
       tts.preloadKanaList(line.slice(8))
+    } else if (line === 'audio_pack_download') {
+      audioPack.download()
+    } else if (line === 'audio_pack_cancel') {
+      audioPack.cancel()
+    } else if (line === 'audio_pack_clear') {
+      audioPack.clear()
+    } else if (line === 'audio_pack_status') {
+      audioPack.emitStatus()
     } else if (line.startsWith('sfx:')) {
       sfx.play(line.slice(4).trim())
     } else if (line.startsWith('save:')) {
@@ -1046,6 +1412,16 @@ async function boot() {
         // Drain any startup actions emitted during initial frame/hydration (e.g. saved theme).
         const actions = bridge.ui.takeHostActions()
         if (actions) dispatchHostActions(actions)
+        const dispatchedAudioPack = !!actions && actions.split('\n').some(line =>
+          line.startsWith('voice_mode:') ||
+          line === 'audio_pack_status' ||
+          line === 'audio_pack_download' ||
+          line === 'audio_pack_cancel' ||
+          line === 'audio_pack_clear'
+        )
+        if (tts.manifestSettled && !dispatchedAudioPack) {
+          audioPack.emitStatus()
+        }
         if (overlay) overlay.classList.add('ready')
         window.__chiren = {
           rendererKind: bridge.kind,

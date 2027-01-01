@@ -95,6 +95,7 @@ test "session handles AudioPick, KanaBuild tile assembly + miss diff, SpeakCheck
             || item.exercise == .AudioPick
             || item.exercise == .KanaBuild
             || item.exercise == .SpeakCheck
+            || item.exercise == .PhraseBridge
 
         // Advance ms clock by 850ms so ms-accurate timing is exercised
         m.apply_host_event("clock_ms:${m.now_ms + 850}")
@@ -194,6 +195,12 @@ test "session handles AudioPick, KanaBuild tile assembly + miss diff, SpeakCheck
                 }
                 step_frame(m, mut w, mut sh)
                 apply_msg(mut m, .NextItem)
+                step_frame(m, mut w, mut sh)
+            }
+            .PhraseBridge => {
+                apply_msg(mut m, .RevealPhrase)
+                step_frame(m, mut w, mut sh)
+                apply_msg(mut m, .ContinuePhraseBridge)
                 step_frame(m, mut w, mut sh)
             }
             .ReadingPick | .MeaningPick => {
@@ -738,6 +745,10 @@ test "fixed-height buttons vertically center their text runs inside button quads
                 let cont_id = footer_id.child("continue_btn")
                 click_id(mut m, mut w, mut sh, cont_id)
             }
+            .PhraseBridge => {
+                let cont_id = footer_id.child("phrase_continue_btn")
+                click_id(mut m, mut w, mut sh, cont_id)
+            }
             .ReadingPick | .MeaningPick => {
                 assert false
             }
@@ -847,6 +858,11 @@ test "desktop keyboard-only flow covers Home, Meet, AudioPick, SpeakCheck, Feedb
                 press_key(mut m, mut w, mut sh, .Enter)
             }
             .KanaMeet => {
+                press_key(mut m, mut w, mut sh, .Enter)
+            }
+            .PhraseBridge => {
+                press_key(mut m, mut w, mut sh, .Enter)
+                assert m.phrase_revealed
                 press_key(mut m, mut w, mut sh, .Enter)
             }
             .ReadingPick | .MeaningPick => {
@@ -1048,4 +1064,188 @@ test "kanji after answering defaults off, toggles with save, stays hidden pre-an
     assert m.state.settings.kanji_after_answer
     apply_msg(mut m, .ConfirmReset)
     assert m.state.settings.kanji_after_answer
+}
+
+test "offline audio host events and settings controls emit exact protocol actions" {
+    let m = AppModel.new(1_767_139_200i64)
+    let _ = m.drain_actions()
+    let w = ui.Scene.open<Msg>(512, 412.0, 1400.0)
+    let sh = ui.FakeShell {}
+    let shell_id = ui.key("app_root").child("app_frame").child("app_scroll").child("center_wrap").child("shell")
+    let off_id = shell_id.child("settings_body").child("set_offline_audio")
+
+    // Entering Settings queries host audio pack status
+    apply_msg(mut m, .GoSettings)
+    let enter_acts = m.drain_actions()
+    assert enter_acts.contains("audio_pack_status")
+
+    // Downloading state updates ephemeral fields, renders progress rail + Cancel button
+    m.apply_host_event("audio_pack:downloading|250|1000|900000|v1")
+    assert m.audio_pack_state == "downloading"
+    assert m.audio_pack_done == 250
+    assert m.audio_pack_total == 1000
+    assert m.audio_pack_bytes == 900000
+    assert m.audio_pack_scope == "v1"
+    step_frame(m, mut w, mut sh)
+    assert find_shown_rect(w, off_id.child("off_prog_rail")).is_some()
+    let cancel_id = off_id.child("off_cancel_btn")
+    assert find_shown_rect(w, cancel_id).is_some()
+    click_id(mut m, mut w, mut sh, cancel_id)
+    assert m.drain_actions().contains("audio_pack_cancel")
+
+    // Ready state renders Clear offline audio button
+    m.apply_host_event("audio_pack:ready|1000|1000|3600000|v1")
+    assert m.audio_pack_state == "ready"
+    assert m.audio_pack_done == 1000
+    assert m.audio_pack_bytes == 3600000
+    w.pending = .Rebuild(.Msg)
+    step_frame(m, mut w, mut sh)
+    let clear_id = off_id.child("off_clear_btn")
+    assert find_shown_rect(w, clear_id).is_some()
+    click_id(mut m, mut w, mut sh, clear_id)
+    assert m.drain_actions().contains("audio_pack_clear")
+
+    // Idle state renders Download button and emits audio_pack_download
+    m.apply_host_event("audio_pack:idle|0|1000|0|v0")
+    assert m.audio_pack_state == "idle"
+    assert m.audio_pack_done == 0
+    assert m.audio_pack_scope == "v0"
+    w.pending = .Rebuild(.Msg)
+    step_frame(m, mut w, mut sh)
+    let dl_id = off_id.child("off_dl_btn")
+    assert find_shown_rect(w, dl_id).is_some()
+    click_id(mut m, mut w, mut sh, dl_id)
+    assert m.drain_actions().contains("audio_pack_download")
+
+    // Error state with partial cache shows both Download and Clear; narrow 360px layout renders cleanly
+    m.apply_host_event("audio_pack:error|120|1000|420000|all")
+    assert m.audio_pack_state == "error"
+    assert m.audio_pack_scope == "all"
+    let wn = ui.Scene.open<Msg>(512, 360.0, 1400.0)
+    let shn = ui.FakeShell {}
+    step_frame(m, mut wn, mut shn)
+    assert find_shown_rect(wn, off_id.child("off_err_hint")).is_some()
+    assert find_shown_rect(wn, off_id.child("off_dl_btn")).is_some()
+    assert find_shown_rect(wn, off_id.child("off_clear_btn")).is_some()
+
+    // Unavailable state renders notice without action buttons
+    m.apply_host_event("audio_pack:unavailable|0|0|0|v1")
+    assert m.audio_pack_state == "unavailable"
+    wn.pending = .Rebuild(.Msg)
+    step_frame(m, mut wn, mut shn)
+    assert find_shown_rect(wn, off_id.child("off_dl_btn")).is_none()
+
+    // Malformed host events are safely ignored
+    m.apply_host_event("audio_pack:bogus|1|2|3|v1")
+    m.apply_host_event("audio_pack:ready|-1|10|0|v1")
+    m.apply_host_event("audio_pack:ready|1|10|0|v9")
+    assert m.audio_pack_state == "unavailable"
+    assert m.audio_pack_done == 0
+}
+
+test "phrase bridge renders cleanly and advancing leaves cards and attempts untouched" {
+    let m = AppModel.new(1_767_139_200i64)
+    while chiren_core.unlocked_count_script(m.lex, m.state, .Hira) < 18 {
+        apply_msg(mut m, .UnlockNextKana)
+    }
+    let _ = m.drain_actions()
+
+    let w = ui.Scene.open<Msg>(512, 360.0, 780.0)
+    let sh = ui.FakeShell {}
+    let shell_id = ui.key("app_root").child("app_frame").child("app_scroll").child("center_wrap").child("shell")
+    let footer_id = ui.key("app_root").child("app_frame").child("footer_wrap").child("footer_center").child("footer_inner")
+
+    apply_msg(mut m, .StartSession)
+    let found_bridge = false
+    let safety: u64 = 0
+    while m.screen == .Session && safety < 40 {
+        safety += 1
+        let .Some(sess) = m.session else { break }
+        if sess.cursor >= sess.items.len() { break }
+        let item = sess.items[sess.cursor].clone()
+        if item.exercise == .PhraseBridge {
+            found_bridge = true
+            let cards_before = m.state.cards.len()
+            let attempts_before = m.state.attempts.len()
+            let reviews_before = m.state.total_reviews
+            let _ = m.drain_actions()
+
+            // Pre-reveal render at 360px
+            step_frame(m, mut w, mut sh)
+            let rev_card_id = shell_id.child("session_body").child("phrase_bridge_body").child("phrase_reveal_card")
+            assert find_shown_rect(w, rev_card_id).is_some()
+
+            // Tap to reveal plays phrase audio and shows gloss card
+            click_id(mut m, mut w, mut sh, rev_card_id)
+            assert m.phrase_revealed
+            assert has_action_prefix(m.drain_actions(), "speak:")
+            let mean_card_id = shell_id.child("session_body").child("phrase_bridge_body").child("phrase_meaning_card")
+            assert find_shown_rect(w, mean_card_id).is_some()
+
+            // Advance via pinned Continue button; cards, attempts, and total_reviews remain untouched
+            let cont_id = footer_id.child("phrase_continue_btn")
+            click_id(mut m, mut w, mut sh, cont_id)
+            assert m.state.cards.len() == cards_before
+            assert m.state.attempts.len() == attempts_before
+            assert m.state.total_reviews == reviews_before
+            break
+        }
+        // Step past earlier session items
+        match item.exercise {
+            .KanaMeet => apply_msg(mut m, .CompleteMeet),
+            .SpeakCheck => {
+                apply_msg(mut m, .RevealSpeak)
+                apply_msg(mut m, .SelfGrade { rating: .Good })
+                apply_msg(mut m, .NextItem)
+            }
+            .KanaBuild => {
+                apply_msg(mut m, .TapBuildTile { tile_idx: 0 })
+                apply_msg(mut m, .SubmitBuild)
+                apply_msg(mut m, .NextItem)
+            }
+            .AudioPick | .ReadingPick | .MeaningPick => {
+                apply_msg(mut m, .ChooseOption { idx: item.correct_option_idx })
+                apply_msg(mut m, .NextItem)
+            }
+            .PhraseBridge => {}
+        }
+    }
+    assert found_bridge
+}
+
+test "words library phrases filter shows empty state early and lists readable phrases once unlocked" {
+    let m = AppModel.new(1_767_139_200i64)
+    let _ = m.drain_actions()
+    let w = ui.Scene.open<Msg>(512, 360.0, 915.0)
+    let sh = ui.FakeShell {}
+    let shell_id = ui.key("app_root").child("app_frame").child("app_scroll").child("center_wrap").child("shell")
+
+    apply_msg(mut m, .GoWords)
+    apply_msg(mut m, .SetWordsFilter { filter: WORDS_FILTER_PHRASES })
+    assert chiren_core.list_readable_phrases(m.lex, m.state).is_empty()
+    step_frame(m, mut w, mut sh)
+    assert find_shown_rect(w, shell_id.child("words_body").child("words_empty")).is_some()
+
+    // Unlock enough Hiragana kana to unlock bridging phrases
+    while chiren_core.unlocked_count_script(m.lex, m.state, .Hira) < 20 {
+        apply_msg(mut m, .UnlockNextKana)
+    }
+    let _ = m.drain_actions()
+    let readable = chiren_core.list_readable_phrases(m.lex, m.state)
+    assert !readable.is_empty()
+    w.pending = .Rebuild(.Msg)
+    step_frame(m, mut w, mut sh)
+    let row0_id = shell_id.child("words_body").child("words_list").child("phrase_row_0")
+    assert find_shown_rect(w, row0_id).is_some()
+
+    // Clicking a phrase row emits speak:<tenths>:<kana>
+    let expected_kana = readable[0].kana.clone()
+    click_id(mut m, mut w, mut sh, row0_id)
+    let acts = m.drain_actions()
+    let spoke_phrase = for a in acts {
+        if a.starts_with("speak:") && a.ends_with(":${expected_kana}") { break true }
+    } else {
+        false
+    }
+    assert spoke_phrase
 }
