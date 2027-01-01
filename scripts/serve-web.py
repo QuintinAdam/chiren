@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static local dev/PWA server for ChiRen (血練).
+"""Static local dev/PWA server for ChiRen (知練).
 
 Serves ./web with exact MIME types for WebAssembly, ES modules, SVG, and PWA manifests.
 Default: http://127.0.0.1:4173 (override with HOST / PORT env vars).

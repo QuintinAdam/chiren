@@ -1,6 +1,6 @@
 {
   "id": "./",
-  "name": "ChiRen — 血練",
+  "name": "ChiRen — 知練",
   "short_name": "ChiRen",
   "description": "Your Japanese kana training, written in Blood. Audio-first Japanese Hiragana & Katakana real-word trainer powered by Blood and WebAssembly.",
   "lang": "en",

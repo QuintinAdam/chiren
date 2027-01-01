@@ -1,6 +1,6 @@
 namespace chiren_desktop
 
-// Native macOS desktop host for ChiRen (血練) using Blood's Metal + CoreText UI (`ui.app.run`)
+// Native macOS desktop host for ChiRen (知練) using Blood's Metal + CoreText UI (`ui.app.run`)
 // over the exact same `chiren_ui.draw` / `chiren_ui.on_mut` used by the WebAssembly PWA.
 //
 // Audio playback prioritizes the pre-generated 2-voice VOICEVOX MP3 library
@@ -80,34 +80,38 @@ priv fn load_saved_json() -> Option<str> needs { std.sys.Env, std.sys.Fs } {
     .Some(text)
 }
 
-priv fn persist_json(json: str) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+priv fn persist_json(json: str) needs { std.Log, std.sys.Env, std.sys.Fs, std.sys.Stdio } {
     let .Some(dir) = state_dir() else { return }
     let .Some(path) = state_path() else { return }
     std.sys.Fs.make_dir_all(dir) catch {
         std.sys.IoError { path: p, .. } => {
+            std.Log.warn("state dir create failed", [.Str("path", p)])
             std.sys.Stdio.eprintln("chiren: could not create state dir ${p}")
             return
         }
     }
     std.sys.write_text(path, json) catch {
         std.sys.IoError { path: p, .. } => {
+            std.Log.warn("state write failed", [.Str("path", p)])
             std.sys.Stdio.eprintln("chiren: could not write state file ${p}")
             return
         }
     }
 }
 
-priv fn export_backup_json(json: str) -> Option<str> needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+priv fn export_backup_json(json: str) -> Option<str> needs { std.Log, std.sys.Env, std.sys.Fs, std.sys.Stdio } {
     let .Some(dir) = state_dir() else { return .None }
     let .Some(path) = backup_path() else { return .None }
     std.sys.Fs.make_dir_all(dir) catch {
         std.sys.IoError { path: p, .. } => {
+            std.Log.warn("backup dir create failed", [.Str("path", p)])
             std.sys.Stdio.eprintln("chiren: could not create backup dir ${p}")
             return .None
         }
     }
     std.sys.write_text(path, json) catch {
         std.sys.IoError { path: p, .. } => {
+            std.Log.warn("backup write failed", [.Str("path", p)])
             std.sys.Stdio.eprintln("chiren: could not write backup file ${p}")
             return .None
         }
@@ -339,7 +343,7 @@ priv fn speak_macos(rate_tenths: u64, text: str, voice_idx: u64, voice_mode: u8,
     spawn_detached("/bin/sh", move args)
 }
 
-priv fn handle_host_action(act: str, mut s: DesktopState) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+priv fn handle_host_action(act: str, mut s: DesktopState) needs { std.Log, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
     if act.starts_with("save:") {
         let rest: view str = act[5..]
         persist_json(rest.to_owned())
@@ -413,7 +417,7 @@ priv fn handle_host_action(act: str, mut s: DesktopState) needs { std.sys.Env, s
 }
 
 pub fn main() -> u8 {
-    provide { std.sys.Host, ui.WindowHost } {
+    provide { std.Log.Null, std.sys.Host, ui.WindowHost } {
         let now_ms: i64 = std.sys.Clock.wall().ns / 1_000_000i64
         let now_ts: i64 = now_ms / 1_000i64
         let model = chiren_ui.AppModel.new(now_ts)
@@ -437,7 +441,7 @@ pub fn main() -> u8 {
         }
 
         ui.app.run(
-            "ChiRen — 血練",
+            "ChiRen — 知練",
             460.0,
             860.0,
             move app_state,
@@ -488,11 +492,11 @@ test "shell playback scripts track PID cleanly without killall or double-dollar"
     assert !s1.contains("killall")
     assert !s2.contains("killall")
     assert !s3.contains("killall")
-    assert s2.contains("rc=$?")
-    assert s2.contains("$$rc")
-    assert s2.contains("sleep")
-    assert s3.contains("sleep")
-    assert s1.contains("$$old")
+    std.test.assert_contains("afplay captures exit code", s2, "rc=$?")
+    std.test.assert_contains("afplay checks exit code", s2, "$$rc")
+    std.test.assert_contains("afplay sleeps between repeats", s2, "sleep")
+    std.test.assert_contains("say sleeps between repeats", s3, "sleep")
+    std.test.assert_contains("stop script checks tracked pid", s1, "$$old")
     let (c0, p0) = audio_repeat_params(chiren_core.AUDIO_REPEAT_ONCE)
     assert c0 == "1" && p0 == "0"
     let (c1, p1) = audio_repeat_params(chiren_core.AUDIO_REPEAT_3X_SHORT)

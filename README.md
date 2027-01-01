@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="docs/hero-banner.png" alt="ChiRen (血練) — Your Japanese kana training, written in Blood." width="100%">
+  <img src="docs/hero-banner.png" alt="ChiRen (知練) — Your Japanese kana training, written in Blood." width="100%">
 </p>
 
-<h1 align="center">ChiRen (血練)</h1>
+<h1 align="center">ChiRen (知練)</h1>
 
 <p align="center">
   <strong><em>Your Japanese kana training, written in Blood.</em></strong>
@@ -40,7 +40,7 @@
 
 <p align="center">
   <a href="docs/promo/chiren-promo.mp4">
-    <img src="docs/promo/chiren-preview.gif" alt="ChiRen (血練) Promo Walkthrough — AudioPick, KanaBuild, SpeakCheck, Constellation, and Blood Inspector" width="760">
+    <img src="docs/promo/chiren-preview.gif" alt="ChiRen (知練) Promo Walkthrough — AudioPick, KanaBuild, SpeakCheck, Constellation, and Blood Inspector" width="760">
   </a>
   <br>
   <sub><b>30s Launch Trailer (1080p w/ real VOICEVOX Japanese audio)</b> · <a href="docs/promo/chiren-promo.mp4">Watch full <code>chiren-promo.mp4</code> (6.7 MB)</a></sub>
@@ -109,6 +109,12 @@
 | **Move Progress Between Devices** | **Settings → Export Backup JSON** (`chiren-backup-YYYY-MM-DD.json`) → **Import Backup** on the other device. Strictly validated inside WASM. |
 
 See the full **[Guide & Download Hub](docs/guide/index.html)** and **[Install & Offline Setup Wiki](docs/wiki/Install-and-Offline-Setup.md)** for step-by-step screenshots and troubleshooting.
+
+---
+
+## Why the Name ChiRen (`知練`)?
+
+**`知`** (*chi*, knowledge / understanding) + **`練`** (*ren*, training / practice) literally means **"honing knowledge."** At the same time, the spoken *Chi* (**`ち`**, featured on the app icon) and the crimson-and-obsidian **"Written in Blood"** identity playfully nod to the **[Blood](https://github.com/anomalyco/blood)** programming language the entire app is built in.
 
 ---
 
@@ -183,15 +189,15 @@ Full details: **[Audio, Privacy & Licensing](docs/wiki/Audio-Privacy-and-Licensi
 
 ## Benchmarks (`blood bench -O3`)
 
-Measured with `blood bench --samples 5 --warmup-ms 50 --min-ms 30` (`-O3`, Apple Silicon arm64) on the pure-Blood `chiren_core` engine (`caps: []`, prior 916-word baseline):
+Measured with `blood bench --samples 5 --warmup-ms 50 --min-ms 30` (`-O3`, Apple Silicon arm64, Blood `v0.0.30`) on the pure-Blood `chiren_core` engine (`caps: []`, full `1,975`-word / `234`-unit curriculum):
 
 | Benchmark | Median | p95 | Throughput / Scale | Peak RSS |
 | --- | ---: | ---: | --- | ---: |
-| `chiren_core.bench_fsrs6_review` | **121.1 ns/iter** | 125.0 ns | ~8.26M FSRS-6 reviews/sec (`0` allocs) | 2.3 MiB |
-| `chiren_core.bench_distractor_generation` | **5.12 µs/iter** | 5.26 µs | ~195k distractor sets/sec (~300-word pool) | 3.3 MiB |
-| `chiren_core.bench_json_state_roundtrip` | **12.06 µs/iter** | 12.15 µs | **883 MB/s** (10.6 KB realistic state JSON) | 3.3 MiB |
-| `chiren_core.bench_session_compose` | **143.4 µs/iter** | 144.4 µs | ~7,000 full 12-item sessions/sec | 3.4 MiB |
-| `chiren_core.bench_unlock_convergence_916` | **131.6 ms/iter** | 132.5 ms | Full curriculum convergence pass | 3.3 MiB |
+| `chiren_core.bench_fsrs6_review` | **131.5 ns/iter** | 134.7 ns | ~7.60M FSRS-6 reviews/sec (`0` allocs) | 2.3 MiB |
+| `chiren_core.bench_distractor_generation` | **5.84 µs/iter** | 6.11 µs | ~171k distractor sets/sec | 3.9 MiB |
+| `chiren_core.bench_json_state_roundtrip` | **12.83 µs/iter** | 13.05 µs | **838.0 MB/s** | 4.0 MiB |
+| `chiren_core.bench_session_compose` | **211.8 µs/iter** | 213.3 µs | ~4,720 full 12-item sessions/sec | 4.0 MiB |
+| `chiren_core.bench_unlock_convergence` | **397.6 ms/iter** | 398.5 ms | Full `1,975`-word / `234`-unit convergence pass | 3.7 MiB |
 
 ---
 
@@ -240,10 +246,10 @@ One pure-Blood learning engine and one shared Blood UI drive **two native target
 
 ```sh
 export PATH="$HOME/.blood/bin:$PATH"
-blood pkg fetch --frozen
+blood pkg fetch
 blood check                                         # 0 errors
 blood lint                                          # 0 findings
-blood test                                          # 42/42 passed (unit + verify + FakeShell + desktop)
+blood test                                          # 43/43 passed (unit + verify + FakeShell + std.Log.Sim + desktop)
 blood bench --samples 3 --warmup-ms 20 --min-ms 10  # 5/5 core benchmarks (-O3)
 ```
 

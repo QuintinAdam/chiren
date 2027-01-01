@@ -111,7 +111,7 @@ cat > "$STAGE_BUNDLE/Contents/Info.plist" <<EOF
   <key>CFBundleName</key>
   <string>ChiRen</string>
   <key>CFBundleDisplayName</key>
-  <string>ChiRen — 血練</string>
+  <string>ChiRen — 知練</string>
   <key>CFBundleIdentifier</key>
   <string>com.chiren.app</string>
   <key>CFBundleVersion</key>

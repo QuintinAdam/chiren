@@ -1,4 +1,4 @@
-# Contributing to ChiRen (血練)
+# Contributing to ChiRen (知練)
 
 Thank you for your interest in improving ChiRen! ChiRen is an MIT-licensed, local-first Japanese Hiragana & Katakana real-word trainer written in [Blood](https://github.com/anomalyco/blood) (`v0.0.30`, **pre-alpha**) and Blood UI (`pkg/ui`), compiling from one shared codebase to both a zero-import WebAssembly PWA and a native macOS Metal/CoreText desktop app.
 
@@ -53,10 +53,10 @@ Run the full Blood quality gate from the repository root:
 
 ```sh
 export PATH="$HOME/.blood/bin:$PATH"
-blood pkg fetch --frozen
+blood pkg fetch
 blood check
 blood lint                                          # expect 0 findings
-blood test                                          # expect 42/42 passed
+blood test                                          # expect 43/43 passed
 blood bench --samples 3 --warmup-ms 20 --min-ms 10
 ./scripts/build-web.sh
 ```

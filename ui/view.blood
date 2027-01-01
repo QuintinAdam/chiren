@@ -1,6 +1,6 @@
 namespace chiren_ui
 
-// Shared "Written in Blood" UI screens for ChiRen (血練).
+// Shared "Written in Blood" UI screens for ChiRen (知練).
 // Renders identically on Pixel 10 Pro XL (WASM PWA) and macOS Desktop (Metal + CoreText).
 
 priv fn exercise_badge(ex: chiren_core.Exercise) -> str {
@@ -298,7 +298,7 @@ priv fn draw_header(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
                 v.on_click(.GoHome)
                 v.describe_label("ChiRen Home")
                 v.col("hanko", ui.Box { style: seal_box_st, w: .Fixed { pt: 34.0 }, h: .Fixed { pt: 30.0 }, align: .Center, justify: .Center }) { mut v =>
-                    v.text_box("hanko_txt", "血練", .Fill, .Hug, seal_txt_st)
+                    v.text_box("hanko_txt", "知練", .Fill, .Hug, seal_txt_st)
                 }
                 v.col("brand_titles", ui.Box { w: .Hug, gap: 1.0 }) { mut v =>
                     v.text_box("brand_name", "CHIREN", .Fixed { pt: 120.0 }, .Hug, brand_st)
