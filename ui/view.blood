@@ -1,6 +1,6 @@
 namespace chiren_ui
 
-// Shared Instrument UI screens for ChiRen (血練).
+// Shared "Written in Blood" UI screens for ChiRen (血練).
 // Renders identically on Pixel 10 Pro XL (WASM PWA) and macOS Desktop (Metal + CoreText).
 
 priv fn exercise_badge(ex: chiren_core.Exercise) -> str {
@@ -87,7 +87,7 @@ priv fn draw_reticle_frame(mut v: ui.View<Msg>, key: str, w: f32, h: f32, p: Pal
         let pad: f32 = 2.0
         let st = ui.canvas.StrokeStyle {
             width: 1.5,
-            ink: p.border_strong,
+            ink: p.accent.with_alpha(if p.dark { 0.55 } else { 0.42 }),
         }
         // Top-left L-tick
         ctx.line(ui.canvas.Pt.new(pad, pad), ui.canvas.Pt.new(pad + tick, pad), st)
@@ -153,7 +153,7 @@ priv fn draw_audio_pulse_stage(mut v: ui.View<Msg>, p: Palette, playing: bool, s
         radius: 14.0,
     })
     let sub_st = v.style(ui.Style {
-        color: .Some(if playing { p.accent } else { p.subtle }),
+        color: .Some(if playing { p.accent_text } else { p.subtle }),
         font: ui.Font.aligned(12.0, FACE_MONO, .Center),
     })
     let play_btn_st = ui.Style {
@@ -240,15 +240,21 @@ priv fn draw_word_stage(
 priv fn draw_header(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
     let seal_box_st = v.style(ui.Style {
         bg: .Some(p.accent),
+        border: .Some(p.accent_ink.with_alpha(0.45)),
+        border_w: 1.0,
         radius: 6.0,
     })
     let seal_txt_st = v.style(ui.Style {
         color: .Some(p.accent_ink),
-        font: ui.Font.aligned(13.0, kana_face(0), .Center),
+        font: ui.Font.aligned(13.0, kana_face(1), .Center),
     })
     let brand_st = v.style(ui.Style {
         color: .Some(p.ink),
-        font: ui.Font.sized(13.0, FACE_MONO),
+        font: ui.Font.sized(13.5, FACE_MONO),
+    })
+    let brand_sub_st = v.style(ui.Style {
+        color: .Some(p.accent_text),
+        font: ui.Font.sized(9.5, FACE_MONO),
     })
     let nav_active = ui.Style {
         bg: .Some(p.press),
@@ -260,6 +266,8 @@ priv fn draw_header(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
         bg: .Some(p.surface),
         hover_bg: .Some(p.surface_hover),
         pressed_bg: .Some(p.surface_pressed),
+        border: .Some(p.border),
+        border_w: 1.0,
         color: .Some(p.muted),
         radius: 8.0,
         font: ui.Font.aligned(12.0, FACE_UI_MED, .Center),
@@ -276,13 +284,16 @@ priv fn draw_header(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
 
     v.col("top_chrome", ui.Box { gap: 10.0 }) { mut v =>
         v.row("brand_bar", ui.Box { align: .Center, justify: .SpaceBetween }) { mut v =>
-            v.row("brand_left", ui.Box { w: .Hug, gap: 8.0, align: .Center }) { mut v =>
+            v.row("brand_left", ui.Box { w: .Hug, gap: 10.0, align: .Center }) { mut v =>
                 v.on_click(.GoHome)
                 v.describe_label("ChiRen Home")
-                v.col("hanko", ui.Box { style: seal_box_st, w: .Fixed { pt: 32.0 }, h: .Fixed { pt: 28.0 }, align: .Center, justify: .Center }) { mut v =>
+                v.col("hanko", ui.Box { style: seal_box_st, w: .Fixed { pt: 34.0 }, h: .Fixed { pt: 30.0 }, align: .Center, justify: .Center }) { mut v =>
                     v.text_box("hanko_txt", "血練", .Fill, .Hug, seal_txt_st)
                 }
-                v.text_box("brand_name", "CHIREN", .Fixed { pt: 92.0 }, .Hug, brand_st)
+                v.col("brand_titles", ui.Box { w: .Hug, gap: 1.0 }) { mut v =>
+                    v.text_box("brand_name", "CHIREN", .Fixed { pt: 120.0 }, .Hug, brand_st)
+                    v.text_box("brand_tag", "WRITTEN IN BLOOD", .Fixed { pt: 132.0 }, .Hug, brand_sub_st)
+                }
             }
             let mode_lbl = if p.dark { "LIGHT" } else { "DARK" }
             draw_centered_button(mut v, "quick_theme", mode_lbl, .Fixed { pt: 64.0 }, .Fixed { pt: 32.0 }, theme_btn, .ToggleTheme)
@@ -354,6 +365,11 @@ priv fn draw_stat_cell(mut v: ui.View<Msg>, key: str, value: str, label: str, p:
 
 priv fn draw_home_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
     let stats = chiren_core.stats_summary(s.lex, s.state, s.now_ts)
+    v.key(.Enter, ui.Mods {}, .StartSession)
+    v.key(.Space, ui.Mods {}, .StartSession)
+    v.key(.Char { ch: 'w' }, ui.Mods {}, .GoWords)
+    v.key(.Char { ch: 'm' }, ui.Mods {}, .GoConstellation)
+    v.key(.Char { ch: 'g' }, ui.Mods {}, .GoSettings)
     let hero_card = v.style(ui.Style {
         bg: .Some(p.card),
         hover_bg: .Some(p.surface_hover),
@@ -380,7 +396,7 @@ priv fn draw_home_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
         font: ui.Font.aligned(11.0, FACE_MONO, .Center),
     })
     let mono_kicker = v.style(ui.Style {
-        color: .Some(p.accent),
+        color: .Some(p.accent_text),
         font: ui.Font.aligned(11.0, FACE_MONO, .Center),
     })
     let cta_st = ui.Style {
@@ -407,10 +423,10 @@ priv fn draw_home_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
         v.col("hero_card", ui.Box { style: hero_card, gap: 5.0, align: .Center }) { mut v =>
             v.on_click(.GoWords)
             v.describe_label("Browse ${stats.readable_words} readable words")
-            v.text_box("hero_kicker", "AUDIO-FIRST KANA DRILLS", .Fill, .Hug, mono_kicker)
+            v.text_box("hero_kicker", "AUDIO-FIRST KANA  ·  NEVER GOJUON", .Fill, .Hug, mono_kicker)
             v.text_box("hero_count", "${stats.readable_words}", .Fill, .Hug, hero_num)
             v.text_box("hero_label", "words you can read", .Fill, .Hug, hero_lbl)
-            v.text_box("hero_sub", "Real Japanese words. Never gojuon order.", .Fill, .Hug, hero_sub)
+            v.text_box("hero_sub", "Your Japanese kana training, written in Blood.", .Fill, .Hug, hero_sub)
             v.text_box("hero_link", "TAP TO BROWSE WORDS  →", .Fill, .Hug, hero_link)
         }
 
@@ -442,7 +458,7 @@ priv fn draw_home_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
             font: ui.Font.aligned(12.0, FACE_TABULAR, .Right),
         })
         let quiet_badge_st = v.style(ui.Style {
-            color: .Some(p.accent),
+            color: .Some(p.accent_text),
             font: ui.Font.sized(11.0, FACE_MONO),
         })
         let rail_w = stage_width_for(v) - 28.0
@@ -575,6 +591,13 @@ priv fn draw_home_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
             let kp_btn_txt = if s.state.settings.include_katakana { "Active" } else { "Enable" }
             draw_centered_button(mut v, "kp_toggle", kp_btn_txt, .Fixed { pt: 88.0 }, .Fixed { pt: 40.0 }, sec_btn, .ToggleKatakana)
         }
+        if v.vp().w >= 640.0 {
+            let kbd_st = v.style(ui.Style {
+                color: .Some(p.subtle),
+                font: ui.Font.aligned(10.5, FACE_MONO, .Center),
+            })
+            v.text_box("home_kbd_hint", "ENTER START  ·  H / W / M / G TABS", .Fill, .Hug, kbd_st)
+        }
     }
 }
 
@@ -598,6 +621,10 @@ priv fn draw_kana_meet(item: chiren_core.SessionItem, is_preview: bool, mut v: u
 
     v.key(.Enter, ui.Mods {}, .CompleteMeet)
     v.key(.Space, ui.Mods {}, .ReplayAudio)
+    v.key(.Char { ch: 'r' }, ui.Mods {}, .ReplayAudio)
+    if item.meet_words.len() > 0 { v.key(.Char { ch: '1' }, ui.Mods {}, .SpeakMeetWord { idx: 0 }) }
+    if item.meet_words.len() > 1 { v.key(.Char { ch: '2' }, ui.Mods {}, .SpeakMeetWord { idx: 1 }) }
+    if item.meet_words.len() > 2 { v.key(.Char { ch: '3' }, ui.Mods {}, .SpeakMeetWord { idx: 2 }) }
 
     let stage_caption = if is_preview {
         "KANA PREVIEW  ·  ≤30S WARM-UP"
@@ -625,7 +652,7 @@ priv fn draw_kana_meet(item: chiren_core.SessionItem, is_preview: bool, mut v: u
             pad: ui.Insets.xy(14.0, 12.0),
         })
         let pos_st = v.style(ui.Style {
-            color: .Some(p.accent),
+            color: .Some(p.accent_text),
             font: ui.Font.aligned(11.0, FACE_MONO, .Right),
         })
         let mw_kana_st = v.style(ui.Style {
@@ -688,7 +715,7 @@ priv fn draw_meet_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
         radius: 6.0,
     })
     let badge_txt_st = v.style(ui.Style {
-        color: .Some(p.accent),
+        color: .Some(p.accent_text),
         font: ui.Font.aligned(11.0, FACE_MONO, .Center),
     })
     let meta_txt = v.style(ui.Style {
@@ -772,6 +799,10 @@ priv fn draw_diff_word_row(
 priv fn draw_feedback_panel(fb: chiren_core.AnswerFeedback, mut v: ui.View<Msg>, p: Palette) {
     v.key(.Enter, ui.Mods {}, .NextItem)
     v.key(.Space, ui.Mods {}, .ReplayTarget)
+    v.key(.Char { ch: 'r' }, ui.Mods {}, .ReplayTarget)
+    if fb.diff is .Some(d) && !d.chosen_segments.is_empty() {
+        v.key(.Char { ch: 'c' }, ui.Mods {}, .ReplayChosen)
+    }
 
     let cta_st = ui.Style {
         bg: .Some(p.press),
@@ -912,6 +943,7 @@ priv fn draw_pick_options(
         v.key(.Char { ch: '3' }, ui.Mods {}, .ChooseOption { idx: 2 })
         v.key(.Char { ch: '4' }, ui.Mods {}, .ChooseOption { idx: 3 })
         v.key(.Space, ui.Mods {}, .ReplayAudio)
+        v.key(.Char { ch: 'r' }, ui.Mods {}, .ReplayAudio)
     }
 
     // Vertical list of 62pt option cards (NEVER a 2x2 grid!).
@@ -987,6 +1019,7 @@ priv fn draw_kana_build(s: AppModel, item: chiren_core.SessionItem, mut v: ui.Vi
 
     if !answered {
         v.key(.Space, ui.Mods {}, .ReplayAudio)
+        v.key(.Char { ch: 'r' }, ui.Mods {}, .ReplayAudio)
         v.key(.Backspace, ui.Mods {}, .PopBuildTile)
         if !s.build_selected_indices.is_empty() {
             v.key(.Enter, ui.Mods {}, .SubmitBuild)
@@ -1180,7 +1213,7 @@ priv fn draw_speak_check(s: AppModel, item: chiren_core.SessionItem, mut v: ui.V
         border: .Some(if s.mic_listening { p.accent } else { p.border }),
         border_w: 1.5,
         radius: 12.0,
-        color: .Some(if s.mic_listening { p.accent } else { p.ink }),
+        color: .Some(if s.mic_listening { p.accent_text } else { p.ink }),
         font: ui.Font.aligned(14.0, FACE_UI_MED, .Center),
     }
 
@@ -1209,6 +1242,7 @@ priv fn draw_speak_check(s: AppModel, item: chiren_core.SessionItem, mut v: ui.V
         }
     } else {
         v.key(.Space, ui.Mods {}, .ReplayAudio)
+        v.key(.Char { ch: 'r' }, ui.Mods {}, .ReplayAudio)
         v.key(.Char { ch: '1' }, ui.Mods {}, .SelfGrade { rating: .Again })
         v.key(.Char { ch: '2' }, ui.Mods {}, .SelfGrade { rating: .Hard })
         v.key(.Char { ch: '3' }, ui.Mods {}, .SelfGrade { rating: .Good })
@@ -1262,10 +1296,14 @@ priv fn draw_speak_check(s: AppModel, item: chiren_core.SessionItem, mut v: ui.V
                 }
             }
             v.text_box("sp_grade_q", "How did your pronunciation match?", .Fill, .Hug, prompt_st)
+            let desktop_labels = v.vp().w >= 640.0
+            let lbl_missed = if desktop_labels { "1 · Missed" } else { "Missed" }
+            let lbl_almost = if desktop_labels { "2 · Almost" } else { "Almost" }
+            let lbl_gotit = if desktop_labels { "3 · Got it" } else { "Got it" }
             v.row("sp_grade_row", ui.Box { gap: 8.0 }) { mut v =>
-                draw_centered_button(mut v, "grade_missed", "Missed", .Fill, .Fixed { pt: 56.0 }, miss_btn, .SelfGrade { rating: .Again })
-                draw_centered_button(mut v, "grade_almost", "Almost", .Fill, .Fixed { pt: 56.0 }, hard_btn, .SelfGrade { rating: .Hard })
-                draw_centered_button(mut v, "grade_gotit", "Got it", .Fill, .Fixed { pt: 56.0 }, good_btn, .SelfGrade { rating: .Good })
+                draw_centered_button(mut v, "grade_missed", lbl_missed, .Fill, .Fixed { pt: 56.0 }, miss_btn, .SelfGrade { rating: .Again })
+                draw_centered_button(mut v, "grade_almost", lbl_almost, .Fill, .Fixed { pt: 56.0 }, hard_btn, .SelfGrade { rating: .Hard })
+                draw_centered_button(mut v, "grade_gotit", lbl_gotit, .Fill, .Fixed { pt: 56.0 }, good_btn, .SelfGrade { rating: .Good })
             }
         }
     }
@@ -1299,7 +1337,7 @@ priv fn draw_session_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
         radius: 6.0,
     })
     let badge_txt_st = v.style(ui.Style {
-        color: .Some(p.accent),
+        color: .Some(p.accent_text),
         font: ui.Font.aligned(11.0, FACE_MONO, .Center),
     })
     let prog_txt = v.style(ui.Style {
@@ -1371,10 +1409,20 @@ priv fn draw_session_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
                 }
             }
         }
+        if v.vp().w >= 640.0 {
+            let kbd_st = v.style(ui.Style {
+                color: .Some(p.subtle),
+                font: ui.Font.aligned(10.5, FACE_MONO, .Center),
+            })
+            v.text_box("sess_kbd_hint", "SPACE AUDIO  ·  1–4 PICK/GRADE  ·  ENTER CONTINUE  ·  ESC EXIT", .Fill, .Hug, kbd_st)
+        }
     }
 }
 
 priv fn draw_summary_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
+    v.key(.Enter, ui.Mods {}, .StartSession)
+    v.key(.Char { ch: 'm' }, ui.Mods {}, .GoConstellation)
+    v.key(.Escape, ui.Mods {}, .GoHome)
     let (correct, total) = match s.session {
         .Some(sess) => (sess.correct_count, sess.total_answered),
         .None => (0u64, 0u64),
@@ -1452,6 +1500,10 @@ priv fn draw_summary_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
 }
 
 priv fn draw_settings_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
+    v.key(.Char { ch: 'h' }, ui.Mods {}, .GoHome)
+    v.key(.Char { ch: 'w' }, ui.Mods {}, .GoWords)
+    v.key(.Char { ch: 'm' }, ui.Mods {}, .GoConstellation)
+    v.key(.Char { ch: 'g' }, ui.Mods {}, .GoSettings)
     let theme = tokens_theme(p.dark)
     let heading_st = v.style(ui.Style {
         color: .Some(p.ink),
@@ -1533,8 +1585,8 @@ priv fn draw_settings_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
 
         // Appearance, Audio & Quiet Mode switches
         v.col("set_toggles", ui.Box { style: card_st, gap: 12.0 }) { mut v =>
-            v.text_box("st_app_lbl", "INSTRUMENT & AUDIO", .Fill, .Hug, lbl_st)
-            ui.kit.switch(mut v, "sw_dark", "Instrument Dark Mode", s.state.settings.dark_mode, .ToggleTheme, theme)
+            v.text_box("st_app_lbl", "APPEARANCE & AUDIO", .Fill, .Hug, lbl_st)
+            ui.kit.switch(mut v, "sw_dark", "Obsidian Dark Mode", s.state.settings.dark_mode, .ToggleTheme, theme)
             ui.kit.switch(mut v, "sw_sfx", "Tactile Sound Effects", s.state.settings.sound_effects, .ToggleSoundEffects, theme)
             ui.kit.switch(mut v, "sw_quiet", "Quiet Mode (No Speaking)", s.state.settings.quiet_mode, .ToggleQuietMode, theme)
             ui.kit.switch(mut v, "sw_kata", "Katakana Seed (イカストー)", s.state.settings.include_katakana, .ToggleKatakana, theme)

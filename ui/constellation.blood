@@ -76,8 +76,8 @@ priv fn draw_constellation_canvas(
                 }
             }
             let spiral_st = ui.canvas.StrokeStyle {
-                width: 1.25,
-                ink: p.border_strong.with_alpha(0.75),
+                width: 1.35,
+                ink: p.border_strong.with_alpha(0.82),
             }
             let max_seg = if unlocked_n > 1 {
                 let s = unlocked_n - 1
@@ -137,9 +137,9 @@ priv fn draw_constellation_canvas(
                     let r: f32 = if is_sel { 7.5 } else if nd.is_newest { 6.5 } else { 5.0 }
                     ctx.arc(pt, r, 0.0, std.f32.TAU, node_st)
                     if nd.is_newest {
-                        // Newest kana framed in a square shu vermilion hanko seal
+                        // Newest kana framed in a square arterial crimson hanko seal
                         let seal_st = ui.canvas.StrokeStyle {
-                            width: 1.6,
+                            width: 1.8,
                             ink: p.accent,
                         }
                         draw_seal_square(mut ctx, px, py, 11.0, seal_st)
@@ -158,6 +158,10 @@ priv fn draw_constellation_canvas(
 
 pub fn draw_constellation_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
     let cmap = chiren_core.build_constellation(s.lex, s.state, s.constellation_script)
+    v.key(.Char { ch: 'h' }, ui.Mods {}, .GoHome)
+    v.key(.Char { ch: 'w' }, ui.Mods {}, .GoWords)
+    v.key(.Char { ch: 'm' }, ui.Mods {}, .GoConstellation)
+    v.key(.Char { ch: 'g' }, ui.Mods {}, .GoSettings)
     let unlocked_count: u64 = 0
     let fluent_count: u64 = 0
     for nd in cmap.nodes {
@@ -360,7 +364,7 @@ pub fn draw_constellation_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
             if cmap.next_symbol is .Some(nsym) {
                 let next_card = v.style(ui.Style {
                     bg: .Some(p.accent_soft),
-                    border: .Some(p.accent.with_alpha(0.45)),
+                    border: .Some(p.accent.with_alpha(0.60)),
                     border_w: 1.0,
                     radius: 12.0,
                     pad: ui.Insets.xy(14.0, 12.0),

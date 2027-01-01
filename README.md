@@ -1,12 +1,44 @@
-# ChiRen (血練)
+<p align="center">
+  <img src="docs/hero-banner.png" alt="ChiRen (血練) — Your Japanese kana training, written in Blood." width="100%">
+</p>
 
-**Audio-first Japanese Hiragana & Katakana real-word trainer built in [Blood](https://github.com/anomalyco/blood) (`v0.0.28`) and Blood UI — compiling from one shared codebase to both an offline, phone-installable WebAssembly PWA (`0` WASM imports) and a native macOS Metal/CoreText `.app` bundle.**
+<h1 align="center">ChiRen (血練)</h1>
+
+<p align="center">
+  <strong><em>Your Japanese kana training, written in Blood.</em></strong>
+</p>
+
+<p align="center">
+  Audio-first Japanese Hiragana &amp; Katakana real-word trainer built in <a href="https://github.com/anomalyco/blood"><strong>Blood</strong></a> (<code>v0.0.28</code>) and Blood UI — compiling from one shared codebase to both an offline, phone-installable WebAssembly PWA (<code>0</code> WASM imports) and a native macOS Metal/CoreText <code>.app</code> bundle.
+</p>
+
+<p align="center">
+  <a href="#promo-walkthrough">Promo Video</a> ·
+  <a href="#why-chiren-exists">Why ChiRen</a> ·
+  <a href="#core-features">Features</a> ·
+  <a href="#benchmarks-blood-bench--o3">Benchmarks</a> ·
+  <a href="#quick-start">Quick Start</a>
+</p>
+
+---
+
+## Promo Walkthrough
+
+<p align="center">
+  <a href="docs/promo/chiren-promo.mp4">
+    <img src="docs/promo/chiren-preview.gif" alt="ChiRen (血練) Promo Walkthrough — AudioPick, KanaBuild, SpeakCheck, Constellation, and Blood Inspector" width="760">
+  </a>
+  <br>
+  <sub><b>29s Launch Trailer (1080p w/ real VOICEVOX Japanese audio)</b> · <a href="docs/promo/chiren-promo.mp4">Watch full <code>chiren-promo.mp4</code> (5.0 MB)</a></sub>
+</p>
+
+## Interface Gallery
 
 <table>
   <tr>
     <td align="center" width="25%">
-      <img src="docs/screenshots/home-dark.png" alt="ChiRen Home (Instrument Dark)" width="220"><br>
-      <sub><b>Home (Dark)</b> · Daily Goal &amp; Confusion Radar</sub>
+      <img src="docs/screenshots/home-dark.png" alt="ChiRen Home (Obsidian Dark)" width="220"><br>
+      <sub><b>Home (Obsidian Dark)</b> · Daily Goal &amp; Confusion Radar</sub>
     </td>
     <td align="center" width="25%">
       <img src="docs/screenshots/drill-audio-diff.png" alt="ChiRen AudioPick Drill with DiffWord" width="220"><br>
@@ -27,8 +59,8 @@
       <sub><b>Word Bank</b> · FSRS Memory Strength</sub>
     </td>
     <td align="center" width="25%">
-      <img src="docs/screenshots/home-light.png" alt="ChiRen Home (Instrument Light)" width="220"><br>
-      <sub><b>Home (Light)</b> · Warm Paper Theme</sub>
+      <img src="docs/screenshots/home-light.png" alt="ChiRen Home (Bone-Washi Light)" width="220"><br>
+      <sub><b>Home (Bone-Washi Light)</b> · Crimson Hanko Theme</sub>
     </td>
     <td align="center" width="25%">
       <img src="docs/screenshots/settings-inspector.png" alt="ChiRen Settings & Engine Inspector" width="220"><br>
@@ -71,7 +103,7 @@ ChiRen enforces five non-negotiable learning principles — verified automatical
 - **Kana Constellation & Confusion Radar (`Map` tab)**: Responsive Archimedean spiral showing mastery rings and crimson confusion edges, tappable unlocked example words on every node, `Preview Meet` + `Unlock` on the next Rim kana, and a live **Confusion Radar** (`a ↔ b`) with one-tap **Drill Weak Kana (6 words)** targeted sessions.
 - **Daily Review Goal & Local-Timezone Rollover**: Set `8`, `12`, or `20` daily reviews with a 4:00 AM local-time rollover and Home progress bar.
 - **Portable JSON Backup (Export / Import)**: Export your full FSRS history and settings to `chiren-backup-YYYY-MM-DD.json` and restore safely via strict validation (`try_decode_state` handles legacy v1 schemas and rejects corrupt files without touching live progress).
-- **Engine & Blood Inspector**: Live diagnostic card in Settings showing the compiler version (`Blood v0.0.28`, `caps: []`), active renderer (`WebGPU` / `Canvas 2D` / `Metal + CoreText`), WASM binary size (`1104 KB`, `0 imports`), active audio engine (`2202 clips`), and live FSRS card/attempt counts.
+- **Engine & Blood Inspector**: Live diagnostic card in Settings showing the compiler version (`Blood v0.0.28`, `caps: []`), active renderer (`WebGPU` / `Canvas 2D` / `Metal + CoreText`), WASM binary size (`1117 KB`, `0 imports`), active audio engine (`2202 clips`), and live FSRS card/attempt counts.
 
 ---
 
@@ -105,7 +137,7 @@ One pure-Blood learning engine and one shared Blood UI drive **two native target
                                         │
                    ┌────────────────────▼─────────────────────┐
                    │   chiren_ui  (shared Blood `pkg/ui`)     │
-                   │  • Instrument Light & Dark themes        │
+                   │  • Obsidian Crimson & Bone-Washi themes  │
                    │  • Practice, Words, Map, Settings (4-tab)│
                    │  • AudioPick, KanaBuild, SpeakCheck      │
                    │  • Confusion Radar & Blood Inspector     │
@@ -115,9 +147,9 @@ One pure-Blood learning engine and one shared Blood UI drive **two native target
          ┌────────────────────▼────┐      ┌────────▼────────────────────┐
          │  chiren_web (`ui.web`)  │      │ chiren_desktop (`ui.app`)   │
          │  • 0-import WASM32      │      │ • Native macOS arm64 binary │
-         │    1,130,501 B raw      │      │   `dist/chiren` (2.5 MB)    │
-         │    456,469 B (~446 KB)  │      │ • Signed `dist/ChiRen.app`  │
-         │    gzipped (24 exports) │      │   bundle (12 MB w/ audio)   │
+         │    1,144,242 B raw      │      │   `dist/chiren` (2.6 MB)    │
+         │    458,904 B (~448 KB)  │      │ • Signed `dist/ChiRen.app`  │
+         │    gzipped (24 exports) │      │   bundle (13 MB w/ audio)   │
          │  • WebGPU / Canvas 2D   │      │ • AppKit / Metal / CoreText │
          │  • VOICEVOX 2-voice MP3 │      │ • VOICEVOX (`afplay`) +     │
          │    + Web Speech fallback│      │   macOS `say` fallback      │
@@ -145,10 +177,14 @@ chiren/
 │   ├── manifest.json        # Standalone PWA manifest (shortcuts + narrow/wide screenshots)
 │   ├── sw.js                # Cache-first offline Service Worker + graceful reload update
 │   ├── host/                # Vendored & CJK-enhanced Blood ui.web JS host
-│   ├── icons/               # Vermilion hanko seal SVG/PNG + 180×180 apple-touch-icon
+│   ├── icons/               # Arterial crimson hanko seal PNG/SVG + 180×180 apple-touch-icon
+│   ├── favicon.ico          # Multi-resolution browser favicon
 │   ├── og-card.png          # 1200×630 Open Graph social card
 │   └── screenshots/         # PWA manifest rich-install screenshots
-├── docs/screenshots/        # Showcase screenshots embedded in this README
+├── docs/
+│   ├── hero-banner.png      # GitHub README crimson lacquer hero banner
+│   ├── promo/               # 1080p launch promo video (chiren-promo.mp4) & preview GIF
+│   └── screenshots/         # High-DPI showcase screenshots embedded in this README
 └── scripts/
     ├── build-web.sh         # Builds web/surface.wasm (auto release LTO / dev)
     ├── build-desktop.sh     # Builds dist/chiren (macOS arm64)
@@ -196,11 +232,11 @@ Override the port with `PORT=8080 python3 scripts/serve-web.py`.
 ### 4. Build & Run the Native macOS Desktop App or `.app` Bundle
 
 ```sh
-# Raw native arm64 binary (2.5 MB):
+# Raw native arm64 binary (2.6 MB):
 ./scripts/build-desktop.sh
 ./dist/chiren
 
-# Standalone signed macOS app bundle (12 MB, includes ChiRen.icns + 2,202 VOICEVOX MP3s):
+# Standalone signed macOS app bundle (13 MB, includes ChiRen.icns + 2,202 VOICEVOX MP3s):
 ./scripts/bundle-macos-app.sh
 open dist/ChiRen.app
 ```
@@ -223,7 +259,7 @@ python3 scripts/gen-audio.py --resume
 
 Notes for engineers exploring Blood:
 
-- **Single-codebase Blood UI works across macOS Metal + WebAssembly.** The exact same `chiren_ui.draw` / `chiren_ui.on` compiles cleanly into both a `2.5 MB` native arm64 macOS binary (`AppKit` + `Metal` + `CoreText`) and a **0-import** `wasm32-unknown-unknown` cdylib (`1,130,501 bytes` raw / `456,469 bytes` (~`446 KB`) gzipped with `--release --opt z`, including the full 916-word lexicon, FSRS-6 engine, and retained-mode UI layout engine).
+- **Single-codebase Blood UI works across macOS Metal + WebAssembly.** The exact same `chiren_ui.draw` / `chiren_ui.on` compiles cleanly into both a `2.6 MB` native arm64 macOS binary (`AppKit` + `Metal` + `CoreText`) and a **0-import** `wasm32-unknown-unknown` cdylib (`1,144,242 bytes` raw / `458,904 bytes` (~`448 KB`) gzipped with `--release --opt z`, including the full 916-word lexicon, FSRS-6 engine, and retained-mode UI layout engine).
 - **`pkg/verify` property tests, model checking, and `blood bench` are standouts.** Writing randomized properties for FSRS-6 monotonicity, local-TZ daily review caps, distractor non-guessability, and unlock-graph convergence right beside the engine code caught subtle edge cases immediately and runs fast via `blood test`.
 - **Zero-import WASM + synchronous host action draining keeps mobile audio clean.** Rather than fighting custom WASM host imports, `web/frame.blood` exports `take_host_actions`, `hydrate_state`, and `push_host_event` alongside `ui.web.Surface` (joining `FrameKind.Rebuild` on async host events so `import_json:`, `audio_state:`, and `telemetry:` repaint immediately on the next `EV.tick`). Draining actions synchronously inside `host.js`'s `send()` keeps `Audio.play()`, `speechSynthesis.speak()`, and Web Audio `AudioContext` inside Android Chrome's user-gesture call stack.
 - **Release WASM LTO needs matching LLVM & LLD major versions.** Blood `v0.0.28` requires LTO (`--lto thin|full`) for `--release` WebAssembly builds. On macOS with Homebrew `llvm@22`, installing matching `brew install lld@22` unlocks compact `--release --opt z` LTO (~`446 KB` gzipped).

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Package ChiRen's native macOS Blood UI binary, VOICEVOX audio pack, and
-# vermilion hanko icon into a double-clickable `dist/ChiRen.app` bundle.
+# arterial crimson hanko seal icon into a double-clickable `dist/ChiRen.app` bundle.
 #
 # Usage:
 #   ./scripts/bundle-macos-app.sh               # builds dist/chiren + packages dist/ChiRen.app
@@ -15,6 +15,7 @@ CONTENTS_DIR="$APP_BUNDLE/Contents"
 MACOS_DIR="$CONTENTS_DIR/MacOS"
 RESOURCES_DIR="$CONTENTS_DIR/Resources"
 AUDIO_SRC="$ROOT/web/audio"
+ICON_MASTER_PNG="$ROOT/web/icons/icon-1024.png"
 ICON_SVG="$ROOT/web/icons/icon.svg"
 ICON_PNG_FALLBACK="$ROOT/web/icons/icon-512.png"
 APP_VERSION="${CHIREN_VERSION:-0.1.0}"
@@ -42,18 +43,42 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# 1. Generate ChiRen.icns from web/icons/icon.svg (or fallback PNG)
+# 1. Generate ChiRen.icns from generated master web/icons/icon-1024.png (with macOS squircle padding),
+#    falling back to icon.svg or icon-512.png if needed.
 ICONSET_DIR="$WORK_DIR/ChiRen.iconset"
 BASE_PNG="$WORK_DIR/icon-1024.png"
 ICNS_PATH="$WORK_DIR/ChiRen.icns"
 mkdir -p "$ICONSET_DIR"
 
-if command -v rsvg-convert >/dev/null 2>&1 && [[ -f "$ICON_SVG" ]]; then
+if [[ -f "$ICON_MASTER_PNG" ]] && command -v python3 >/dev/null 2>&1 && python3 -c "import PIL" 2>/dev/null; then
+  python3 - "$ICON_MASTER_PNG" "$BASE_PNG" <<'PY'
+import sys
+from PIL import Image, ImageDraw, ImageFilter
+
+src, dst = sys.argv[1], sys.argv[2]
+im = Image.open(src).convert("RGBA").resize((840, 840), Image.Resampling.LANCZOS)
+mask = Image.new("L", (840, 840), 0)
+ImageDraw.Draw(mask).rounded_rectangle((0, 0, 839, 839), radius=188, fill=255)
+rounded = Image.new("RGBA", (840, 840), (0, 0, 0, 0))
+rounded.paste(im, (0, 0), mask)
+
+canvas = Image.new("RGBA", (1024, 1024), (0, 0, 0, 0))
+shadow = Image.new("RGBA", (1024, 1024), (0, 0, 0, 0))
+shadow_shape = Image.new("RGBA", (840, 840), (0, 0, 0, 120))
+shadow.paste(shadow_shape, (92, 108), mask)
+shadow = shadow.filter(ImageFilter.GaussianBlur(22))
+canvas.alpha_composite(shadow)
+canvas.alpha_composite(rounded, (92, 92))
+canvas.save(dst, "PNG")
+PY
+elif [[ -f "$ICON_MASTER_PNG" ]]; then
+  cp "$ICON_MASTER_PNG" "$BASE_PNG"
+elif command -v rsvg-convert >/dev/null 2>&1 && [[ -f "$ICON_SVG" ]]; then
   rsvg-convert -w 1024 -h 1024 "$ICON_SVG" -o "$BASE_PNG"
 elif command -v sips >/dev/null 2>&1 && [[ -f "$ICON_PNG_FALLBACK" ]]; then
   sips -z 1024 1024 "$ICON_PNG_FALLBACK" --out "$BASE_PNG" >/dev/null
 else
-  echo "error: cannot rasterize icon (need rsvg-convert or sips + web/icons/icon-512.png)" >&2
+  echo "error: cannot rasterize icon (need web/icons/icon-1024.png, rsvg-convert, or sips)" >&2
   exit 1
 fi
 

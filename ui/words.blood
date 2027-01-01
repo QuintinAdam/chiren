@@ -26,6 +26,10 @@ priv fn strength_bar_color(ws: chiren_core.WordStrength, p: Palette) -> ui.Color
 }
 
 pub fn draw_words_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
+    v.key(.Char { ch: 'h' }, ui.Mods {}, .GoHome)
+    v.key(.Char { ch: 'w' }, ui.Mods {}, .GoWords)
+    v.key(.Char { ch: 'm' }, ui.Mods {}, .GoConstellation)
+    v.key(.Char { ch: 'g' }, ui.Mods {}, .GoSettings)
     let rows = chiren_core.list_readable_words(s.lex, s.state, s.now_ts, s.words_filter, s.words_sort)
     let total = rows.len()
     let shown = if total < s.words_page_limit { total } else { s.words_page_limit }
@@ -157,7 +161,7 @@ pub fn draw_words_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
                 font: ui.Font.aligned(11.0, FACE_MONO, .Right),
             })
             let due_hot_st = v.style(ui.Style {
-                color: .Some(p.accent),
+                color: .Some(p.accent_text),
                 font: ui.Font.aligned(11.0, FACE_MONO, .Right),
             })
             let pct_st = v.style(ui.Style {

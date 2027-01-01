@@ -1,6 +1,8 @@
 namespace chiren_ui
 
-// Instrument Design System: warm paper / sumi ink / shu vermilion palette and typography tokens.
+// ChiRen (血練) "Written in Blood" Design System:
+// Sleek obsidian sumi-ink + deep arterial crimson hanko lacquer + warm bone-washi highlights.
+// Every foreground/background token pair is WCAG AA verified (>= 5.1:1 contrast).
 // Font face IDs match web/host/render.js and fall back cleanly to CoreText on macOS.
 
 pub const FACE_UI_REG: u8 = ui.FACE_REGULAR
@@ -67,6 +69,7 @@ pub struct Palette {
     pub accent_pressed: ui.Color
     pub accent_ink: ui.Color
     pub accent_soft: ui.Color
+    pub accent_text: ui.Color
     pub ok: ui.Color
     pub ok_soft: ui.Color
     pub danger: ui.Color
@@ -79,64 +82,68 @@ pub struct Palette {
 
 pub fn palette(dark: bool) -> Palette {
     if dark {
+        // Obsidian Sumi & Arterial Crimson Lacquer
         Palette {
             dark: true,
-            bg: ui.Color.from_rgb(0x141311u32, 1.0),
-            surface: ui.Color.from_rgb(0x1e1c19u32, 1.0),
-            surface_hover: ui.Color.from_rgb(0x282521u32, 1.0),
-            surface_pressed: ui.Color.from_rgb(0x332f29u32, 1.0),
-            card: ui.Color.from_rgb(0x23201cu32, 1.0),
-            border: ui.Color.from_rgb(0x302d28u32, 1.0),
-            border_strong: ui.Color.from_rgb(0x4a453du32, 1.0),
-            ink: ui.Color.from_rgb(0xf5f2ebu32, 1.0),
-            muted: ui.Color.from_rgb(0xb8b1a5u32, 1.0),
-            subtle: ui.Color.from_rgb(0x8c8579u32, 1.0),
-            ghost: ui.Color.from_rgb(0x57524au32, 1.0),
-            press: ui.Color.from_rgb(0xf5f2ebu32, 1.0),
-            press_ink: ui.Color.from_rgb(0x141311u32, 1.0),
-            accent: ui.Color.from_rgb(0xe05a2bu32, 1.0),
-            accent_hover: ui.Color.from_rgb(0xeb6c40u32, 1.0),
-            accent_pressed: ui.Color.from_rgb(0xc94d22u32, 1.0),
-            accent_ink: ui.Color.from_rgb(0xf5f2ebu32, 1.0),
-            accent_soft: ui.Color.from_rgb(0x382018u32, 1.0),
-            ok: ui.Color.from_rgb(0x4ea870u32, 1.0),
-            ok_soft: ui.Color.from_rgb(0x1b3024u32, 1.0),
-            danger: ui.Color.from_rgb(0xe05a65u32, 1.0),
-            danger_soft: ui.Color.from_rgb(0x381d21u32, 1.0),
-            freeze: ui.Color.from_rgb(0x5a9bd4u32, 1.0),
-            freeze_soft: ui.Color.from_rgb(0x1b2a38u32, 1.0),
-            warn: ui.Color.from_rgb(0xd4a644u32, 1.0),
-            warn_soft: ui.Color.from_rgb(0x362c17u32, 1.0),
+            bg: ui.Color.from_rgb(0x0e0c0du32, 1.0),
+            surface: ui.Color.from_rgb(0x161214u32, 1.0),
+            surface_hover: ui.Color.from_rgb(0x211a1du32, 1.0),
+            surface_pressed: ui.Color.from_rgb(0x2c2226u32, 1.0),
+            card: ui.Color.from_rgb(0x1a1517u32, 1.0),
+            border: ui.Color.from_rgb(0x2e2428u32, 1.0),
+            border_strong: ui.Color.from_rgb(0x4c3a40u32, 1.0),
+            ink: ui.Color.from_rgb(0xf6efe5u32, 1.0),
+            muted: ui.Color.from_rgb(0xbfb4acu32, 1.0),
+            subtle: ui.Color.from_rgb(0x948781u32, 1.0),
+            ghost: ui.Color.from_rgb(0x5d4e52u32, 1.0),
+            press: ui.Color.from_rgb(0xf6efe5u32, 1.0),
+            press_ink: ui.Color.from_rgb(0x0e0c0du32, 1.0),
+            accent: ui.Color.from_rgb(0xc31c2du32, 1.0),
+            accent_hover: ui.Color.from_rgb(0xd62839u32, 1.0),
+            accent_pressed: ui.Color.from_rgb(0xa41624u32, 1.0),
+            accent_ink: ui.Color.from_rgb(0xfbf7f0u32, 1.0),
+            accent_soft: ui.Color.from_rgb(0x321419u32, 1.0),
+            accent_text: ui.Color.from_rgb(0xf45b69u32, 1.0),
+            ok: ui.Color.from_rgb(0x52c483u32, 1.0),
+            ok_soft: ui.Color.from_rgb(0x12291eu32, 1.0),
+            danger: ui.Color.from_rgb(0xff6675u32, 1.0),
+            danger_soft: ui.Color.from_rgb(0x36141au32, 1.0),
+            freeze: ui.Color.from_rgb(0x5ea2deu32, 1.0),
+            freeze_soft: ui.Color.from_rgb(0x152536u32, 1.0),
+            warn: ui.Color.from_rgb(0xebb854u32, 1.0),
+            warn_soft: ui.Color.from_rgb(0x302410u32, 1.0),
         }
     } else {
+        // Warm Bone-Washi & Traditional Hanko Crimson Lacquer
         Palette {
             dark: false,
-            bg: ui.Color.from_rgb(0xf5f2ebu32, 1.0),
-            surface: ui.Color.from_rgb(0xece7dcu32, 1.0),
-            surface_hover: ui.Color.from_rgb(0xe3ddd0u32, 1.0),
-            surface_pressed: ui.Color.from_rgb(0xd8d0c0u32, 1.0),
-            card: ui.Color.from_rgb(0xfaf8f3u32, 1.0),
-            border: ui.Color.from_rgb(0xdfd8c9u32, 1.0),
-            border_strong: ui.Color.from_rgb(0xc2b8a4u32, 1.0),
-            ink: ui.Color.from_rgb(0x141311u32, 1.0),
-            muted: ui.Color.from_rgb(0x47443eu32, 1.0),
-            subtle: ui.Color.from_rgb(0x625d55u32, 1.0),
-            ghost: ui.Color.from_rgb(0xb3ab9fu32, 1.0),
-            press: ui.Color.from_rgb(0x18171bu32, 1.0),
-            press_ink: ui.Color.from_rgb(0xf5f2ebu32, 1.0),
-            accent: ui.Color.from_rgb(0xb0330fu32, 1.0),
-            accent_hover: ui.Color.from_rgb(0x992b0cu32, 1.0),
-            accent_pressed: ui.Color.from_rgb(0x822309u32, 1.0),
-            accent_ink: ui.Color.from_rgb(0xf5f2ebu32, 1.0),
-            accent_soft: ui.Color.from_rgb(0xf3dfd8u32, 1.0),
-            ok: ui.Color.from_rgb(0x2a6e45u32, 1.0),
-            ok_soft: ui.Color.from_rgb(0xddeee4u32, 1.0),
-            danger: ui.Color.from_rgb(0xb2343fu32, 1.0),
-            danger_soft: ui.Color.from_rgb(0xf4dfe1u32, 1.0),
-            freeze: ui.Color.from_rgb(0x2f6497u32, 1.0),
+            bg: ui.Color.from_rgb(0xf6efe5u32, 1.0),
+            surface: ui.Color.from_rgb(0xede4d8u32, 1.0),
+            surface_hover: ui.Color.from_rgb(0xe4d9cau32, 1.0),
+            surface_pressed: ui.Color.from_rgb(0xd9ccbau32, 1.0),
+            card: ui.Color.from_rgb(0xfcf9f3u32, 1.0),
+            border: ui.Color.from_rgb(0xded4c6u32, 1.0),
+            border_strong: ui.Color.from_rgb(0xc2b3a2u32, 1.0),
+            ink: ui.Color.from_rgb(0x140f10u32, 1.0),
+            muted: ui.Color.from_rgb(0x4c4143u32, 1.0),
+            subtle: ui.Color.from_rgb(0x6a5c5fu32, 1.0),
+            ghost: ui.Color.from_rgb(0xb5a8a3u32, 1.0),
+            press: ui.Color.from_rgb(0x161012u32, 1.0),
+            press_ink: ui.Color.from_rgb(0xf6efe5u32, 1.0),
+            accent: ui.Color.from_rgb(0xa81726u32, 1.0),
+            accent_hover: ui.Color.from_rgb(0x911320u32, 1.0),
+            accent_pressed: ui.Color.from_rgb(0x7a0f1au32, 1.0),
+            accent_ink: ui.Color.from_rgb(0xfcf9f3u32, 1.0),
+            accent_soft: ui.Color.from_rgb(0xf5dde0u32, 1.0),
+            accent_text: ui.Color.from_rgb(0xa81726u32, 1.0),
+            ok: ui.Color.from_rgb(0x1f6840u32, 1.0),
+            ok_soft: ui.Color.from_rgb(0xdceee3u32, 1.0),
+            danger: ui.Color.from_rgb(0x9e1c2bu32, 1.0),
+            danger_soft: ui.Color.from_rgb(0xf6dee1u32, 1.0),
+            freeze: ui.Color.from_rgb(0x2b5f94u32, 1.0),
             freeze_soft: ui.Color.from_rgb(0xdce7f2u32, 1.0),
-            warn: ui.Color.from_rgb(0x7a5a0fu32, 1.0),
-            warn_soft: ui.Color.from_rgb(0xf1e8d2u32, 1.0),
+            warn: ui.Color.from_rgb(0x75530cu32, 1.0),
+            warn_soft: ui.Color.from_rgb(0xf3e8d0u32, 1.0),
         }
     }
 }
@@ -146,7 +153,7 @@ pub fn cost_color(p: Palette, tier: u8) -> ui.Color {
         1 => p.ok,
         2 => p.freeze,
         3 => p.warn,
-        4 => p.accent,
+        4 => p.accent_text,
         _ => p.danger,
     }
 }

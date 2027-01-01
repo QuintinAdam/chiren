@@ -2,14 +2,14 @@
   "id": "./",
   "name": "ChiRen — 血練",
   "short_name": "ChiRen",
-  "description": "Audio-first Japanese Hiragana & Katakana real-word trainer powered by Blood and WebAssembly.",
+  "description": "Your Japanese kana training, written in Blood. Audio-first Japanese Hiragana & Katakana real-word trainer powered by Blood and WebAssembly.",
   "lang": "en",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "theme_color": "#141311",
-  "background_color": "#141311",
+  "theme_color": "#0e0c0d",
+  "background_color": "#0e0c0d",
   "categories": ["education"],
   "shortcuts": [
     {
@@ -71,7 +71,7 @@
       "sizes": "1442x3203",
       "type": "image/png",
       "form_factor": "narrow",
-      "label": "ChiRen Home — Instrument Dark Mode with Daily Goal & Confusion Radar"
+      "label": "ChiRen Home — Obsidian & Crimson Dark Mode with Daily Goal & Confusion Radar"
     },
     {
       "src": "./screenshots/mobile-drill.png",
@@ -85,7 +85,7 @@
       "sizes": "2560x1600",
       "type": "image/png",
       "form_factor": "wide",
-      "label": "ChiRen Desktop PWA — Centered Instrument Layout"
+      "label": "ChiRen Desktop PWA — Centered Obsidian & Crimson Layout"
     }
   ]
 }

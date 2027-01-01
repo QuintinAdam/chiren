@@ -3,37 +3,39 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-  <meta name="theme-color" content="#141311">
+  <meta name="theme-color" content="#0e0c0d">
   <meta name="color-scheme" content="dark light">
-  <meta name="description" content="ChiRen (血練) — Audio-first Japanese Hiragana & Katakana real-word trainer built in Blood and WebAssembly.">
+  <meta name="description" content="ChiRen (血練) — Your Japanese kana training, written in Blood. Audio-first Hiragana & Katakana real-word trainer in Blood and WebAssembly.">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="ChiRen">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="ChiRen">
-  <meta property="og:title" content="ChiRen (血練) — Audio-first Japanese Kana PWA">
+  <meta property="og:title" content="ChiRen (血練) — Your Japanese kana training, written in Blood.">
   <meta property="og:description" content="Audio-first Japanese Hiragana & Katakana real-word trainer built in Blood and WebAssembly. 916 real words, FSRS-6, 0 WASM imports, offline VOICEVOX neural audio.">
   <meta property="og:image" content="./og-card.png">
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="ChiRen (血練) — Audio-first Japanese Kana PWA built in Blood and WebAssembly">
+  <meta property="og:image:alt" content="ChiRen (血練) — Your Japanese kana training, written in Blood.">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="ChiRen (血練) — Audio-first Japanese Kana PWA">
+  <meta name="twitter:title" content="ChiRen (血練) — Your Japanese kana training, written in Blood.">
   <meta name="twitter:description" content="Audio-first Japanese Hiragana & Katakana real-word trainer built in Blood and WebAssembly. 916 real words, FSRS-6, 0 WASM imports.">
   <meta name="twitter:image" content="./og-card.png">
-  <title>ChiRen — 血練</title>
+  <title>ChiRen — 血練 · Written in Blood</title>
   <script>
     try {
       if (localStorage.getItem('chiren.theme.v1') === 'light') {
         document.documentElement.dataset.theme = 'light'
         var m = document.querySelector('meta[name="theme-color"]')
-        if (m) m.setAttribute('content', '#f5f2eb')
+        if (m) m.setAttribute('content', '#f6efe5')
       }
     } catch (e) {}
   </script>
   <link rel="manifest" href="./manifest.json">
+  <link rel="icon" href="./favicon.ico" sizes="any">
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+  <link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png">
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -41,20 +43,22 @@
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=Klee+One:wght@600&family=Noto+Sans+JP:wght@400;500;700&family=Noto+Serif+JP:wght@500;700&family=Yomogi&family=Zen+Maru+Gothic:wght@500;700&display=swap" rel="stylesheet">
   <style>
     :root {
-      --bg: #f5f2eb;
-      --ink: #171614;
-      --muted: #625d55;
-      --accent: #b0330f;
-      --border: #ddd6c8;
-      --card: #fbf9f4;
+      --bg: #f6efe5;
+      --ink: #140f10;
+      --muted: #6a5c5f;
+      --accent: #a81726;
+      --accent-text: #a81726;
+      --border: #ded4c6;
+      --card: #fcf9f3;
     }
     html[data-theme="dark"] {
-      --bg: #141311;
-      --ink: #f3efe6;
-      --muted: #9e978b;
-      --accent: #e05a33;
-      --border: #2c2a26;
-      --card: #1d1b18;
+      --bg: #0e0c0d;
+      --ink: #f6efe5;
+      --muted: #948781;
+      --accent: #c31c2d;
+      --accent-text: #f45b69;
+      --border: #2e2428;
+      --card: #1a1517;
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html, body {
@@ -117,17 +121,27 @@
       pointer-events: none;
     }
     .hanko {
-      width: 56px;
-      height: 56px;
-      border: 2px solid var(--accent);
+      width: 64px;
+      height: 64px;
+      background: var(--accent);
+      border: 2px solid rgba(246, 239, 229, 0.85);
+      outline: 3px solid var(--accent);
       border-radius: 10px;
-      color: var(--accent);
+      color: #fbf7f0;
       display: grid;
       place-items: center;
       font-family: "Noto Serif JP", "Hiragino Mincho ProN", serif;
       font-size: 22px;
       font-weight: 700;
       letter-spacing: 0.04em;
+      box-shadow: 0 10px 28px rgba(195, 28, 45, 0.28);
+    }
+    .loading-tagline {
+      font-family: "Instrument Serif", Georgia, serif;
+      font-style: italic;
+      font-size: 16px;
+      color: var(--ink);
+      opacity: 0.86;
     }
     .loading-label {
       font-family: "IBM Plex Mono", ui-monospace, monospace;
@@ -153,7 +167,7 @@
       line-height: 1.45;
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
     }
-    #error-banner strong { color: var(--accent); display: block; margin-bottom: 4px; }
+    #error-banner strong { color: var(--accent-text); display: block; margin-bottom: 4px; }
     #floating-bar {
       position: fixed;
       right: max(12px, calc(50% - 220px));
@@ -181,7 +195,7 @@
     }
     .pill-btn.accent {
       border-color: var(--accent);
-      color: var(--accent);
+      color: var(--accent-text);
     }
     #update-toast {
       position: fixed;
@@ -250,6 +264,7 @@
       <div id="access"></div>
       <div id="loading-overlay" role="status" aria-live="polite">
         <div class="hanko" lang="ja">血練</div>
+        <div class="loading-tagline">Your Japanese kana training, written in Blood.</div>
         <div class="loading-label" id="loading-status">Loading Blood WASM…</div>
       </div>
     </div>

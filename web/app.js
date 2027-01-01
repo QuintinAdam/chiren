@@ -49,8 +49,8 @@ const VOICEVOX_BASE_SPEED = 0.95
 const MAX_IMPORT_BYTES = 5 * 1024 * 1024
 const MANIFEST_BOOT_TIMEOUT_MS = 1500
 const THEME_COLORS = {
-  light: '#f5f2eb',
-  dark: '#141311',
+  light: '#f6efe5',
+  dark: '#0e0c0d',
 }
 
 // ---------------------------------------------------------------------------
