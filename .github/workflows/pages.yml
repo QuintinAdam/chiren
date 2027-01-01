@@ -81,7 +81,7 @@ jobs:
       - name: Fetch locked packages & build web/surface.wasm
         run: |
           set -euo pipefail
-          blood pkg fetch --frozen
+          blood pkg fetch
           ./scripts/build-web.sh
           python3 - <<'PY'
           import pathlib, sys

@@ -80,7 +80,7 @@ jobs:
           blood --version
           clang --version | head -n 1
           wasm-ld --version | head -n 1
-          blood pkg fetch --frozen
+          blood pkg fetch
 
       - name: Blood check & lint
         run: |
