@@ -105,7 +105,7 @@ test "fsrs6 reference math and intervals" {
 
 priv fn test_word(id: u64, kana: str, gloss: str) -> Word {
     let u = segment_kana(kana)
-    Word { id, kana: kana.clone(), gloss: gloss.clone(), script: .Hira, mora: u.len(), units: u, freq: 90 }
+    Word { id, kana: kana.clone(), gloss: gloss.clone(), script: .Hira, mora: u.len(), units: u, freq: 90, kanji: "" }
 }
 
 test "diff_words produces calm taxonomy-aware teaching rules" {
@@ -327,17 +327,57 @@ test "legacy v1 json migrates cleanly with defaults and strict try_decode_state 
     assert st2.settings.daily_goal == 20
     assert st2.settings.audio_repeat_mode == AUDIO_REPEAT_ONCE
 
-    // Current schema round-trips audio_repeat_mode cleanly
+    // Legacy v3 JSON missing kanji_after_answer migrates cleanly with default false
+    let v3_json = """
+{"version":1,"created_ts":1700000000,"last_active_ts":1700086400,"streak_days":8,"last_session_day":19676,"total_reviews":55,"total_correct":50,"ms_per_mora_hira":790.0,"ms_per_mora_kata":900.0,"unlock_order":["あ","い","か","し","た"],"units":{},"cards":[],"learner_words":[],"attempts":[],"settings":{"dark_mode":true,"include_katakana":false,"tts_rate":0.95,"session_length":12,"sound_effects":true,"voice_mode":1,"audio_repeat_mode":1,"quiet_mode":false,"daily_goal":12},"unlocks_today_day":19676,"unlocks_today_count":1,"last_unlock_ts":1700000000,"pending_meets":[],"tz_offset_secs":-25200,"today_day":19676,"today_reviews":5}
+"""
+    let v3_opt = try_decode_state(v3_json)
+    assert v3_opt.is_some()
+    let .Some(st_v3) = v3_opt else { return }
+    assert st_v3.total_reviews == 55
+    assert st_v3.settings.audio_repeat_mode == AUDIO_REPEAT_3X_SHORT
+    assert !st_v3.settings.kanji_after_answer
+
+    // Current schema round-trips kanji_after_answer and audio_repeat_mode cleanly
     st2.settings.audio_repeat_mode = AUDIO_REPEAT_3X_LONG
+    st2.settings.kanji_after_answer = true
     let re_encoded = encode_state(st2)
     let .Some(st3) = try_decode_state(re_encoded) else { assert false; return }
     assert st3.settings.audio_repeat_mode == AUDIO_REPEAT_3X_LONG
+    assert st3.settings.kanji_after_answer
 
     // Wrong version or empty unlock_order must be rejected by try_decode_state
     let bad_ver = """
 {"version":99,"created_ts":1,"last_active_ts":1,"streak_days":0,"last_session_day":-1,"total_reviews":0,"total_correct":0,"ms_per_mora_hira":900.0,"ms_per_mora_kata":900.0,"unlock_order":["あ"],"units":{},"cards":[],"learner_words":[],"attempts":[],"settings":{"dark_mode":true,"include_katakana":false,"tts_rate":0.95,"session_length":12,"sound_effects":true},"unlocks_today_day":0,"unlocks_today_count":0,"last_unlock_ts":null,"pending_meets":[]}
 """
     assert try_decode_state(bad_ver).is_none()
+}
+
+test "lexicon parses clean-room kanji column accurately including homophones and kana-only words" {
+    let lex = build_lexicon()
+    let .Some(w_ishi) = lex.find_word(8) else { assert false; return }
+    assert w_ishi.kana == "いし" && w_ishi.gloss == "stone" && w_ishi.kanji == "石"
+
+    let .Some(w_ame) = lex.find_word(300) else { assert false; return }
+    assert w_ame.kana == "あめ" && w_ame.gloss == "rain; candy" && w_ame.kanji == "雨 / 飴"
+
+    let .Some(w_hashi) = lex.find_word(202) else { assert false; return }
+    assert w_hashi.kana == "はし" && w_hashi.gloss == "bridge; chopsticks" && w_hashi.kanji == "橋 / 箸"
+
+    let .Some(w_hana) = lex.find_word(201) else { assert false; return }
+    assert w_hana.kana == "はな" && w_hana.gloss == "flower; nose" && w_hana.kanji == "花 / 鼻"
+
+    let .Some(w_kore) = lex.find_word(326) else { assert false; return }
+    assert w_kore.kana == "これ" && w_kore.kanji.is_empty()
+
+    let .Some(w_itsu) = lex.find_word(239) else { assert false; return }
+    assert w_itsu.kana == "いつ" && w_itsu.kanji.is_empty()
+
+    let .Some(w_aru) = lex.find_word(102) else { assert false; return }
+    assert w_aru.kana == "ある" && w_aru.kanji.is_empty()
+
+    let .Some(w_kata) = lex.find_word(644) else { assert false; return }
+    assert w_kata.script == .Kata && w_kata.kanji.is_empty()
 }
 
 test "local_day_index uses 4am local rollover and preserves evening sessions across UTC midnight" {

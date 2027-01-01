@@ -311,6 +311,7 @@ const isNavKey = key => typeof key === 'string' && (
 )
 const keyCode = key => key === 'Enter' ? 13
   : key === 'Escape' ? 27
+  : key === 'Backspace' ? 127
   : typeof key === 'string' && key.length === 1 ? key.codePointAt(0)
   : 0
 
@@ -1409,13 +1410,10 @@ export async function start(opts = {}) {
         && (targetIn || !isInteractiveOutside(e.target))
         && (!active || activeIn || !isInteractiveOutside(active))
       if (!ownsKeys) { syncKeyMode(); return }
-      if (e.key === 'Escape') {
+      const code = keyCode(e.key)
+      if (code) {
         e.preventDefault()
-        if (!e.repeat) send(ev.key, e.shiftKey ? 2 : 0, 27)
-        else syncKeyMode()
-      } else if (typeof e.key === 'string' && e.key.length === 1) {
-        e.preventDefault()
-        if (!e.repeat) send(ev.key, e.shiftKey ? 2 : 0, e.key.codePointAt(0))
+        if (!e.repeat) send(ev.key, e.shiftKey ? 2 : 0, code)
         else syncKeyMode()
       } else {
         syncKeyMode()

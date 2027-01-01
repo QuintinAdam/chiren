@@ -49,6 +49,7 @@ pub enum Msg {
     SetVoiceMode { mode: u8 }
     SetAudioRepeat { mode: u8 }
     ToggleQuietMode
+    ToggleKanjiAfterAnswer
     SetDailyGoal { goal: u64 }
     SetTtsRate { tenths: u64 }
     ToggleSoundEffects
@@ -864,6 +865,11 @@ pub fn apply_msg(mut s: AppModel, move msg: Msg) {
             push_sfx_action(mut s, "tap")
             push_save_action(mut s)
         }
+        .ToggleKanjiAfterAnswer => {
+            s.state.settings.kanji_after_answer = !s.state.settings.kanji_after_answer
+            push_sfx_action(mut s, "tap")
+            push_save_action(mut s)
+        }
         .SetDailyGoal { goal } => {
             let g = if goal == 0 { 12u64 } else { goal }
             s.state.settings.daily_goal = g
@@ -940,6 +946,7 @@ pub fn apply_msg(mut s: AppModel, move msg: Msg) {
             let vmode = s.state.settings.voice_mode
             let repeat_mode = s.state.settings.audio_repeat_mode
             let quiet = s.state.settings.quiet_mode
+            let kanji_after = s.state.settings.kanji_after_answer
             let goal = s.state.settings.daily_goal
             let tz = s.state.tz_offset_secs
             let fresh = chiren_core.LearnerState.new(s.now_ts, s.rng_seed)
@@ -948,6 +955,7 @@ pub fn apply_msg(mut s: AppModel, move msg: Msg) {
             fresh.settings.voice_mode = vmode
             fresh.settings.audio_repeat_mode = repeat_mode
             fresh.settings.quiet_mode = quiet
+            fresh.settings.kanji_after_answer = kanji_after
             fresh.settings.daily_goal = goal
             fresh.tz_offset_secs = tz
             s.state = move fresh

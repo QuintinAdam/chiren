@@ -594,6 +594,7 @@ pub fn diff_built_units(lex: Lexicon, built_units: [str], target: Word) -> DiffR
         units: cu,
         mora: built_units.len(),
         freq: 0,
+        kanji: "",
     }
     diff_words(fake_chosen, target)
 }

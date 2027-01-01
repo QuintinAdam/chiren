@@ -720,3 +720,304 @@ test "fixed-height buttons vertically center their text runs inside button quads
     assert checked_build
     assert checked_continue
 }
+
+priv fn press_key(mut m: AppModel, mut w: ui.Scene<Msg>, mut sh: ui.FakeShell, key: ui.KeyIn) {
+    let _ = w.input_with(mut m, .Key { key, mods: ui.Mods {} }, draw, on)
+    step_frame(m, mut w, mut sh)
+}
+
+test "desktop keyboard-only flow covers Home, Meet, AudioPick, SpeakCheck, Feedback, and Tabs" {
+    let m = AppModel.new(1_767_139_200i64)
+    let _ = m.drain_actions()
+    let w = ui.Scene.open<Msg>(512, 1280.0, 800.0)
+    let sh = ui.FakeShell {}
+    step_frame(m, mut w, mut sh)
+    assert m.screen == .Home
+
+    // Single-key tab navigation on desktop
+    press_key(mut m, mut w, mut sh, .Char { ch: 'w' })
+    assert m.screen == .Words
+    press_key(mut m, mut w, mut sh, .Char { ch: 'm' })
+    assert m.screen == .Constellation
+    press_key(mut m, mut w, mut sh, .Char { ch: 'g' })
+    assert m.screen == .Settings
+    press_key(mut m, mut w, mut sh, .Char { ch: 'h' })
+    assert m.screen == .Home
+
+    // Preview Meet: 1-3 speak real example words, r replays, Escape returns Home
+    apply_msg(mut m, .OpenMeetPreview)
+    let _ = m.drain_actions()
+    w.pending = .Rebuild(.Msg)
+    step_frame(m, mut w, mut sh)
+    assert m.screen == .Meet
+    let _ = m.drain_actions()
+    press_key(mut m, mut w, mut sh, .Char { ch: '1' })
+    assert has_action_prefix(m.drain_actions(), "speak:")
+    press_key(mut m, mut w, mut sh, .Char { ch: 'r' })
+    assert has_action_prefix(m.drain_actions(), "speak:")
+    press_key(mut m, mut w, mut sh, .Escape)
+    assert m.screen == .Home
+
+    // Enter on Home starts a session immediately
+    press_key(mut m, mut w, mut sh, .Enter)
+    assert m.screen == .Session
+    let _ = m.drain_actions()
+
+    // Drive drills with keyboard only (Space/r replay, 1-4 pick/grade, c replay chosen on miss, Enter continue)
+    let saw_miss_c = false
+    let saw_speak_grade = false
+    let safety: u64 = 0
+    while m.screen == .Session && safety < 24 && (!saw_miss_c || !saw_speak_grade) {
+        safety += 1
+        let .Some(sess) = m.session else { break }
+        if sess.cursor >= sess.items.len() { break }
+        let item = sess.items[sess.cursor].clone()
+        match item.exercise {
+            .AudioPick => {
+                press_key(mut m, mut w, mut sh, .Space)
+                assert has_action_prefix(m.drain_actions(), "speak:")
+                press_key(mut m, mut w, mut sh, .Char { ch: 'r' })
+                assert has_action_prefix(m.drain_actions(), "speak:")
+                let pick_ch: u32 = if !saw_miss_c {
+                    if item.correct_option_idx == 0 { '2' } else { '1' }
+                } else {
+                    '1'
+                }
+                press_key(mut m, mut w, mut sh, .Char { ch: pick_ch })
+                assert m.feedback.is_some()
+                let _ = m.drain_actions()
+                if m.feedback is .Some(fb) && !fb.correct && fb.diff is .Some(d) && !d.chosen_segments.is_empty() {
+                    press_key(mut m, mut w, mut sh, .Char { ch: 'c' })
+                    assert has_action_prefix(m.drain_actions(), "speak:")
+                    saw_miss_c = true
+                }
+                press_key(mut m, mut w, mut sh, .Enter)
+            }
+            .SpeakCheck => {
+                press_key(mut m, mut w, mut sh, .Space)
+                assert m.speak_revealed
+                let _ = m.drain_actions()
+                // Self-grade via number key 3 (Got it)
+                press_key(mut m, mut w, mut sh, .Char { ch: '3' })
+                assert m.feedback.is_some()
+                saw_speak_grade = true
+                let _ = m.drain_actions()
+                press_key(mut m, mut w, mut sh, .Enter)
+            }
+            .KanaBuild => {
+                press_key(mut m, mut w, mut sh, .Char { ch: 'r' })
+                assert has_action_prefix(m.drain_actions(), "speak:")
+                press_key(mut m, mut w, mut sh, .Char { ch: '1' })
+                assert m.build_selected_indices.len() == 1
+                press_key(mut m, mut w, mut sh, .Backspace)
+                assert m.build_selected_indices.is_empty()
+                apply_msg(mut m, .TapBuildTile { tile_idx: 0 })
+                apply_msg(mut m, .SubmitBuild)
+                w.pending = .Rebuild(.Msg)
+                step_frame(m, mut w, mut sh)
+                let _ = m.drain_actions()
+                press_key(mut m, mut w, mut sh, .Enter)
+            }
+            .KanaMeet => {
+                press_key(mut m, mut w, mut sh, .Enter)
+            }
+            .ReadingPick | .MeaningPick => {
+                assert false
+            }
+        }
+    }
+    assert saw_speak_grade
+}
+
+test "kanji after answering defaults off, toggles with save, stays hidden pre-answer, and shows on feedback" {
+    let m = AppModel.new(1_767_139_200i64)
+    let _ = m.drain_actions()
+    assert !m.state.settings.kanji_after_answer
+
+    let w = ui.Scene.open<Msg>(512, 412.0, 915.0)
+    let sh = ui.FakeShell {}
+    let shell_id = ui.key("app_root").child("app_scroll").child("center_wrap").child("shell")
+
+    // Open Settings and click the Kanji after answering switch -> emits save: and enables setting
+    apply_msg(mut m, .GoSettings)
+    step_frame(m, mut w, mut sh)
+    let sw_id = shell_id
+        .child("settings_body")
+        .child("set_toggles")
+        .child("sw_kanji_row")
+        .child("sw_kanji")
+        .child("action")
+    assert find_shown_rect(w, sw_id).is_some()
+    click_id(mut m, mut w, mut sh, sw_id)
+    assert m.state.settings.kanji_after_answer
+    assert has_action_prefix(m.drain_actions(), "save:")
+
+    // Start a session and advance to a real word that has a kanji orthography
+    apply_msg(mut m, .StartSession)
+    w.pending = .Rebuild(.Msg)
+    step_frame(m, mut w, mut sh)
+
+    let checked_ok = false
+    let checked_miss = false
+    let checked_off = false
+    let safety: u64 = 0
+    while m.screen == .Session && safety < 24 && (!checked_ok || !checked_miss || !checked_off) {
+        safety += 1
+        let .Some(sess) = m.session else { break }
+        if sess.cursor >= sess.items.len() { break }
+        let item = sess.items[sess.cursor].clone()
+        if item.exercise == .KanaMeet {
+            apply_msg(mut m, .CompleteMeet)
+            step_frame(m, mut w, mut sh)
+            continue
+        }
+        let kanji = match m.lex.find_word(item.word_id) {
+            .Some(wd) => wd.kanji.clone(),
+            .None => "",
+        }
+        if kanji.is_empty() {
+            apply_msg(mut m, .ChooseOption { idx: item.correct_option_idx })
+            if m.feedback.is_none() {
+                if item.exercise == .SpeakCheck {
+                    apply_msg(mut m, .RevealSpeak)
+                    apply_msg(mut m, .SelfGrade { rating: .Good })
+                } else {
+                    apply_msg(mut m, .TapBuildTile { tile_idx: 0 })
+                    apply_msg(mut m, .SubmitBuild)
+                }
+            }
+            apply_msg(mut m, .NextItem)
+            step_frame(m, mut w, mut sh)
+            continue
+        }
+
+        // Pre-answer: target kanji MUST NEVER appear anywhere in rendered text runs
+        w.pending = .Rebuild(.Msg)
+        step_frame(m, mut w, mut sh)
+        let leaked_pre = false
+        for r in w.slab.out.runs {
+            if run_text_matches(w, r, kanji) {
+                leaked_pre = true
+                break
+            }
+        }
+        assert !leaked_pre
+
+        // Answer item: first check correct feedback shows kanji, then miss feedback shows kanji,
+        // then confirm toggling off hides kanji on feedback.
+        if !checked_ok {
+            if item.exercise == .AudioPick {
+                apply_msg(mut m, .ChooseOption { idx: item.correct_option_idx })
+            } else if item.exercise == .SpeakCheck {
+                apply_msg(mut m, .RevealSpeak)
+                apply_msg(mut m, .SelfGrade { rating: .Good })
+            } else {
+                let used: Vec<u64> = []
+                for u in item.units {
+                    for ti in 0u64..item.tiles.len() {
+                        if !used.contains(ti) && item.tiles[ti] == u {
+                            used.push(ti)
+                            apply_msg(mut m, .TapBuildTile { tile_idx: ti })
+                            break
+                        }
+                    }
+                }
+            }
+            let .Some(fb) = m.feedback else { assert false; return }
+            assert fb.correct
+            assert fb.target_kanji == kanji
+            w.pending = .Rebuild(.Msg)
+            step_frame(m, mut w, mut sh)
+            let ok_kj_id = shell_id
+                .child("session_body")
+                .child("feedback_wrap")
+                .child("ok_panel")
+                .child("ok_kanji_row")
+                .child("ok_kanji_val")
+            assert find_shown_rect(w, ok_kj_id).is_some()
+            let saw_run = false
+            for r in w.slab.out.runs {
+                if run_text_matches(w, r, kanji) { saw_run = true; break }
+            }
+            assert saw_run
+            checked_ok = true
+        } else if !checked_miss && (item.exercise == .AudioPick || item.exercise == .KanaBuild) {
+            if !m.state.settings.kanji_after_answer {
+                apply_msg(mut m, .ToggleKanjiAfterAnswer)
+            }
+            if item.exercise == .AudioPick {
+                let wrong_idx: u64 = if item.correct_option_idx == 0 { 1 } else { 0 }
+                apply_msg(mut m, .ChooseOption { idx: wrong_idx })
+            } else {
+                let wrong_ti: u64 = for ti in 0u64..item.tiles.len() {
+                    if item.tiles[ti] != item.units[0] { break ti }
+                } else {
+                    0u64
+                }
+                apply_msg(mut m, .TapBuildTile { tile_idx: wrong_ti })
+                apply_msg(mut m, .SubmitBuild)
+            }
+            let .Some(fb) = m.feedback else { assert false; return }
+            assert !fb.correct
+            assert fb.target_kanji == kanji
+            w.pending = .Rebuild(.Msg)
+            step_frame(m, mut w, mut sh)
+            let miss_kj_id = shell_id
+                .child("session_body")
+                .child("feedback_wrap")
+                .child("miss_panel")
+                .child("miss_kanji_row")
+                .child("miss_kanji_val")
+            assert find_shown_rect(w, miss_kj_id).is_some()
+            let saw_run = false
+            for r in w.slab.out.runs {
+                if run_text_matches(w, r, kanji) { saw_run = true; break }
+            }
+            assert saw_run
+            checked_miss = true
+        } else if !checked_off {
+            apply_msg(mut m, .ToggleKanjiAfterAnswer)
+            assert !m.state.settings.kanji_after_answer
+            if item.exercise == .AudioPick {
+                apply_msg(mut m, .ChooseOption { idx: item.correct_option_idx })
+            } else if item.exercise == .SpeakCheck {
+                apply_msg(mut m, .RevealSpeak)
+                apply_msg(mut m, .SelfGrade { rating: .Good })
+            } else {
+                let used: Vec<u64> = []
+                for u in item.units {
+                    for ti in 0u64..item.tiles.len() {
+                        if !used.contains(ti) && item.tiles[ti] == u {
+                            used.push(ti)
+                            apply_msg(mut m, .TapBuildTile { tile_idx: ti })
+                            break
+                        }
+                    }
+                }
+            }
+            w.pending = .Rebuild(.Msg)
+            step_frame(m, mut w, mut sh)
+            let ok_kj_id = shell_id
+                .child("session_body")
+                .child("feedback_wrap")
+                .child("ok_panel")
+                .child("ok_kanji_row")
+            assert find_shown_rect(w, ok_kj_id).is_none()
+            checked_off = true
+        }
+        apply_msg(mut m, .NextItem)
+        step_frame(m, mut w, mut sh)
+    }
+
+    assert checked_ok
+    assert checked_miss
+    assert checked_off
+
+    // Reset preserves kanji_after_answer preference
+    if !m.state.settings.kanji_after_answer {
+        apply_msg(mut m, .ToggleKanjiAfterAnswer)
+    }
+    assert m.state.settings.kanji_after_answer
+    apply_msg(mut m, .ConfirmReset)
+    assert m.state.settings.kanji_after_answer
+}

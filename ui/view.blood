@@ -591,7 +591,7 @@ priv fn draw_home_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
             let kp_btn_txt = if s.state.settings.include_katakana { "Active" } else { "Enable" }
             draw_centered_button(mut v, "kp_toggle", kp_btn_txt, .Fixed { pt: 88.0 }, .Fixed { pt: 40.0 }, sec_btn, .ToggleKatakana)
         }
-        if v.vp().w >= 640.0 {
+        if v.vp().w >= 500.0 {
             let kbd_st = v.style(ui.Style {
                 color: .Some(p.subtle),
                 font: ui.Font.aligned(10.5, FACE_MONO, .Center),
@@ -796,7 +796,7 @@ priv fn draw_diff_word_row(
     }
 }
 
-priv fn draw_feedback_panel(fb: chiren_core.AnswerFeedback, mut v: ui.View<Msg>, p: Palette) {
+priv fn draw_feedback_panel(fb: chiren_core.AnswerFeedback, show_kanji: bool, mut v: ui.View<Msg>, p: Palette) {
     v.key(.Enter, ui.Mods {}, .NextItem)
     v.key(.Space, ui.Mods {}, .ReplayTarget)
     v.key(.Char { ch: 'r' }, ui.Mods {}, .ReplayTarget)
@@ -848,6 +848,20 @@ priv fn draw_feedback_panel(fb: chiren_core.AnswerFeedback, mut v: ui.View<Msg>,
                     draw_centered_button(mut v, "ok_replay", "▶ Hear", .Fixed { pt: 76.0 }, .Fixed { pt: 34.0 }, play_st, .ReplayTarget)
                 }
                 v.text_box("ok_pair", "${fb.target_kana}  —  ${fb.target_gloss}", .Fill, .Hug, ok_word)
+                if show_kanji && !fb.target_kanji.is_empty() {
+                    let kj_lbl = v.style(ui.Style {
+                        color: .Some(p.subtle),
+                        font: ui.Font.sized(11.0, FACE_MONO),
+                    })
+                    let kj_txt = v.style(ui.Style {
+                        color: .Some(p.ink),
+                        font: ui.Font.sized(22.0, kana_face(0)),
+                    })
+                    v.row("ok_kanji_row", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+                        v.text_box("ok_kanji_lbl", "KANJI", .Fixed { pt: 46.0 }, .Hug, kj_lbl)
+                        v.text_box("ok_kanji_val", fb.target_kanji, .Fill, .Hug, kj_txt)
+                    }
+                }
                 let due_txt = if fb.counted_as_review {
                     "NEXT REVIEW IN ${fb.next_due_days}D  ·  FSRS-6 UPDATED"
                 } else {
@@ -894,11 +908,39 @@ priv fn draw_feedback_panel(fb: chiren_core.AnswerFeedback, mut v: ui.View<Msg>,
                         draw_diff_word_row(mut v, "diff_chosen", "YOUR ANSWER", d.chosen_segments, d.chosen_gloss, .ReplayChosen, p)
                     }
                     draw_diff_word_row(mut v, "diff_target", "ANSWER", d.target_segments, d.target_gloss, .ReplayTarget, p)
+                    if show_kanji && !fb.target_kanji.is_empty() {
+                        let kj_lbl = v.style(ui.Style {
+                            color: .Some(p.subtle),
+                            font: ui.Font.sized(11.0, FACE_MONO),
+                        })
+                        let kj_txt = v.style(ui.Style {
+                            color: .Some(p.ink),
+                            font: ui.Font.sized(22.0, kana_face(0)),
+                        })
+                        v.row("miss_kanji_row", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+                            v.text_box("miss_kanji_lbl", "KANJI", .Fixed { pt: 46.0 }, .Hug, kj_lbl)
+                            v.text_box("miss_kanji_val", fb.target_kanji, .Fill, .Hug, kj_txt)
+                        }
+                    }
                 } else {
                     v.text_box("mr_fb_h", "Listen closely and compare.", .Fill, .Hug, head_st)
                     v.row("mr_fb_row", ui.Box { align: .Center, justify: .SpaceBetween }) { mut v =>
                         v.text_box("mr_fb_w", "${fb.target_kana}  —  ${fb.target_gloss}", .Fill, .Hug, ans_st)
                         draw_centered_button(mut v, "mr_fb_play", "▶ Hear", .Fixed { pt: 76.0 }, .Fixed { pt: 36.0 }, play_st, .ReplayTarget)
+                    }
+                    if show_kanji && !fb.target_kanji.is_empty() {
+                        let kj_lbl = v.style(ui.Style {
+                            color: .Some(p.subtle),
+                            font: ui.Font.sized(11.0, FACE_MONO),
+                        })
+                        let kj_txt = v.style(ui.Style {
+                            color: .Some(p.ink),
+                            font: ui.Font.sized(22.0, kana_face(0)),
+                        })
+                        v.row("miss_kanji_row", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+                            v.text_box("miss_kanji_lbl", "KANJI", .Fixed { pt: 46.0 }, .Hug, kj_lbl)
+                            v.text_box("miss_kanji_val", fb.target_kanji, .Fill, .Hug, kj_txt)
+                        }
                     }
                 }
             }
@@ -1114,7 +1156,7 @@ priv fn draw_kana_build(s: AppModel, item: chiren_core.SessionItem, mut v: ui.Vi
     }
 
     if s.feedback is .Some(fb) {
-        draw_feedback_panel(fb, mut v, p)
+        draw_feedback_panel(fb, s.state.settings.kanji_after_answer, mut v, p)
     } else {
         // Scrambled tile grid (3-4 tiles per row, 52pt touch targets, dimming used indices)
         let n_tiles = item.tiles.len()
@@ -1229,7 +1271,7 @@ priv fn draw_speak_check(s: AppModel, item: chiren_core.SessionItem, mut v: ui.V
     )
 
     if s.feedback is .Some(fb) {
-        draw_feedback_panel(fb, mut v, p)
+        draw_feedback_panel(fb, s.state.settings.kanji_after_answer, mut v, p)
     } else if !s.speak_revealed {
         v.key(.Enter, ui.Mods {}, .RevealSpeak)
         v.key(.Space, ui.Mods {}, .RevealSpeak)
@@ -1296,7 +1338,7 @@ priv fn draw_speak_check(s: AppModel, item: chiren_core.SessionItem, mut v: ui.V
                 }
             }
             v.text_box("sp_grade_q", "How did your pronunciation match?", .Fill, .Hug, prompt_st)
-            let desktop_labels = v.vp().w >= 640.0
+            let desktop_labels = v.vp().w >= 500.0
             let lbl_missed = if desktop_labels { "1 · Missed" } else { "Missed" }
             let lbl_almost = if desktop_labels { "2 · Almost" } else { "Almost" }
             let lbl_gotit = if desktop_labels { "3 · Got it" } else { "Got it" }
@@ -1373,7 +1415,7 @@ priv fn draw_session_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
                 draw_audio_pulse_stage(mut v, p, s.audio_playing, "TAP TO REPLAY  ·  PICK THE WRITTEN WORD")
                 draw_pick_options(s, item, mut v, p)
                 if s.feedback is .Some(fb) {
-                    draw_feedback_panel(fb, mut v, p)
+                    draw_feedback_panel(fb, s.state.settings.kanji_after_answer, mut v, p)
                 }
             }
             .ReadingPick => {
@@ -1389,7 +1431,7 @@ priv fn draw_session_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
                 )
                 draw_pick_options(s, item, mut v, p)
                 if s.feedback is .Some(fb) {
-                    draw_feedback_panel(fb, mut v, p)
+                    draw_feedback_panel(fb, s.state.settings.kanji_after_answer, mut v, p)
                 }
             }
             .MeaningPick => {
@@ -1405,11 +1447,11 @@ priv fn draw_session_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
                 )
                 draw_pick_options(s, item, mut v, p)
                 if s.feedback is .Some(fb) {
-                    draw_feedback_panel(fb, mut v, p)
+                    draw_feedback_panel(fb, s.state.settings.kanji_after_answer, mut v, p)
                 }
             }
         }
-        if v.vp().w >= 640.0 {
+        if v.vp().w >= 500.0 {
             let kbd_st = v.style(ui.Style {
                 color: .Some(p.subtle),
                 font: ui.Font.aligned(10.5, FACE_MONO, .Center),
@@ -1589,6 +1631,16 @@ priv fn draw_settings_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
             ui.kit.switch(mut v, "sw_dark", "Obsidian Dark Mode", s.state.settings.dark_mode, .ToggleTheme, theme)
             ui.kit.switch(mut v, "sw_sfx", "Tactile Sound Effects", s.state.settings.sound_effects, .ToggleSoundEffects, theme)
             ui.kit.switch(mut v, "sw_quiet", "Quiet Mode (No Speaking)", s.state.settings.quiet_mode, .ToggleQuietMode, theme)
+            v.col("sw_kanji_row", ui.Box { gap: 4.0 }) { mut v =>
+                ui.kit.switch(mut v, "sw_kanji", "Kanji after answering", s.state.settings.kanji_after_answer, .ToggleKanjiAfterAnswer, theme)
+                draw_prose(
+                    mut v,
+                    "st_kanji_desc",
+                    "Show the word's kanji on answer feedback, never before you answer.",
+                    44,
+                    credit_st,
+                )
+            }
             ui.kit.switch(mut v, "sw_kata", "Katakana Seed (イカストー)", s.state.settings.include_katakana, .ToggleKatakana, theme)
         }
 

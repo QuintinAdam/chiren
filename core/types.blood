@@ -80,6 +80,7 @@ pub struct Word {
     pub units: Vec<str>
     pub mora: u64
     pub freq: u64
+    pub kanji: str = ""
 }
 
 pub struct Lexicon {
@@ -218,6 +219,7 @@ pub struct AnswerFeedback {
     pub unlocked_gain: u64
     pub target_kana: str
     pub target_gloss: str
+    pub target_kanji: str = ""
 }
 
 @derive(Eq)
@@ -298,6 +300,7 @@ pub struct Settings {
     pub audio_repeat_mode: u8 = 0
     pub quiet_mode: bool = false
     pub daily_goal: u64 = 12
+    pub kanji_after_answer: bool = false
 }
 
 @derive(Eq)

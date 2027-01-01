@@ -192,649 +192,649 @@ priv const UNITS_TSV: str = """
 """
 
 priv const HIRA_WORDS_TSV: str = """
-1	h	95	あか	red
-2	h	92	あかい	red (adjective)
-3	h	96	あし	foot; leg
-4	h	98	あした	tomorrow
-5	h	90	あい	love
-6	h	88	あたたかい	warm
-7	h	84	いか	squid
-8	h	88	いし	stone
-9	h	80	いた	board; plank
-10	h	91	いたい	painful
-11	h	85	かい	shellfish
-12	h	82	かし	sweets; pastry
-13	h	89	かた	shoulder; form
-14	h	86	かたい	hard; stiff
-15	h	72	かかし	scarecrow
-16	h	85	しか	deer
-17	h	94	した	under; below; tongue
-18	h	88	しあい	match; game
-19	h	78	しかい	view; dentist
-20	h	78	たか	hawk
-21	h	96	たかい	tall; expensive
-22	h	84	たしか	certain; sure
-23	h	62	たいか	great fire; expert
-24	h	80	くし	comb; skewer
-25	h	45	くた	worn out
-26	h	68	くい	stake; regret
-27	h	95	かく	to write
-28	h	95	きく	to listen
-29	h	82	たく	to cook rice
-30	h	76	しく	to spread out
-31	h	98	いく	to go
-32	h	92	あく	to open
-33	h	82	くさい	smelly
-34	h	99	いま	now
-35	h	90	しま	island
-36	h	75	かま	kettle; sickle
-37	h	85	たま	ball; sphere
-38	h	92	あまい	sweet
-39	h	96	また	again
-40	h	95	まち	town
-41	h	80	まく	to roll; to sow
-42	h	65	ましい	better
-43	h	84	まいかい	every time
-44	h	76	まし	better; preferable
-45	h	88	くま	bear
-46	h	97	うみ	sea; ocean
-47	h	88	うし	cow
-48	h	94	うた	song
-49	h	91	うまい	delicious; skilled
-50	h	80	うく	to float
-51	h	96	かう	to buy
-52	h	96	あう	to meet
-53	h	97	いう	to say
-54	h	82	くう	to eat (casual)
-55	h	94	きた	north
-56	h	80	きし	shore; bank
-57	h	89	きかい	machine; opportunity
-58	h	93	あき	autumn
-59	h	89	いき	breath
-60	h	86	かき	persimmon; oyster
-61	h	75	くき	stem; stalk
-62	h	78	まき	firewood; roll
-63	h	84	たき	waterfall
-64	h	97	なか	inside; middle
-65	h	88	なし	pear; none
-66	h	95	なつ	summer
-67	h	95	ない	not exist
-68	h	90	なく	to cry
-69	h	87	なま	raw; fresh
-70	h	88	かな	kana script
-71	h	95	さかな	fish
-72	h	86	あな	hole
-73	h	84	たな	shelf
-74	h	68	いな	no; mullet
-75	h	98	ここ	here
-76	h	90	こい	carp; love; thick
-77	h	80	こま	spinning top; frame
-78	h	92	こたえ	answer
-79	h	75	こく	rich flavor; country
-80	h	85	こし	waist; lower back
-81	h	88	たこ	octopus; kite
-82	h	88	きのこ	mushroom
-83	h	72	いこい	rest; relaxation
-84	h	88	さか	slope; hill
-85	h	92	さき	ahead; tip
-86	h	87	さく	to bloom
-87	h	90	さけ	salmon; sake
-88	h	97	あさ	morning
-89	h	93	かさ	umbrella
-90	h	90	くさ	grass
-91	h	86	まさか	no way; surely not
-92	h	97	のむ	to drink
-93	h	94	のる	to ride
-94	h	86	のこす	to leave behind
-95	h	70	のき	eaves
-96	h	90	いのち	life
-97	h	96	たのしい	fun; enjoyable
-98	h	96	あの	that (over there)
-99	h	98	この	this
-100	h	97	もの	thing
-101	h	88	のこる	to remain
-102	h	98	ある	to exist (inanimate)
-103	h	98	いる	to exist (animate)
-104	h	98	くる	to come
-105	h	95	きる	to cut; to wear
-106	h	96	しる	to know
-107	h	97	なる	to become
-108	h	76	かる	to mow; to trim
-109	h	74	たる	barrel; enough
-110	h	89	さる	monkey
-111	h	88	まるい	round
-112	h	92	あかるい	bright
-113	h	82	るす	absence from home
-114	h	74	るい	kind; type; base
-115	h	86	かん	can; intuition
-116	h	96	さん	three; Mr./Ms.
-117	h	82	しん	core; new
-118	h	80	たんい	unit; credit
-119	h	90	あんしん	relief; peace of mind
-120	h	94	かんたん	simple; easy
-121	h	90	きん	gold; Friday
-122	h	70	いんき	gloomy
-123	h	72	しんかん	new book; quiet
-124	h	94	なん	what
-125	h	93	こんな	this kind of
-126	h	90	あんな	that kind of
-127	h	97	みんな	everyone
-128	h	99	みず	water
-129	h	96	みち	road; path
-130	h	94	みみ	ear
-131	h	92	みなみ	south
-132	h	91	みかん	mandarin orange
-133	h	99	みる	to see; to watch
-134	h	95	かみ	paper; hair
-135	h	91	きみ	you (familiar)
-136	h	89	なみ	wave
-137	h	97	すし	sushi
-138	h	98	すき	liked; favorite
-139	h	96	すこし	a little
-140	h	88	すな	sand
-141	h	93	すむ	to live; to finish
-142	h	92	すいか	watermelon
-143	h	94	いす	chair
-144	h	90	かす	to lend
-145	h	86	たす	to add
-146	h	87	なす	eggplant
-147	h	80	ます	to increase
-148	h	95	とり	bird
-149	h	97	とき	time; when
-150	h	96	とる	to take
-151	h	93	とまる	to stop
-152	h	95	とけい	clock; watch
-153	h	86	いと	thread
-154	h	98	こと	thing; matter
-155	h	80	さと	village; hometown
-156	h	97	あと	after; later
-157	h	95	おと	sound
-158	h	99	ひと	person
-159	h	96	そと	outside
-160	h	86	おか	hill
-161	h	95	おきる	to wake up
-162	h	93	おく	to put; interior
-163	h	90	おす	to push
-164	h	95	おとな	adult
-165	h	94	おなか	stomach
-166	h	92	おかし	snacks; sweets
-167	h	98	おおきい	big; large
-168	h	96	かお	face
-169	h	93	しお	salt
-170	h	95	あお	blue
-171	h	94	あおい	blue (adjective)
-172	h	95	ちかい	near; close
-173	h	97	ちいさい	small; little
-174	h	94	ちから	power; strength
-175	h	93	ちず	map
-176	h	97	いち	one; position
-177	h	96	うち	home; inside
-178	h	96	くち	mouth
-179	h	86	かち	victory; value
-180	h	84	てき	enemy; opponent
-181	h	89	てら	temple
-182	h	94	てがみ	letter
-183	h	97	てんき	weather
-184	h	88	てん	point; dot; sky
-185	h	84	たて	vertical; shield
-186	h	88	おてあらい	restroom
-187	h	85	きて	come (te-form)
-188	h	85	みて	look (te-form)
-189	h	90	すてる	to throw away
-190	h	96	にく	meat
-191	h	94	にし	west
-192	h	92	にわ	garden; yard
-193	h	86	にる	to resemble; to boil
-194	h	91	にんき	popularity
-195	h	93	あに	older brother
-196	h	96	くに	country
-197	h	98	なに	what
-198	h	88	おに	ogre; demon
-199	h	84	うに	sea urchin
-200	h	90	かに	crab
-201	h	98	はな	flower; nose
-202	h	95	はし	bridge; chopsticks
-203	h	94	はこ	box
-204	h	96	はる	spring (season)
-205	h	94	はやく	quickly; early
-206	h	86	はたけ	field; farm
-207	h	95	はは	mother
-208	h	92	おはなし	story; talk
-209	h	98	ごはん	cooked rice; meal
-210	h	91	らく	comfortable; easy
-211	h	92	らいねん	next year
-212	h	76	らん	orchid; column
-213	h	93	からい	spicy
-214	h	96	そら	sky
-215	h	90	とら	tiger
-216	h	97	さくら	cherry blossom
-217	h	93	いくら	how much; salmon roe
-218	h	92	ならう	to learn
-219	h	92	はらう	to pay
-220	h	86	りす	squirrel
-221	h	88	りかい	understanding
-222	h	97	りんご	apple
-223	h	82	りく	land; shore
-224	h	85	きり	fog; mist
-225	h	86	あり	ant
-226	h	95	くすり	medicine
-227	h	94	ひかり	light
-228	h	94	まつり	festival
-229	h	93	もり	forest
-230	h	92	おりる	to get off; descend
-231	h	97	つき	moon; month
-232	h	88	つち	soil; earth
-233	h	85	つる	crane; to fish
-234	h	94	つくえ	desk
-235	h	94	つよい	strong
-236	h	96	くつ	shoes
-237	h	94	たつ	to stand
-238	h	94	まつ	to wait; pine tree
-239	h	96	いつ	when
-240	h	96	あつい	hot; thick
-241	h	91	もも	peach
-242	h	92	もち	mochi rice cake
-243	h	95	もつ	to hold; to have
-244	h	92	くも	cloud; spider
-245	h	88	いも	potato
-246	h	86	かも	duck; maybe
-247	h	98	ともだち	friend
-248	h	93	きもの	kimono
-249	h	96	そこ	there
-250	h	88	そふ	grandfather
-251	h	88	そだつ	to grow up
-252	h	93	うそ	lie; falsehood
-253	h	93	みそ	miso paste
-254	h	94	おそい	late; slow
-255	h	90	ほそい	thin; slender
-256	h	98	えき	train station
-257	h	87	えだ	branch
-258	h	93	えがお	smiling face
-259	h	96	えん	yen; circle
-260	h	92	えらぶ	to choose
-261	h	98	いえ	house; home
-262	h	98	まえ	front; before
-263	h	98	うえ	up; above
-264	h	96	こえ	voice
-265	h	96	かえる	frog; to return
-266	h	93	けさ	this morning
-267	h	87	けむり	smoke
-268	h	92	けす	to erase; turn off
-269	h	89	けんか	quarrel; fight
-270	h	90	いけ	pond
-271	h	90	たけ	bamboo
-272	h	94	あける	to open
-273	h	95	ひる	noon; daytime
-274	h	91	ひくい	low
-275	h	93	ひろい	wide; spacious
-276	h	91	ひま	free time
-277	h	90	ひみつ	secret
-278	h	88	あさひ	morning sun
-279	h	65	たいひ	contrast
-280	h	96	せかい	world
-281	h	91	せまい	narrow; cramped
-282	h	91	せなか	back (body)
-283	h	99	せんせい	teacher
-284	h	90	せき	seat; cough
-285	h	90	あせ	sweat
-286	h	96	みせ	shop; store
-287	h	96	かぜ	wind; cold
-288	h	93	むし	insect; bug
-289	h	90	むら	village
-290	h	89	むね	chest; heart
-291	h	93	むり	impossible
-292	h	92	むかし	long ago
-293	h	98	よむ	to read
-294	h	96	やすむ	to rest
-295	h	96	さむい	cold (weather)
-296	h	85	めし	meal; rice
-297	h	95	めがね	eyeglasses
-298	h	78	めだか	killifish
-299	h	88	めん	noodles; mask; surface
-300	h	98	あめ	rain; candy
-301	h	90	かめ	turtle
-302	h	88	さめ	shark
-303	h	93	こめ	uncooked rice
-304	h	90	うめ	plum
-305	h	98	なまえ	name
-306	h	95	ゆめ	dream
-307	h	97	よる	night
-308	h	93	よこ	side; horizontal
-309	h	91	よわい	weak
-310	h	92	よやく	reservation
-311	h	96	はやい	fast; early
-312	h	86	ひよこ	chick
-313	h	90	かよう	to commute
-314	h	98	やま	mountain
-315	h	95	やすい	cheap; easy
-316	h	96	やさい	vegetable
-317	h	89	やね	roof
-318	h	91	やく	to bake; to grill
-319	h	97	へや	room
-320	h	92	おや	parent
-321	h	92	れきし	history
-322	h	90	れい	example; zero; bow
-323	h	87	れつ	line; queue
-324	h	95	れんしゅう	practice
-325	h	95	かれ	he; boyfriend
-326	h	98	これ	this
-327	h	98	それ	that
-328	h	96	あれ	that over there
-329	h	93	はれ	sunny weather
-330	h	97	きれい	pretty; clean
-331	h	96	うれしい	happy; glad
-332	h	99	わたし	I; me
-333	h	94	わかい	young
-334	h	98	わかる	to understand
-335	h	96	わすれる	to forget
-336	h	95	わらう	to laugh; smile
-337	h	95	かわ	river; leather
-338	h	84	さわぐ	to make noise
-339	h	97	でんわ	telephone
-340	h	96	ほし	star
-341	h	99	ほん	book
-342	h	90	ほね	bone
-343	h	95	ほしい	wanted; desire
-344	h	94	ほか	other; else
-345	h	91	えほん	picture book
-346	h	99	にほん	Japan
-347	h	95	ろく	six
-348	h	89	ろうか	hallway; corridor
-349	h	80	ろば	donkey
-350	h	97	いろ	color
-351	h	95	しろ	white; castle
-352	h	95	くろ	black
-353	h	95	しろい	white (adjective)
-354	h	94	くろい	black (adjective)
-355	h	95	うしろ	behind; back
-356	h	96	ところ	place
-357	h	96	こころ	heart; mind
-358	h	99	ねこ	cat
-359	h	97	ねる	to sleep
-360	h	92	ねつ	fever; heat
-361	h	94	ねむい	sleepy
-362	h	93	ねだん	price
-363	h	84	いね	rice plant
-364	h	94	ふね	ship; boat
-365	h	96	ふゆ	winter
-366	h	95	ふく	clothes; to blow
-367	h	95	ふるい	old (things)
-368	h	92	ふかい	deep
-369	h	96	ふたり	two people
-370	h	94	ふつう	normal; ordinary
-371	h	94	とうふ	tofu
-372	h	91	へた	unskilled
-373	h	89	へび	snake
-374	h	92	へん	strange; area
-375	h	88	へる	to decrease
-376	h	92	へいわ	peace
-377	h	82	おへそ	navel
-378	h	97	ゆき	snow
-379	h	94	ゆび	finger
-380	h	90	ゆか	floor
-381	h	96	ゆっくり	slowly
-382	h	86	まゆ	eyebrow; cocoon
-383	h	93	おゆ	hot water
-384	h	95	ゆうめい	famous
-385	h	86	ぬの	cloth; fabric
-386	h	85	ぬるい	lukewarm
-387	h	90	ぬぐ	to take off (clothes)
-388	h	85	ぬすむ	to steal
-389	h	89	ぬれる	to get wet
-390	h	99	いぬ	dog
-391	h	86	きぬ	silk
-392	h	88	しぬ	to die
-393	h	89	たぬき	raccoon dog
-394	h	97	がくせい	student
-395	h	99	がっこう	school
-396	h	94	がいこく	foreign country
-397	h	90	がまん	patience; endurance
-398	h	96	ながい	long
-399	h	96	みぎ	right
-400	h	95	ぎんこう	bank
-401	h	86	ぎもん	question; doubt
-402	h	95	ぎゅうにゅう	milk
-403	h	89	ぎん	silver
-404	h	95	かぎ	key
-405	h	90	ねぎ	green onion
-406	h	93	うさぎ	rabbit
-407	h	88	ぐあい	condition; health
-408	h	80	ぐん	army; group
-409	h	82	ぐち	complaint
-410	h	88	ぐうぜん	coincidence
-411	h	97	すぐ	immediately; soon
-412	h	85	ふぐ	pufferfish
-413	h	94	およぐ	to swim
-414	h	98	げんき	energetic; healthy
-415	h	93	げつよう	Monday
-416	h	88	げいじゅつ	art
-417	h	91	げんかん	entryway
-418	h	91	かげ	shadow; shade
-419	h	89	ひげ	beard; mustache
-420	h	92	にげる	to run away
-421	h	96	あげる	to give; to raise
-422	h	95	ごご	afternoon
-423	h	94	ごぜん	morning; AM
-424	h	94	ごみ	trash; garbage
-425	h	97	たまご	egg
-426	h	95	いちご	strawberry
-427	h	99	にほんご	Japanese language
-428	h	95	ざっし	magazine
-429	h	94	ざんねん	regrettable; too bad
-430	h	90	ざいりょう	ingredients; material
-431	h	85	ざぶとん	floor cushion
-432	h	89	かざる	to decorate
-433	h	91	ひざ	knee
-434	h	93	ぎょうざ	gyoza dumpling
-435	h	99	じかん	time
-436	h	95	じしょ	dictionary
-437	h	96	じぶん	oneself
-438	h	93	じしん	earthquake; confidence
-439	h	94	あじ	taste; flavor
-440	h	92	かじ	fire; housework
-441	h	93	もじ	character; letter
-442	h	91	さんじ	three o'clock
-443	h	86	ずかん	picture encyclopedia
-444	h	95	ずっと	the whole time; much
-445	h	88	ずいぶん	considerably
-446	h	93	すずしい	cool (weather)
-447	h	95	しずか	quiet; peaceful
-448	h	90	ねずみ	mouse; rat
-449	h	96	ぜんぶ	all; everything
-450	h	95	ぜんぜん	not at all
-451	h	94	ぜったい	absolutely
-452	h	96	なぜ	why
-453	h	90	まぜる	to mix
-454	h	92	ぞう	elephant
-455	h	84	ぞうきん	cleaning rag
-456	h	76	ぞんじる	to know (humble)
-457	h	98	かぞく	family
-458	h	91	かぞえる	to count
-459	h	87	のぞく	to peek; exclude
-460	h	97	だいがく	university
-461	h	95	だいじ	important
-462	h	98	だれ	who
-463	h	95	だす	to take out; submit
-464	h	95	だめ	no good
-465	h	97	からだ	body
-466	h	95	くだもの	fruit
-467	h	84	ちぢむ	to shrink
-468	h	84	はなぢ	nosebleed
-469	h	94	つづく	to continue
-470	h	93	つづける	to keep doing
-471	h	92	かたづける	to tidy up
-472	h	98	でんしゃ	train
-473	h	96	でんき	electricity; light
-474	h	97	でる	to exit; appear
-475	h	95	でぐち	exit
-476	h	92	うで	arm
-477	h	87	ふで	writing brush
-478	h	86	そで	sleeve
-479	h	98	どこ	where
-480	h	96	どうぶつ	animal
-481	h	93	どよう	Saturday
-482	h	88	どろ	mud
-483	h	96	まど	window
-484	h	91	かど	corner
-485	h	99	こども	child
-486	h	96	みどり	green
-487	h	96	ばしょ	place; location
-488	h	95	ばんごう	number
-489	h	88	ばい	double; times
-490	h	85	ばか	foolish
-491	h	92	ばん	evening; turn
-492	h	96	かばん	bag
-493	h	97	ことば	word; language
-494	h	94	そば	soba noodles; beside
-495	h	88	とばす	to fly; skip
-496	h	96	びょういん	hospital
-497	h	91	びん	bottle
-498	h	85	びじん	beautiful person
-499	h	88	びみょう	subtle; delicate
-500	h	93	えび	shrimp
-501	h	93	くび	neck
-502	h	89	かびん	flower vase
-503	h	92	ぶた	pig
-504	h	93	ぶどう	grape
-505	h	94	ぶんか	culture
-506	h	90	ぶぶん	part; section
-507	h	96	あぶない	dangerous
-508	h	96	あそぶ	to play
-509	h	93	とぶ	to fly; jump
-510	h	98	べんきょう	study
-511	h	96	べんり	convenient
-512	h	95	べんとう	bento lunchbox
-513	h	93	べつ	separate; another
-514	h	99	たべる	to eat
-515	h	93	なべ	pot; hotpot
-516	h	94	かべ	wall
-517	h	92	くらべる	to compare
-518	h	95	ぼうし	hat; cap
-519	h	96	ぼく	I (masculine)
-520	h	86	ぼんさい	bonsai
-521	h	89	ぼたん	button; peony
-522	h	93	のぼる	to climb
-523	h	96	おぼえる	to remember
-524	h	88	とんぼ	dragonfly
-525	h	85	ぱん	bread (hiragana)
-526	h	86	ぱちぱち	crackling; clapping
-527	h	88	ぱっと	suddenly; in a flash
-528	h	85	ぱらぱら	pattering; sparse
-529	h	96	いっぱい	full; a lot
-530	h	95	しんぱい	worry; concern
-531	h	94	しっぱい	failure; mistake
-532	h	90	ぴかぴか	sparkling; shiny
-533	h	93	ぴったり	exact; snug fit
-534	h	82	ぴょんぴょん	hopping
-535	h	95	えんぴつ	pencil
-536	h	82	ぷかぷか	floating lightly
-537	h	82	ぷんぷん	fuming; strong scent
-538	h	95	きっぷ	ticket
-539	h	95	てんぷら	tempura
-540	h	90	ぺこぺこ	starving; bowing
-541	h	91	ぺらぺら	fluent; thin paper
-542	h	89	ほっぺ	cheek
-543	h	89	ぽかぽか	warm and cozy
-544	h	84	ぽつぽつ	drop by drop
-545	h	84	ぽんと	with a pat/pop
-546	h	96	さんぽ	stroll; walk
-547	h	89	たんぽぽ	dandelion
-548	h	91	しっぽ	tail
-549	h	96	きって	postage stamp
-550	h	98	もっと	more
-551	h	95	きっと	surely
-552	h	98	ちょっと	a little
-553	h	97	いっしょ	together
-554	h	94	けっこん	marriage
-555	h	93	みっか	third day; 3 days
-556	h	93	よっか	fourth day; 4 days
-557	h	91	さっか	author; writer
-558	h	91	おっと	husband
-559	h	86	かっぱ	kappa; raincoat
-560	h	94	きゃく	guest; customer
-561	h	93	きゅう	nine; urgent
-562	h	92	きゅうり	cucumber
-563	h	99	きょう	today
-564	h	95	きょうしつ	classroom
-565	h	96	きょねん	last year
-566	h	98	しゃしん	photograph
-567	h	94	しゃかい	society
-568	h	96	しゅみ	hobby
-569	h	96	しゅくだい	homework
-570	h	95	しょうゆ	soy sauce
-571	h	93	しょうらい	future
-572	h	98	おちゃ	tea
-573	h	94	ちゃいろ	brown
-574	h	94	ちゅうい	caution; attention
-575	h	93	ちゅうごく	China
-576	h	95	ちょうど	just; exactly
-577	h	90	ちょうちょ	butterfly
-578	h	82	にゃんこ	kitty
-579	h	91	にゅうがく	school entrance
-580	h	80	にょうぼう	wife (colloquial)
-581	h	97	ひゃく	hundred
-582	h	88	ひょう	chart; leopard; hail
-583	h	90	ひょうげん	expression
-584	h	84	みゃく	pulse
-585	h	91	みょうじ	surname
-586	h	83	りゃく	abbreviation
-587	h	89	りゅう	dragon; style
-588	h	92	りゅうがく	study abroad
-589	h	97	りょこう	travel; trip
-590	h	98	りょうり	cooking; cuisine
-591	h	92	ぎゃく	opposite; reverse
-592	h	95	ぎゅうにく	beef
-593	h	91	きんぎょ	goldfish
-594	h	92	じゃま	hindrance; in the way
-595	h	95	じゃあ	well then
-596	h	96	じゅう	ten; gun
-597	h	94	じゅうしょ	address
-598	h	95	じゅぎょう	class; lesson
-599	h	96	じょうず	skillful; good at
-600	h	93	じょうぶ	sturdy; healthy
-601	h	91	さんびゃく	three hundred
-602	h	96	びょうき	illness; sick
-603	h	89	ろっぴゃく	six hundred
-604	h	93	はっぴょう	presentation; announcement
-605	h	94	おばさん	aunt
-606	h	95	おばあさん	grandmother
-607	h	94	おじさん	uncle
-608	h	95	おじいさん	grandfather
-609	h	98	おかあさん	mother
-610	h	98	おとうさん	father
-611	h	96	おにいさん	older brother
-612	h	96	おねえさん	older sister
-613	h	94	ゆうき	courage
-614	h	95	くうき	air; atmosphere
-615	h	94	とおり	street; way
-616	h	98	えいが	movie
-617	h	98	えいご	English
-618	h	95	せいかつ	daily life
-619	h	92	せいと	pupil; student
-620	h	96	こうえん	park
-621	h	96	こうこう	high school
-622	h	94	こうちゃ	black tea
-623	h	75	るび	ruby (furigana)
-624	h	92	しゃちょう	company president
-625	h	93	しゅっぱつ	departure
-626	h	94	しょくどう	dining hall; cafeteria
-627	h	91	ちょうし	condition; tone
-628	h	91	ちゅうしゃ	parking; injection
-629	h	84	きゃくせき	guest seat
-630	h	90	きゅうこう	express train
-631	h	93	じゃがいも	potato
-632	h	91	じょし	woman; particle
-633	h	90	じゅうどう	judo
-634	h	94	りょうしん	parents
-635	h	89	りゅうこう	trend; fashion
-636	h	85	ぴんぽん	ping-pong; chime
-637	h	82	ぷちぷち	popping; bubble wrap
-638	h	82	ぺたんこ	flat; squashed
-639	h	84	びょうしつ	hospital room
-640	h	86	ひょうし	book cover; rhythm
-641	h	93	ぎゅうどん	beef bowl
-642	h	89	ぎょうれつ	queue; line
-643	h	88	ぎょうじ	event; ceremony
+1	h	95	あか	red	赤
+2	h	92	あかい	red (adjective)	赤い
+3	h	96	あし	foot; leg	足
+4	h	98	あした	tomorrow	明日
+5	h	90	あい	love	愛
+6	h	88	あたたかい	warm	暖かい
+7	h	84	いか	squid	
+8	h	88	いし	stone	石
+9	h	80	いた	board; plank	板
+10	h	91	いたい	painful	痛い
+11	h	85	かい	shellfish	貝
+12	h	82	かし	sweets; pastry	菓子
+13	h	89	かた	shoulder; form	肩 / 形
+14	h	86	かたい	hard; stiff	硬い / 固い
+15	h	72	かかし	scarecrow	
+16	h	85	しか	deer	鹿
+17	h	94	した	under; below; tongue	下 / 舌
+18	h	88	しあい	match; game	試合
+19	h	78	しかい	view; dentist	視界 / 歯科医
+20	h	78	たか	hawk	鷹
+21	h	96	たかい	tall; expensive	高い
+22	h	84	たしか	certain; sure	確か
+23	h	62	たいか	great fire; expert	大火 / 大家
+24	h	80	くし	comb; skewer	
+25	h	45	くた	worn out	
+26	h	68	くい	stake; regret	杭 / 悔い
+27	h	95	かく	to write	書く
+28	h	95	きく	to listen	聞く
+29	h	82	たく	to cook rice	炊く
+30	h	76	しく	to spread out	敷く
+31	h	98	いく	to go	行く
+32	h	92	あく	to open	開く
+33	h	82	くさい	smelly	臭い
+34	h	99	いま	now	今
+35	h	90	しま	island	島
+36	h	75	かま	kettle; sickle	釜 / 鎌
+37	h	85	たま	ball; sphere	玉 / 球
+38	h	92	あまい	sweet	甘い
+39	h	96	また	again	
+40	h	95	まち	town	町
+41	h	80	まく	to roll; to sow	巻く / 蒔く
+42	h	65	ましい	better	
+43	h	84	まいかい	every time	毎回
+44	h	76	まし	better; preferable	
+45	h	88	くま	bear	熊
+46	h	97	うみ	sea; ocean	海
+47	h	88	うし	cow	牛
+48	h	94	うた	song	歌
+49	h	91	うまい	delicious; skilled	
+50	h	80	うく	to float	浮く
+51	h	96	かう	to buy	買う
+52	h	96	あう	to meet	会う
+53	h	97	いう	to say	言う
+54	h	82	くう	to eat (casual)	食う
+55	h	94	きた	north	北
+56	h	80	きし	shore; bank	岸
+57	h	89	きかい	machine; opportunity	機械 / 機会
+58	h	93	あき	autumn	秋
+59	h	89	いき	breath	息
+60	h	86	かき	persimmon; oyster	
+61	h	75	くき	stem; stalk	茎
+62	h	78	まき	firewood; roll	薪 / 巻き
+63	h	84	たき	waterfall	滝
+64	h	97	なか	inside; middle	中
+65	h	88	なし	pear; none	
+66	h	95	なつ	summer	夏
+67	h	95	ない	not exist	
+68	h	90	なく	to cry	泣く
+69	h	87	なま	raw; fresh	生
+70	h	88	かな	kana script	仮名
+71	h	95	さかな	fish	魚
+72	h	86	あな	hole	穴
+73	h	84	たな	shelf	棚
+74	h	68	いな	no; mullet	
+75	h	98	ここ	here	
+76	h	90	こい	carp; love; thick	鯉 / 恋 / 濃い
+77	h	80	こま	spinning top; frame	
+78	h	92	こたえ	answer	答え
+79	h	75	こく	rich flavor; country	
+80	h	85	こし	waist; lower back	腰
+81	h	88	たこ	octopus; kite	
+82	h	88	きのこ	mushroom	
+83	h	72	いこい	rest; relaxation	憩い
+84	h	88	さか	slope; hill	坂
+85	h	92	さき	ahead; tip	先
+86	h	87	さく	to bloom	咲く
+87	h	90	さけ	salmon; sake	鮭 / 酒
+88	h	97	あさ	morning	朝
+89	h	93	かさ	umbrella	傘
+90	h	90	くさ	grass	草
+91	h	86	まさか	no way; surely not	
+92	h	97	のむ	to drink	飲む
+93	h	94	のる	to ride	乗る
+94	h	86	のこす	to leave behind	残す
+95	h	70	のき	eaves	軒
+96	h	90	いのち	life	命
+97	h	96	たのしい	fun; enjoyable	楽しい
+98	h	96	あの	that (over there)	
+99	h	98	この	this	
+100	h	97	もの	thing	
+101	h	88	のこる	to remain	残る
+102	h	98	ある	to exist (inanimate)	
+103	h	98	いる	to exist (animate)	
+104	h	98	くる	to come	来る
+105	h	95	きる	to cut; to wear	切る / 着る
+106	h	96	しる	to know	知る
+107	h	97	なる	to become	
+108	h	76	かる	to mow; to trim	刈る
+109	h	74	たる	barrel; enough	樽 / 足る
+110	h	89	さる	monkey	猿
+111	h	88	まるい	round	丸い
+112	h	92	あかるい	bright	明るい
+113	h	82	るす	absence from home	留守
+114	h	74	るい	kind; type; base	類 / 塁
+115	h	86	かん	can; intuition	缶 / 勘
+116	h	96	さん	three; Mr./Ms.	
+117	h	82	しん	core; new	芯 / 新
+118	h	80	たんい	unit; credit	単位
+119	h	90	あんしん	relief; peace of mind	安心
+120	h	94	かんたん	simple; easy	簡単
+121	h	90	きん	gold; Friday	金
+122	h	70	いんき	gloomy	陰気
+123	h	72	しんかん	new book; quiet	
+124	h	94	なん	what	何
+125	h	93	こんな	this kind of	
+126	h	90	あんな	that kind of	
+127	h	97	みんな	everyone	
+128	h	99	みず	water	水
+129	h	96	みち	road; path	道
+130	h	94	みみ	ear	耳
+131	h	92	みなみ	south	南
+132	h	91	みかん	mandarin orange	
+133	h	99	みる	to see; to watch	見る
+134	h	95	かみ	paper; hair	紙 / 髪
+135	h	91	きみ	you (familiar)	君
+136	h	89	なみ	wave	波
+137	h	97	すし	sushi	寿司
+138	h	98	すき	liked; favorite	好き
+139	h	96	すこし	a little	少し
+140	h	88	すな	sand	砂
+141	h	93	すむ	to live; to finish	住む / 済む
+142	h	92	すいか	watermelon	
+143	h	94	いす	chair	
+144	h	90	かす	to lend	貸す
+145	h	86	たす	to add	足す
+146	h	87	なす	eggplant	
+147	h	80	ます	to increase	増す
+148	h	95	とり	bird	鳥
+149	h	97	とき	time; when	時
+150	h	96	とる	to take	取る
+151	h	93	とまる	to stop	止まる
+152	h	95	とけい	clock; watch	時計
+153	h	86	いと	thread	糸
+154	h	98	こと	thing; matter	
+155	h	80	さと	village; hometown	里
+156	h	97	あと	after; later	後
+157	h	95	おと	sound	音
+158	h	99	ひと	person	人
+159	h	96	そと	outside	外
+160	h	86	おか	hill	丘
+161	h	95	おきる	to wake up	起きる
+162	h	93	おく	to put; interior	置く / 奥
+163	h	90	おす	to push	押す
+164	h	95	おとな	adult	大人
+165	h	94	おなか	stomach	お腹
+166	h	92	おかし	snacks; sweets	お菓子
+167	h	98	おおきい	big; large	大きい
+168	h	96	かお	face	顔
+169	h	93	しお	salt	塩
+170	h	95	あお	blue	青
+171	h	94	あおい	blue (adjective)	青い
+172	h	95	ちかい	near; close	近い
+173	h	97	ちいさい	small; little	小さい
+174	h	94	ちから	power; strength	力
+175	h	93	ちず	map	地図
+176	h	97	いち	one; position	一 / 位置
+177	h	96	うち	home; inside	家 / 内
+178	h	96	くち	mouth	口
+179	h	86	かち	victory; value	勝ち / 価値
+180	h	84	てき	enemy; opponent	敵
+181	h	89	てら	temple	寺
+182	h	94	てがみ	letter	手紙
+183	h	97	てんき	weather	天気
+184	h	88	てん	point; dot; sky	点 / 天
+185	h	84	たて	vertical; shield	縦 / 盾
+186	h	88	おてあらい	restroom	お手洗い
+187	h	85	きて	come (te-form)	来て
+188	h	85	みて	look (te-form)	見て
+189	h	90	すてる	to throw away	捨てる
+190	h	96	にく	meat	肉
+191	h	94	にし	west	西
+192	h	92	にわ	garden; yard	庭
+193	h	86	にる	to resemble; to boil	似る / 煮る
+194	h	91	にんき	popularity	人気
+195	h	93	あに	older brother	兄
+196	h	96	くに	country	国
+197	h	98	なに	what	何
+198	h	88	おに	ogre; demon	鬼
+199	h	84	うに	sea urchin	
+200	h	90	かに	crab	
+201	h	98	はな	flower; nose	花 / 鼻
+202	h	95	はし	bridge; chopsticks	橋 / 箸
+203	h	94	はこ	box	箱
+204	h	96	はる	spring (season)	春
+205	h	94	はやく	quickly; early	早く
+206	h	86	はたけ	field; farm	畑
+207	h	95	はは	mother	母
+208	h	92	おはなし	story; talk	お話
+209	h	98	ごはん	cooked rice; meal	ご飯
+210	h	91	らく	comfortable; easy	楽
+211	h	92	らいねん	next year	来年
+212	h	76	らん	orchid; column	蘭 / 欄
+213	h	93	からい	spicy	辛い
+214	h	96	そら	sky	空
+215	h	90	とら	tiger	虎
+216	h	97	さくら	cherry blossom	桜
+217	h	93	いくら	how much; salmon roe	
+218	h	92	ならう	to learn	習う
+219	h	92	はらう	to pay	払う
+220	h	86	りす	squirrel	
+221	h	88	りかい	understanding	理解
+222	h	97	りんご	apple	
+223	h	82	りく	land; shore	陸
+224	h	85	きり	fog; mist	霧
+225	h	86	あり	ant	
+226	h	95	くすり	medicine	薬
+227	h	94	ひかり	light	光
+228	h	94	まつり	festival	祭り
+229	h	93	もり	forest	森
+230	h	92	おりる	to get off; descend	降りる
+231	h	97	つき	moon; month	月
+232	h	88	つち	soil; earth	土
+233	h	85	つる	crane; to fish	鶴 / 釣る
+234	h	94	つくえ	desk	机
+235	h	94	つよい	strong	強い
+236	h	96	くつ	shoes	靴
+237	h	94	たつ	to stand	立つ
+238	h	94	まつ	to wait; pine tree	待つ / 松
+239	h	96	いつ	when	
+240	h	96	あつい	hot; thick	暑い / 熱い / 厚い
+241	h	91	もも	peach	桃
+242	h	92	もち	mochi rice cake	餅
+243	h	95	もつ	to hold; to have	持つ
+244	h	92	くも	cloud; spider	雲 / 蜘蛛
+245	h	88	いも	potato	芋
+246	h	86	かも	duck; maybe	
+247	h	98	ともだち	friend	友達
+248	h	93	きもの	kimono	着物
+249	h	96	そこ	there	
+250	h	88	そふ	grandfather	祖父
+251	h	88	そだつ	to grow up	育つ
+252	h	93	うそ	lie; falsehood	嘘
+253	h	93	みそ	miso paste	味噌
+254	h	94	おそい	late; slow	遅い
+255	h	90	ほそい	thin; slender	細い
+256	h	98	えき	train station	駅
+257	h	87	えだ	branch	枝
+258	h	93	えがお	smiling face	笑顔
+259	h	96	えん	yen; circle	円
+260	h	92	えらぶ	to choose	選ぶ
+261	h	98	いえ	house; home	家
+262	h	98	まえ	front; before	前
+263	h	98	うえ	up; above	上
+264	h	96	こえ	voice	声
+265	h	96	かえる	frog; to return	蛙 / 帰る
+266	h	93	けさ	this morning	今朝
+267	h	87	けむり	smoke	煙
+268	h	92	けす	to erase; turn off	消す
+269	h	89	けんか	quarrel; fight	
+270	h	90	いけ	pond	池
+271	h	90	たけ	bamboo	竹
+272	h	94	あける	to open	開ける
+273	h	95	ひる	noon; daytime	昼
+274	h	91	ひくい	low	低い
+275	h	93	ひろい	wide; spacious	広い
+276	h	91	ひま	free time	暇
+277	h	90	ひみつ	secret	秘密
+278	h	88	あさひ	morning sun	朝日
+279	h	65	たいひ	contrast	対比
+280	h	96	せかい	world	世界
+281	h	91	せまい	narrow; cramped	狭い
+282	h	91	せなか	back (body)	背中
+283	h	99	せんせい	teacher	先生
+284	h	90	せき	seat; cough	席 / 咳
+285	h	90	あせ	sweat	汗
+286	h	96	みせ	shop; store	店
+287	h	96	かぜ	wind; cold	風 / 風邪
+288	h	93	むし	insect; bug	虫
+289	h	90	むら	village	村
+290	h	89	むね	chest; heart	胸
+291	h	93	むり	impossible	無理
+292	h	92	むかし	long ago	昔
+293	h	98	よむ	to read	読む
+294	h	96	やすむ	to rest	休む
+295	h	96	さむい	cold (weather)	寒い
+296	h	85	めし	meal; rice	飯
+297	h	95	めがね	eyeglasses	眼鏡
+298	h	78	めだか	killifish	
+299	h	88	めん	noodles; mask; surface	麺 / 面
+300	h	98	あめ	rain; candy	雨 / 飴
+301	h	90	かめ	turtle	亀
+302	h	88	さめ	shark	
+303	h	93	こめ	uncooked rice	米
+304	h	90	うめ	plum	梅
+305	h	98	なまえ	name	名前
+306	h	95	ゆめ	dream	夢
+307	h	97	よる	night	夜
+308	h	93	よこ	side; horizontal	横
+309	h	91	よわい	weak	弱い
+310	h	92	よやく	reservation	予約
+311	h	96	はやい	fast; early	速い / 早い
+312	h	86	ひよこ	chick	
+313	h	90	かよう	to commute	通う
+314	h	98	やま	mountain	山
+315	h	95	やすい	cheap; easy	安い
+316	h	96	やさい	vegetable	野菜
+317	h	89	やね	roof	屋根
+318	h	91	やく	to bake; to grill	焼く
+319	h	97	へや	room	部屋
+320	h	92	おや	parent	親
+321	h	92	れきし	history	歴史
+322	h	90	れい	example; zero; bow	例 / 零 / 礼
+323	h	87	れつ	line; queue	列
+324	h	95	れんしゅう	practice	練習
+325	h	95	かれ	he; boyfriend	彼
+326	h	98	これ	this	
+327	h	98	それ	that	
+328	h	96	あれ	that over there	
+329	h	93	はれ	sunny weather	晴れ
+330	h	97	きれい	pretty; clean	
+331	h	96	うれしい	happy; glad	嬉しい
+332	h	99	わたし	I; me	私
+333	h	94	わかい	young	若い
+334	h	98	わかる	to understand	分かる
+335	h	96	わすれる	to forget	忘れる
+336	h	95	わらう	to laugh; smile	笑う
+337	h	95	かわ	river; leather	川 / 革
+338	h	84	さわぐ	to make noise	騒ぐ
+339	h	97	でんわ	telephone	電話
+340	h	96	ほし	star	星
+341	h	99	ほん	book	本
+342	h	90	ほね	bone	骨
+343	h	95	ほしい	wanted; desire	欲しい
+344	h	94	ほか	other; else	
+345	h	91	えほん	picture book	絵本
+346	h	99	にほん	Japan	日本
+347	h	95	ろく	six	六
+348	h	89	ろうか	hallway; corridor	廊下
+349	h	80	ろば	donkey	
+350	h	97	いろ	color	色
+351	h	95	しろ	white; castle	白 / 城
+352	h	95	くろ	black	黒
+353	h	95	しろい	white (adjective)	白い
+354	h	94	くろい	black (adjective)	黒い
+355	h	95	うしろ	behind; back	後ろ
+356	h	96	ところ	place	所
+357	h	96	こころ	heart; mind	心
+358	h	99	ねこ	cat	猫
+359	h	97	ねる	to sleep	寝る
+360	h	92	ねつ	fever; heat	熱
+361	h	94	ねむい	sleepy	眠い
+362	h	93	ねだん	price	値段
+363	h	84	いね	rice plant	稲
+364	h	94	ふね	ship; boat	船
+365	h	96	ふゆ	winter	冬
+366	h	95	ふく	clothes; to blow	服 / 吹く
+367	h	95	ふるい	old (things)	古い
+368	h	92	ふかい	deep	深い
+369	h	96	ふたり	two people	二人
+370	h	94	ふつう	normal; ordinary	普通
+371	h	94	とうふ	tofu	豆腐
+372	h	91	へた	unskilled	下手
+373	h	89	へび	snake	蛇
+374	h	92	へん	strange; area	変 / 辺
+375	h	88	へる	to decrease	減る
+376	h	92	へいわ	peace	平和
+377	h	82	おへそ	navel	
+378	h	97	ゆき	snow	雪
+379	h	94	ゆび	finger	指
+380	h	90	ゆか	floor	床
+381	h	96	ゆっくり	slowly	
+382	h	86	まゆ	eyebrow; cocoon	眉 / 繭
+383	h	93	おゆ	hot water	お湯
+384	h	95	ゆうめい	famous	有名
+385	h	86	ぬの	cloth; fabric	布
+386	h	85	ぬるい	lukewarm	
+387	h	90	ぬぐ	to take off (clothes)	脱ぐ
+388	h	85	ぬすむ	to steal	盗む
+389	h	89	ぬれる	to get wet	濡れる
+390	h	99	いぬ	dog	犬
+391	h	86	きぬ	silk	絹
+392	h	88	しぬ	to die	死ぬ
+393	h	89	たぬき	raccoon dog	
+394	h	97	がくせい	student	学生
+395	h	99	がっこう	school	学校
+396	h	94	がいこく	foreign country	外国
+397	h	90	がまん	patience; endurance	我慢
+398	h	96	ながい	long	長い
+399	h	96	みぎ	right	右
+400	h	95	ぎんこう	bank	銀行
+401	h	86	ぎもん	question; doubt	疑問
+402	h	95	ぎゅうにゅう	milk	牛乳
+403	h	89	ぎん	silver	銀
+404	h	95	かぎ	key	鍵
+405	h	90	ねぎ	green onion	
+406	h	93	うさぎ	rabbit	
+407	h	88	ぐあい	condition; health	具合
+408	h	80	ぐん	army; group	軍 / 群
+409	h	82	ぐち	complaint	愚痴
+410	h	88	ぐうぜん	coincidence	偶然
+411	h	97	すぐ	immediately; soon	
+412	h	85	ふぐ	pufferfish	
+413	h	94	およぐ	to swim	泳ぐ
+414	h	98	げんき	energetic; healthy	元気
+415	h	93	げつよう	Monday	月曜
+416	h	88	げいじゅつ	art	芸術
+417	h	91	げんかん	entryway	玄関
+418	h	91	かげ	shadow; shade	影
+419	h	89	ひげ	beard; mustache	
+420	h	92	にげる	to run away	逃げる
+421	h	96	あげる	to give; to raise	
+422	h	95	ごご	afternoon	午後
+423	h	94	ごぜん	morning; AM	午前
+424	h	94	ごみ	trash; garbage	
+425	h	97	たまご	egg	卵
+426	h	95	いちご	strawberry	
+427	h	99	にほんご	Japanese language	日本語
+428	h	95	ざっし	magazine	雑誌
+429	h	94	ざんねん	regrettable; too bad	残念
+430	h	90	ざいりょう	ingredients; material	材料
+431	h	85	ざぶとん	floor cushion	座布団
+432	h	89	かざる	to decorate	飾る
+433	h	91	ひざ	knee	膝
+434	h	93	ぎょうざ	gyoza dumpling	
+435	h	99	じかん	time	時間
+436	h	95	じしょ	dictionary	辞書
+437	h	96	じぶん	oneself	自分
+438	h	93	じしん	earthquake; confidence	地震 / 自信
+439	h	94	あじ	taste; flavor	味
+440	h	92	かじ	fire; housework	火事 / 家事
+441	h	93	もじ	character; letter	文字
+442	h	91	さんじ	three o'clock	三時
+443	h	86	ずかん	picture encyclopedia	図鑑
+444	h	95	ずっと	the whole time; much	
+445	h	88	ずいぶん	considerably	
+446	h	93	すずしい	cool (weather)	涼しい
+447	h	95	しずか	quiet; peaceful	静か
+448	h	90	ねずみ	mouse; rat	
+449	h	96	ぜんぶ	all; everything	全部
+450	h	95	ぜんぜん	not at all	全然
+451	h	94	ぜったい	absolutely	絶対
+452	h	96	なぜ	why	
+453	h	90	まぜる	to mix	混ぜる
+454	h	92	ぞう	elephant	象
+455	h	84	ぞうきん	cleaning rag	雑巾
+456	h	76	ぞんじる	to know (humble)	存じる
+457	h	98	かぞく	family	家族
+458	h	91	かぞえる	to count	数える
+459	h	87	のぞく	to peek; exclude	覗く / 除く
+460	h	97	だいがく	university	大学
+461	h	95	だいじ	important	大事
+462	h	98	だれ	who	誰
+463	h	95	だす	to take out; submit	出す
+464	h	95	だめ	no good	
+465	h	97	からだ	body	体
+466	h	95	くだもの	fruit	果物
+467	h	84	ちぢむ	to shrink	縮む
+468	h	84	はなぢ	nosebleed	鼻血
+469	h	94	つづく	to continue	続く
+470	h	93	つづける	to keep doing	続ける
+471	h	92	かたづける	to tidy up	片付ける
+472	h	98	でんしゃ	train	電車
+473	h	96	でんき	electricity; light	電気
+474	h	97	でる	to exit; appear	出る
+475	h	95	でぐち	exit	出口
+476	h	92	うで	arm	腕
+477	h	87	ふで	writing brush	筆
+478	h	86	そで	sleeve	袖
+479	h	98	どこ	where	
+480	h	96	どうぶつ	animal	動物
+481	h	93	どよう	Saturday	土曜
+482	h	88	どろ	mud	泥
+483	h	96	まど	window	窓
+484	h	91	かど	corner	角
+485	h	99	こども	child	子供
+486	h	96	みどり	green	緑
+487	h	96	ばしょ	place; location	場所
+488	h	95	ばんごう	number	番号
+489	h	88	ばい	double; times	倍
+490	h	85	ばか	foolish	
+491	h	92	ばん	evening; turn	晩 / 番
+492	h	96	かばん	bag	
+493	h	97	ことば	word; language	言葉
+494	h	94	そば	soba noodles; beside	
+495	h	88	とばす	to fly; skip	飛ばす
+496	h	96	びょういん	hospital	病院
+497	h	91	びん	bottle	瓶
+498	h	85	びじん	beautiful person	美人
+499	h	88	びみょう	subtle; delicate	微妙
+500	h	93	えび	shrimp	
+501	h	93	くび	neck	首
+502	h	89	かびん	flower vase	花瓶
+503	h	92	ぶた	pig	豚
+504	h	93	ぶどう	grape	
+505	h	94	ぶんか	culture	文化
+506	h	90	ぶぶん	part; section	部分
+507	h	96	あぶない	dangerous	危ない
+508	h	96	あそぶ	to play	遊ぶ
+509	h	93	とぶ	to fly; jump	飛ぶ
+510	h	98	べんきょう	study	勉強
+511	h	96	べんり	convenient	便利
+512	h	95	べんとう	bento lunchbox	弁当
+513	h	93	べつ	separate; another	別
+514	h	99	たべる	to eat	食べる
+515	h	93	なべ	pot; hotpot	鍋
+516	h	94	かべ	wall	壁
+517	h	92	くらべる	to compare	比べる
+518	h	95	ぼうし	hat; cap	帽子
+519	h	96	ぼく	I (masculine)	僕
+520	h	86	ぼんさい	bonsai	盆栽
+521	h	89	ぼたん	button; peony	
+522	h	93	のぼる	to climb	登る
+523	h	96	おぼえる	to remember	覚える
+524	h	88	とんぼ	dragonfly	
+525	h	85	ぱん	bread (hiragana)	
+526	h	86	ぱちぱち	crackling; clapping	
+527	h	88	ぱっと	suddenly; in a flash	
+528	h	85	ぱらぱら	pattering; sparse	
+529	h	96	いっぱい	full; a lot	
+530	h	95	しんぱい	worry; concern	心配
+531	h	94	しっぱい	failure; mistake	失敗
+532	h	90	ぴかぴか	sparkling; shiny	
+533	h	93	ぴったり	exact; snug fit	
+534	h	82	ぴょんぴょん	hopping	
+535	h	95	えんぴつ	pencil	鉛筆
+536	h	82	ぷかぷか	floating lightly	
+537	h	82	ぷんぷん	fuming; strong scent	
+538	h	95	きっぷ	ticket	切符
+539	h	95	てんぷら	tempura	
+540	h	90	ぺこぺこ	starving; bowing	
+541	h	91	ぺらぺら	fluent; thin paper	
+542	h	89	ほっぺ	cheek	
+543	h	89	ぽかぽか	warm and cozy	
+544	h	84	ぽつぽつ	drop by drop	
+545	h	84	ぽんと	with a pat/pop	
+546	h	96	さんぽ	stroll; walk	散歩
+547	h	89	たんぽぽ	dandelion	
+548	h	91	しっぽ	tail	
+549	h	96	きって	postage stamp	切手
+550	h	98	もっと	more	
+551	h	95	きっと	surely	
+552	h	98	ちょっと	a little	
+553	h	97	いっしょ	together	一緒
+554	h	94	けっこん	marriage	結婚
+555	h	93	みっか	third day; 3 days	三日
+556	h	93	よっか	fourth day; 4 days	四日
+557	h	91	さっか	author; writer	作家
+558	h	91	おっと	husband	夫
+559	h	86	かっぱ	kappa; raincoat	
+560	h	94	きゃく	guest; customer	客
+561	h	93	きゅう	nine; urgent	九 / 急
+562	h	92	きゅうり	cucumber	
+563	h	99	きょう	today	今日
+564	h	95	きょうしつ	classroom	教室
+565	h	96	きょねん	last year	去年
+566	h	98	しゃしん	photograph	写真
+567	h	94	しゃかい	society	社会
+568	h	96	しゅみ	hobby	趣味
+569	h	96	しゅくだい	homework	宿題
+570	h	95	しょうゆ	soy sauce	醤油
+571	h	93	しょうらい	future	将来
+572	h	98	おちゃ	tea	お茶
+573	h	94	ちゃいろ	brown	茶色
+574	h	94	ちゅうい	caution; attention	注意
+575	h	93	ちゅうごく	China	中国
+576	h	95	ちょうど	just; exactly	
+577	h	90	ちょうちょ	butterfly	
+578	h	82	にゃんこ	kitty	
+579	h	91	にゅうがく	school entrance	入学
+580	h	80	にょうぼう	wife (colloquial)	女房
+581	h	97	ひゃく	hundred	百
+582	h	88	ひょう	chart; leopard; hail	
+583	h	90	ひょうげん	expression	表現
+584	h	84	みゃく	pulse	脈
+585	h	91	みょうじ	surname	名字
+586	h	83	りゃく	abbreviation	略
+587	h	89	りゅう	dragon; style	竜 / 流
+588	h	92	りゅうがく	study abroad	留学
+589	h	97	りょこう	travel; trip	旅行
+590	h	98	りょうり	cooking; cuisine	料理
+591	h	92	ぎゃく	opposite; reverse	逆
+592	h	95	ぎゅうにく	beef	牛肉
+593	h	91	きんぎょ	goldfish	金魚
+594	h	92	じゃま	hindrance; in the way	邪魔
+595	h	95	じゃあ	well then	
+596	h	96	じゅう	ten; gun	十 / 銃
+597	h	94	じゅうしょ	address	住所
+598	h	95	じゅぎょう	class; lesson	授業
+599	h	96	じょうず	skillful; good at	上手
+600	h	93	じょうぶ	sturdy; healthy	丈夫
+601	h	91	さんびゃく	three hundred	三百
+602	h	96	びょうき	illness; sick	病気
+603	h	89	ろっぴゃく	six hundred	六百
+604	h	93	はっぴょう	presentation; announcement	発表
+605	h	94	おばさん	aunt	
+606	h	95	おばあさん	grandmother	
+607	h	94	おじさん	uncle	
+608	h	95	おじいさん	grandfather	
+609	h	98	おかあさん	mother	お母さん
+610	h	98	おとうさん	father	お父さん
+611	h	96	おにいさん	older brother	お兄さん
+612	h	96	おねえさん	older sister	お姉さん
+613	h	94	ゆうき	courage	勇気
+614	h	95	くうき	air; atmosphere	空気
+615	h	94	とおり	street; way	通り
+616	h	98	えいが	movie	映画
+617	h	98	えいご	English	英語
+618	h	95	せいかつ	daily life	生活
+619	h	92	せいと	pupil; student	生徒
+620	h	96	こうえん	park	公園
+621	h	96	こうこう	high school	高校
+622	h	94	こうちゃ	black tea	紅茶
+623	h	75	るび	ruby (furigana)	
+624	h	92	しゃちょう	company president	社長
+625	h	93	しゅっぱつ	departure	出発
+626	h	94	しょくどう	dining hall; cafeteria	食堂
+627	h	91	ちょうし	condition; tone	調子
+628	h	91	ちゅうしゃ	parking; injection	駐車 / 注射
+629	h	84	きゃくせき	guest seat	客席
+630	h	90	きゅうこう	express train	急行
+631	h	93	じゃがいも	potato	
+632	h	91	じょし	woman; particle	女子 / 助詞
+633	h	90	じゅうどう	judo	柔道
+634	h	94	りょうしん	parents	両親
+635	h	89	りゅうこう	trend; fashion	流行
+636	h	85	ぴんぽん	ping-pong; chime	
+637	h	82	ぷちぷち	popping; bubble wrap	
+638	h	82	ぺたんこ	flat; squashed	
+639	h	84	びょうしつ	hospital room	病室
+640	h	86	ひょうし	book cover; rhythm	表紙 / 拍子
+641	h	93	ぎゅうどん	beef bowl	牛丼
+642	h	89	ぎょうれつ	queue; line	行列
+643	h	88	ぎょうじ	event; ceremony	行事
 """
 
 priv const KATA_WORDS_TSV: str = """
@@ -1312,11 +1312,12 @@ priv fn parse_words_tsv(tsv: str, mut out: Vec<Word>, mut idx_map: Map<u64, u64>
         let freq = std.num.parse_u64(cols[2]) ?? 50
         let kana = cols[3].clone()
         let gloss = cols[4].clone()
+        let kanji = if cols.len() >= 6 { cols[5].trim() } else { "" }
         let units = segment_kana(kana)
         let mora = units.len()
         if id == 0 || mora < 2 { continue }
         let pos = out.len()
-        out.push(Word { id, kana, gloss, script, units, mora, freq })
+        out.push(Word { id, kana, gloss, script, units, mora, freq, kanji })
         idx_map.insert(id, pos)
     }
 }

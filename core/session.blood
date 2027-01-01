@@ -817,6 +817,7 @@ pub fn submit_answer(
             unlocked_gain: 0,
             target_kana: sym,
             target_gloss: "",
+            target_kanji: "",
         }
     }
 
@@ -831,6 +832,7 @@ pub fn submit_answer(
             unlocked_gain: 0,
             target_kana: item.kana.clone(),
             target_gloss: item.gloss.clone(),
+            target_kanji: "",
         }
     }
 
@@ -944,6 +946,7 @@ pub fn submit_answer(
         unlocked_gain,
         target_kana: word.kana.clone(),
         target_gloss: word.gloss.clone(),
+        target_kanji: word.kanji.clone(),
     }
 }
 
@@ -970,6 +973,7 @@ pub fn submit_build_answer(
             unlocked_gain: 0,
             target_kana: item.kana.clone(),
             target_gloss: item.gloss.clone(),
+            target_kanji: "",
         }
     }
 
@@ -1063,6 +1067,7 @@ pub fn submit_build_answer(
         unlocked_gain,
         target_kana: word.kana.clone(),
         target_gloss: word.gloss.clone(),
+        target_kanji: word.kanji.clone(),
     }
 }
 
