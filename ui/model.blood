@@ -47,6 +47,7 @@ pub enum Msg {
     LoadMoreWords
     ToggleTheme
     SetVoiceMode { mode: u8 }
+    SetAudioRepeat { mode: u8 }
     ToggleQuietMode
     SetDailyGoal { goal: u64 }
     SetTtsRate { tenths: u64 }
@@ -136,6 +137,15 @@ priv fn push_voice_mode_action(mut s: AppModel) {
         s.state.settings.voice_mode
     }
     s.pending_actions.push("voice_mode:${mode}")
+}
+
+priv fn push_audio_repeat_action(mut s: AppModel) {
+    let mode = if s.state.settings.audio_repeat_mode > chiren_core.AUDIO_REPEAT_3X_LONG {
+        chiren_core.AUDIO_REPEAT_ONCE
+    } else {
+        s.state.settings.audio_repeat_mode
+    }
+    s.pending_actions.push("audio_repeat:${mode}")
 }
 
 priv fn push_speak_action(mut s: AppModel, text: str) {
@@ -277,6 +287,7 @@ pub fn AppModel.new(now_ts: i64) -> AppModel {
     }
     push_theme_action(mut m)
     push_voice_mode_action(mut m)
+    push_audio_repeat_action(mut m)
     m
 }
 
@@ -298,6 +309,7 @@ pub fn AppModel.hydrate(mut m: AppModel, json: str) {
     m.show_reset_confirm = false
     push_theme_action(mut m)
     push_voice_mode_action(mut m)
+    push_audio_repeat_action(mut m)
 }
 
 /// Drains queued host actions (speak, voice_mode, preload, sfx, save, export/import, theme, listen).
@@ -378,6 +390,7 @@ pub fn AppModel.apply_host_event(mut m: AppModel, ev: str) {
                 push_save_action(mut m)
                 push_theme_action(mut m)
                 push_voice_mode_action(mut m)
+                push_audio_repeat_action(mut m)
                 push_sfx_action(mut m, "ok")
                 m.status_toast = .Some("Backup imported (${rev_count} reviews)")
             }
@@ -522,6 +535,7 @@ priv fn handle_answer(
     chosen_idx: u64,
     self_rating: Option<chiren_core.Rating>,
 ) {
+    s.pending_actions.push("speak_stop")
     let resp_ms = calc_response_ms(s)
     let fb = chiren_core.submit_answer(
         s.lex,
@@ -544,6 +558,7 @@ priv fn handle_build_submit(mut s: AppModel, item: chiren_core.SessionItem) {
         }
     }
     if built.is_empty() { return }
+    s.pending_actions.push("speak_stop")
     let resp_ms = calc_response_ms(s)
     let fb = chiren_core.submit_build_answer(
         s.lex,
@@ -723,9 +738,14 @@ pub fn apply_msg(mut s: AppModel, move msg: Msg) {
             if current_item_clone(s) is .Some(item) && item.exercise == .KanaBuild {
                 if tile_idx >= item.tiles.len() { return }
                 if s.build_selected_indices.contains(tile_idx) { return }
-                if s.build_selected_indices.len() >= item.tiles.len() { return }
+                let target_len = if item.units.len() > 0 { item.units.len() } else { item.tiles.len() }
+                if s.build_selected_indices.len() >= target_len { return }
                 s.build_selected_indices.push(tile_idx)
-                push_sfx_action(mut s, "tap")
+                if s.build_selected_indices.len() >= target_len {
+                    handle_build_submit(mut s, item)
+                } else {
+                    push_sfx_action(mut s, "tap")
+                }
             }
         }
         .PopBuildTile => {
@@ -831,6 +851,14 @@ pub fn apply_msg(mut s: AppModel, move msg: Msg) {
             push_speak_action(mut s, "あめ")
             push_save_action(mut s)
         }
+        .SetAudioRepeat { mode } => {
+            let clamped = if mode > chiren_core.AUDIO_REPEAT_3X_LONG { chiren_core.AUDIO_REPEAT_ONCE } else { mode }
+            s.state.settings.audio_repeat_mode = clamped
+            push_audio_repeat_action(mut s)
+            push_sfx_action(mut s, "tap")
+            push_speak_action(mut s, "あめ")
+            push_save_action(mut s)
+        }
         .ToggleQuietMode => {
             s.state.settings.quiet_mode = !s.state.settings.quiet_mode
             push_sfx_action(mut s, "tap")
@@ -910,6 +938,7 @@ pub fn apply_msg(mut s: AppModel, move msg: Msg) {
             let dark = s.state.settings.dark_mode
             let sfx = s.state.settings.sound_effects
             let vmode = s.state.settings.voice_mode
+            let repeat_mode = s.state.settings.audio_repeat_mode
             let quiet = s.state.settings.quiet_mode
             let goal = s.state.settings.daily_goal
             let tz = s.state.tz_offset_secs
@@ -917,6 +946,7 @@ pub fn apply_msg(mut s: AppModel, move msg: Msg) {
             fresh.settings.dark_mode = dark
             fresh.settings.sound_effects = sfx
             fresh.settings.voice_mode = vmode
+            fresh.settings.audio_repeat_mode = repeat_mode
             fresh.settings.quiet_mode = quiet
             fresh.settings.daily_goal = goal
             fresh.tz_offset_secs = tz
@@ -932,6 +962,7 @@ pub fn apply_msg(mut s: AppModel, move msg: Msg) {
             s.status_toast = .Some("Progress reset to Lesson 1 (23 readable words).")
             push_sfx_action(mut s, "tap")
             push_voice_mode_action(mut s)
+            push_audio_repeat_action(mut s)
             push_save_action(mut s)
         }
         .DismissToast => {

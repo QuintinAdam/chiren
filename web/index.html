@@ -156,8 +156,9 @@
     #error-banner strong { color: var(--accent); display: block; margin-bottom: 4px; }
     #floating-bar {
       position: fixed;
-      right: max(12px, calc(50% - 258px));
-      top: calc(10px + env(safe-area-inset-top, 0px));
+      right: max(12px, calc(50% - 220px));
+      bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+      top: auto;
       z-index: 30;
       display: flex;
       gap: 8px;

@@ -155,7 +155,7 @@ test "session handles AudioPick, KanaBuild tile assembly + miss diff, SpeakCheck
                         saw_build_miss = true
                     }
                 } else {
-                    // Assemble the exact target units using matching tile indices
+                    // Assemble the exact target units using matching tile indices; last tile auto-submits!
                     let used: Vec<u64> = []
                     for u in item.units {
                         for ti in 0u64..item.tiles.len() {
@@ -166,9 +166,9 @@ test "session handles AudioPick, KanaBuild tile assembly + miss diff, SpeakCheck
                             }
                         }
                     }
-                    step_frame(m, mut w, mut sh)
-                    apply_msg(mut m, .SubmitBuild)
+                    assert m.feedback.is_some()
                     let b_acts = m.drain_actions()
+                    assert has_action_prefix(b_acts, "speak_stop")
                     if has_action_prefix(b_acts, "save:") { saw_save = true }
                     if m.feedback is .Some(fb) {
                         assert fb.correct
@@ -404,6 +404,21 @@ test "settings voice mode, quiet mode, daily goal, backup export/import safety, 
     assert m.state.settings.voice_mode == chiren_core.VOICE_TAKEHIRO
     assert has_action_prefix(vm_acts, "voice_mode:2")
     assert has_action_prefix(vm_acts, "save:")
+
+    // Change Audio Repeat -> emits audio_repeat:1 / audio_repeat:2 + speak: + save:
+    apply_msg(mut m, .SetAudioRepeat { mode: chiren_core.AUDIO_REPEAT_3X_SHORT })
+    let rep1_acts = m.drain_actions()
+    assert m.state.settings.audio_repeat_mode == chiren_core.AUDIO_REPEAT_3X_SHORT
+    assert has_action_prefix(rep1_acts, "audio_repeat:1")
+    assert has_action_prefix(rep1_acts, "speak:")
+    assert has_action_prefix(rep1_acts, "save:")
+
+    apply_msg(mut m, .SetAudioRepeat { mode: chiren_core.AUDIO_REPEAT_3X_LONG })
+    let rep2_acts = m.drain_actions()
+    assert m.state.settings.audio_repeat_mode == chiren_core.AUDIO_REPEAT_3X_LONG
+    assert has_action_prefix(rep2_acts, "audio_repeat:2")
+    assert has_action_prefix(rep2_acts, "speak:")
+    assert has_action_prefix(rep2_acts, "save:")
 
     // Toggle Quiet Mode -> sessions never schedule SpeakCheck!
     apply_msg(mut m, .ToggleQuietMode)
@@ -657,7 +672,7 @@ test "fixed-height buttons vertically center their text runs inside button quads
 
         if item.exercise == .KanaBuild && !checked_build {
             let chk_id = shell_id.child("session_body").child("build_check_btn")
-            assert_button_vertically_centered(w, chk_id, chk_id.child("build_check_btn_lbl"), "Check Answer", 54.0)
+            assert_button_vertically_centered(w, chk_id, chk_id.child("build_check_btn_lbl"), "Check Answer", 46.0)
             checked_build = true
             apply_msg(mut m, .TapBuildTile { tile_idx: 0 })
             apply_msg(mut m, .SubmitBuild)

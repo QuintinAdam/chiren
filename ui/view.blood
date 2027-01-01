@@ -983,7 +983,7 @@ priv fn draw_kana_build(s: AppModel, item: chiren_core.SessionItem, mut v: ui.Vi
     let answered = s.feedback.is_some()
     let tile_face = kana_face(item.option_font_idx)
 
-    draw_audio_pulse_stage(mut v, p, s.audio_playing, "TAP TO REPLAY  ·  BUILD THE WORD")
+    draw_audio_pulse_stage(mut v, p, s.audio_playing, "TAP TO REPLAY  ·  AUTO-CHECKS LAST TILE")
 
     if !answered {
         v.key(.Space, ui.Mods {}, .ReplayAudio)
@@ -1133,16 +1133,18 @@ priv fn draw_kana_build(s: AppModel, item: chiren_core.SessionItem, mut v: ui.Vi
             }
         }
 
-        // Primary Check Answer CTA (enabled once >=1 tile tapped)
+        // Subtle Check Answer fallback (auto-submits automatically when the final slot is filled)
         let has_input = !s.build_selected_indices.is_empty()
         let check_st = if has_input {
             ui.Style {
-                bg: .Some(p.accent),
-                hover_bg: .Some(p.accent_hover),
-                pressed_bg: .Some(p.accent_pressed),
-                color: .Some(p.accent_ink),
+                bg: .Some(p.surface),
+                hover_bg: .Some(p.surface_hover),
+                pressed_bg: .Some(p.surface_pressed),
+                border: .Some(p.border_strong),
+                border_w: 1.0,
+                color: .Some(p.ink),
                 radius: 12.0,
-                font: ui.Font.aligned(16.0, FACE_UI_SEMI, .Center),
+                font: ui.Font.aligned(15.0, FACE_UI_MED, .Center),
             }
         } else {
             ui.Style {
@@ -1151,11 +1153,11 @@ priv fn draw_kana_build(s: AppModel, item: chiren_core.SessionItem, mut v: ui.Vi
                 border_w: 1.0,
                 color: .Some(p.ghost),
                 radius: 12.0,
-                font: ui.Font.aligned(16.0, FACE_UI_MED, .Center),
+                font: ui.Font.aligned(15.0, FACE_UI_MED, .Center),
             }
         }
         let submit_msg: Msg = if has_input { .SubmitBuild } else { .Noop }
-        draw_centered_button(mut v, "build_check_btn", "Check Answer", .Fill, .Fixed { pt: 54.0 }, check_st, submit_msg)
+        draw_centered_button(mut v, "build_check_btn", "Check Answer", .Fill, .Fixed { pt: 46.0 }, check_st, submit_msg)
     }
 }
 
@@ -1523,6 +1525,7 @@ priv fn draw_settings_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
 
     let cur_tenths = tts_rate_tenths(s.state.settings.tts_rate)
     let cur_vmode = s.state.settings.voice_mode
+    let cur_repeat = s.state.settings.audio_repeat_mode
     let cur_goal = if s.state.settings.daily_goal == 0 { 12u64 } else { s.state.settings.daily_goal }
 
     v.col("settings_body", ui.Box { gap: 14.0 }) { mut v =>
@@ -1563,6 +1566,23 @@ priv fn draw_settings_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
                 mut v,
                 "st_audio_credit",
                 "Audio: Pre-generated VOICEVOX (春日部つむぎ · 玄野武宏) with system TTS fallback",
+                44,
+                credit_st,
+            )
+        }
+
+        // Audio Repeat Mode
+        v.col("set_audio_repeat", ui.Box { style: card_st, gap: 10.0 }) { mut v =>
+            v.text_box("st_rep_lbl", "AUDIO REPEAT (TAP TO PREVIEW)", .Fill, .Hug, lbl_st)
+            v.row("rep_opts", ui.Box { gap: 6.0 }) { mut v =>
+                draw_centered_button(mut v, "rep0", "1×", .Fill, .Fixed { pt: 44.0 }, if cur_repeat == chiren_core.AUDIO_REPEAT_ONCE { voice_on } else { voice_off }, .SetAudioRepeat { mode: chiren_core.AUDIO_REPEAT_ONCE })
+                draw_centered_button(mut v, "rep1", "3× Short", .Fill, .Fixed { pt: 44.0 }, if cur_repeat == chiren_core.AUDIO_REPEAT_3X_SHORT { voice_on } else { voice_off }, .SetAudioRepeat { mode: chiren_core.AUDIO_REPEAT_3X_SHORT })
+                draw_centered_button(mut v, "rep2", "3× Long", .Fill, .Fixed { pt: 44.0 }, if cur_repeat == chiren_core.AUDIO_REPEAT_3X_LONG { voice_on } else { voice_off }, .SetAudioRepeat { mode: chiren_core.AUDIO_REPEAT_3X_LONG })
+            }
+            draw_prose(
+                mut v,
+                "st_rep_desc",
+                "Play each word once, or 3× in a row (0.35s / 1.0s pause).",
                 44,
                 credit_st,
             )

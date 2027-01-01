@@ -43,6 +43,7 @@ import { EV } from './host/abi.js'
 const STATE_KEY = 'chiren.state.v1'
 const VOICE_KEY = 'chiren.voice.v1'
 const VOICE_MODE_KEY = 'chiren.voice_mode.v1'
+const AUDIO_REPEAT_KEY = 'chiren.audio_repeat.v1'
 const THEME_KEY = 'chiren.theme.v1'
 const VOICEVOX_BASE_SPEED = 0.95
 const MAX_IMPORT_BYTES = 5 * 1024 * 1024
@@ -160,11 +161,19 @@ function clampVoiceMode(mode) {
   return i >= 0 && i <= 3 ? i : 0
 }
 
+function clampAudioRepeatMode(mode) {
+  const n = Number(mode)
+  if (!Number.isFinite(n)) return 0
+  const i = Math.trunc(n)
+  return i >= 0 && i <= 2 ? i : 0
+}
+
 class JapaneseTts {
   constructor() {
     this.voices = []
     this.selectedUri = safeGetStorage(VOICE_KEY) || ''
     this.voiceMode = clampVoiceMode(safeGetStorage(VOICE_MODE_KEY) ?? 0)
+    this.audioRepeatMode = clampAudioRepeatMode(safeGetStorage(AUDIO_REPEAT_KEY) ?? 0)
     this.warnedMissing = false
     this.clipSet = new Set()
     this.packVoices = ['v0', 'v1']
@@ -172,6 +181,7 @@ class JapaneseTts {
     this.packReady = false
     this.voiceCursor = Math.floor(Math.random() * 2)
     this.currentAudio = null
+    this.repeatTimer = null
     this.playSeq = 0
     this.playing = false
     this.preloadedUrls = new Set()
@@ -233,6 +243,11 @@ class JapaneseTts {
   setVoiceMode(mode) {
     this.voiceMode = clampVoiceMode(mode)
     safeSetStorage(VOICE_MODE_KEY, String(this.voiceMode))
+  }
+
+  setAudioRepeatMode(mode) {
+    this.audioRepeatMode = clampAudioRepeatMode(mode)
+    safeSetStorage(AUDIO_REPEAT_KEY, String(this.audioRepeatMode))
   }
 
   refreshVoices() {
@@ -326,8 +341,16 @@ class JapaneseTts {
     } catch {}
   }
 
+  clearRepeatTimer() {
+    if (this.repeatTimer !== null) {
+      clearTimeout(this.repeatTimer)
+      this.repeatTimer = null
+    }
+  }
+
   stop() {
     this.playSeq += 1
+    this.clearRepeatTimer()
     this.stopAudioElement()
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try { window.speechSynthesis.cancel() } catch {}
@@ -335,7 +358,7 @@ class JapaneseTts {
     this.setPlaying(false)
   }
 
-  speakSystemTts(text, clampedRate, seq) {
+  speakSystemTts(text, clampedRate, seq, onFinished = null) {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
       this.showMissingVoiceNotice()
       sfx.play('tts_fallback')
@@ -362,7 +385,9 @@ class JapaneseTts {
         if (seq === this.playSeq) this.setPlaying(true)
       }
       utt.onend = () => {
-        if (seq === this.playSeq) this.setPlaying(false)
+        if (seq !== this.playSeq) return
+        if (onFinished) onFinished()
+        else this.setPlaying(false)
       }
       utt.onerror = () => {
         if (seq === this.playSeq) this.setPlaying(false)
@@ -384,59 +409,82 @@ class JapaneseTts {
     const clampedRate = Math.min(1.5, Math.max(0.5, Number.isFinite(rate) ? rate : 0.95))
     const hash = fnv1a64Hex(text)
     const seq = ++this.playSeq
+    this.clearRepeatTimer()
 
-    if (this.voiceMode !== 3 && this.clipSet.has(hash) && typeof Audio !== 'undefined') {
-      // VOICEVOX MP3 clips were pre-synthesized at speedScale=0.95; normalize playbackRate
-      // by / 0.95 so 0.95x plays at crisp natural 1.00x instead of double-slowing to 0.9025x.
-      const mp3Rate = Math.min(1.5, Math.max(0.5, clampedRate / VOICEVOX_BASE_SPEED))
-      this.stopAudioElement()
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        try { window.speechSynthesis.cancel() } catch {}
-      }
+    const totalPlays = this.audioRepeatMode === 0 ? 1 : 3
+    const pauseMs = this.audioRepeatMode === 1 ? 350 : (this.audioRepeatMode === 2 ? 1000 : 0)
+    const usePack = this.voiceMode !== 3 && this.clipSet.has(hash) && typeof Audio !== 'undefined'
+    const voiceId = usePack ? this.pickPackVoice() : null
 
-      const voiceId = this.pickPackVoice()
-      const src = `./audio/${voiceId}/${hash}.${this.packExt}`
-      const audio = new Audio(src)
-      audio.preload = 'auto'
-      audio.playbackRate = mp3Rate
-      audio.preservesPitch = true
-      if ('mozPreservesPitch' in audio) audio.mozPreservesPitch = true
-      if ('webkitPreservesPitch' in audio) audio.webkitPreservesPitch = true
-      this.currentAudio = audio
-
-      let fellBack = false
-      const triggerFallback = () => {
-        if (fellBack || seq !== this.playSeq) return
-        fellBack = true
-        if (this.currentAudio === audio) this.currentAudio = null
-        this.speakSystemTts(text, clampedRate, seq)
-      }
-
-      audio.onloadedmetadata = () => {
-        if (seq !== this.playSeq) return
-        try { audio.playbackRate = mp3Rate } catch {}
-      }
-      audio.onerror = triggerFallback
-      audio.onended = () => {
-        if (this.currentAudio === audio) this.currentAudio = null
-        if (seq === this.playSeq) this.setPlaying(false)
-      }
-
-      this.setPlaying(true)
-      try {
-        const playPromise = audio.play()
-        if (playPromise && typeof playPromise.catch === 'function') {
-          playPromise.catch(triggerFallback)
-        }
-        return true
-      } catch {
-        triggerFallback()
-        return false
+    const scheduleNextOrDone = (pass, useFallbackTts) => {
+      if (seq !== this.playSeq) return
+      if (pass < totalPlays) {
+        this.repeatTimer = setTimeout(() => {
+          this.repeatTimer = null
+          if (seq !== this.playSeq) return
+          playPass(pass + 1, useFallbackTts)
+        }, pauseMs)
+      } else {
+        this.setPlaying(false)
       }
     }
 
-    this.stopAudioElement()
-    return this.speakSystemTts(text, clampedRate, seq)
+    const playPass = (pass, forceFallbackTts = false) => {
+      if (seq !== this.playSeq) return
+      if (!forceFallbackTts && usePack && voiceId) {
+        // VOICEVOX MP3 clips were pre-synthesized at speedScale=0.95; normalize playbackRate
+        // by / 0.95 so 0.95x plays at crisp natural 1.00x instead of double-slowing to 0.9025x.
+        const mp3Rate = Math.min(1.5, Math.max(0.5, clampedRate / VOICEVOX_BASE_SPEED))
+        this.stopAudioElement()
+        if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+          try { window.speechSynthesis.cancel() } catch {}
+        }
+
+        const src = `./audio/${voiceId}/${hash}.${this.packExt}`
+        const audio = new Audio(src)
+        audio.preload = 'auto'
+        audio.playbackRate = mp3Rate
+        audio.preservesPitch = true
+        if ('mozPreservesPitch' in audio) audio.mozPreservesPitch = true
+        if ('webkitPreservesPitch' in audio) audio.webkitPreservesPitch = true
+        this.currentAudio = audio
+
+        let fellBack = false
+        const triggerFallback = () => {
+          if (fellBack || seq !== this.playSeq) return
+          fellBack = true
+          if (this.currentAudio === audio) this.currentAudio = null
+          this.speakSystemTts(text, clampedRate, seq, () => scheduleNextOrDone(pass, true))
+        }
+
+        audio.onloadedmetadata = () => {
+          if (seq !== this.playSeq) return
+          try { audio.playbackRate = mp3Rate } catch {}
+        }
+        audio.onerror = triggerFallback
+        audio.onended = () => {
+          if (this.currentAudio === audio) this.currentAudio = null
+          scheduleNextOrDone(pass, false)
+        }
+
+        this.setPlaying(true)
+        try {
+          const playPromise = audio.play()
+          if (playPromise && typeof playPromise.catch === 'function') {
+            playPromise.catch(triggerFallback)
+          }
+          return true
+        } catch {
+          triggerFallback()
+          return false
+        }
+      }
+
+      this.stopAudioElement()
+      return this.speakSystemTts(text, clampedRate, seq, () => scheduleNextOrDone(pass, true))
+    }
+
+    return playPass(1, false)
   }
 
   showMissingVoiceNotice() {
@@ -652,6 +700,8 @@ function dispatchHostActions(raw) {
     } else if (line.startsWith('voice_mode:')) {
       tts.setVoiceMode(line.slice(11).trim())
       if (activeBridge) deliverHostEvent(buildTelemetryEvent(runtimeInfo))
+    } else if (line.startsWith('audio_repeat:')) {
+      tts.setAudioRepeatMode(line.slice(13).trim())
     } else if (line.startsWith('preload:')) {
       tts.preloadKanaList(line.slice(8))
     } else if (line.startsWith('sfx:')) {
@@ -843,6 +893,7 @@ async function boot() {
             voices: [...tts.packVoices],
             ext: tts.packExt,
             voiceMode: tts.voiceMode,
+            audioRepeatMode: tts.audioRepeatMode,
             label: tts.audioEngineLabel(),
           }),
           fnv1a64Hex,

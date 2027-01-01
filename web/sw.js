@@ -1,6 +1,6 @@
 // ChiRen (血練) Offline Service Worker
 // Bump CACHE_VERSION whenever surface.wasm, host/*, index.html, or app.js changes.
-const CACHE_VERSION = 'chiren-v7'
+const CACHE_VERSION = 'chiren-v8'
 const AUDIO_CACHE = 'chiren-audio-v1'
 const PRECACHE = [
   './',

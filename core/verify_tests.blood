@@ -308,10 +308,30 @@ test "legacy v1 json migrates cleanly with defaults and strict try_decode_state 
     assert !st.settings.sound_effects
     assert st.settings.session_length == 16
     assert st.settings.voice_mode == VOICE_SHUFFLE
+    assert st.settings.audio_repeat_mode == AUDIO_REPEAT_ONCE
     assert !st.settings.quiet_mode
     assert st.settings.daily_goal == 12
     assert st.tz_offset_secs == 0
     assert st.today_reviews == 0
+
+    // Legacy v2 JSON missing audio_repeat_mode migrates cleanly while preserving v2 fields
+    let v2_json = """
+{"version":1,"created_ts":1700000000,"last_active_ts":1700086400,"streak_days":6,"last_session_day":19676,"total_reviews":42,"total_correct":38,"ms_per_mora_hira":810.0,"ms_per_mora_kata":900.0,"unlock_order":["あ","い","か","し","た"],"units":{},"cards":[],"learner_words":[],"attempts":[],"settings":{"dark_mode":true,"include_katakana":false,"tts_rate":0.95,"session_length":12,"sound_effects":true,"voice_mode":2,"quiet_mode":true,"daily_goal":20},"unlocks_today_day":19676,"unlocks_today_count":1,"last_unlock_ts":1700000000,"pending_meets":[],"tz_offset_secs":-25200,"today_day":19676,"today_reviews":7}
+"""
+    let v2_opt = try_decode_state(v2_json)
+    assert v2_opt.is_some()
+    let .Some(st2) = v2_opt else { return }
+    assert st2.total_reviews == 42
+    assert st2.settings.voice_mode == VOICE_TAKEHIRO
+    assert st2.settings.quiet_mode
+    assert st2.settings.daily_goal == 20
+    assert st2.settings.audio_repeat_mode == AUDIO_REPEAT_ONCE
+
+    // Current schema round-trips audio_repeat_mode cleanly
+    st2.settings.audio_repeat_mode = AUDIO_REPEAT_3X_LONG
+    let re_encoded = encode_state(st2)
+    let .Some(st3) = try_decode_state(re_encoded) else { assert false; return }
+    assert st3.settings.audio_repeat_mode == AUDIO_REPEAT_3X_LONG
 
     // Wrong version or empty unlock_order must be rejected by try_decode_state
     let bad_ver = """

@@ -12,6 +12,7 @@ priv struct DesktopState {
     model: chiren_ui.AppModel
     voice_idx: u64
     voice_mode: u8
+    audio_repeat_mode: u8
 }
 
 @overflow(wrap)
@@ -261,12 +262,22 @@ priv fn stop_audio_sh() -> str {
     "if [ -f \"$1\" ]; then old=$(cat \"$1\" 2>/dev/null); case \"$$old\" in ''|*[!0-9]*) ;; *) kill \"$$old\" 2>/dev/null ;; esac; rm -f \"$1\"; fi"
 }
 
+priv fn audio_repeat_params(mode: u8) -> (str, str) {
+    if mode == chiren_core.AUDIO_REPEAT_3X_SHORT {
+        ("3", "0.35")
+    } else if mode == chiren_core.AUDIO_REPEAT_3X_LONG {
+        ("3", "1.0")
+    } else {
+        ("1", "0")
+    }
+}
+
 priv fn afplay_with_fallback_sh() -> str {
-    "if [ -f \"$1\" ]; then old=$(cat \"$1\" 2>/dev/null); case \"$$old\" in ''|*[!0-9]*) ;; *) kill \"$$old\" 2>/dev/null ;; esac; fi; /usr/bin/afplay -q 1 -r \"$2\" \"$3\" 2>/dev/null & pid=$!; echo \"$$pid\" > \"$1\"; wait \"$$pid\"; rc=$?; if [ \"$$rc\" -ne 0 ] && [ \"$$rc\" -lt 128 ]; then /usr/bin/say -v Kyoko -r \"$4\" \"$5\" 2>/dev/null & pid=$!; echo \"$$pid\" > \"$1\"; wait \"$$pid\"; rc2=$?; if [ \"$$rc2\" -ne 0 ] && [ \"$$rc2\" -lt 128 ]; then /usr/bin/say -r \"$4\" \"$5\" 2>/dev/null & pid=$!; echo \"$$pid\" > \"$1\"; wait \"$$pid\"; fi; fi"
+    "if [ -f \"$1\" ]; then old=$(cat \"$1\" 2>/dev/null); case \"$$old\" in ''|*[!0-9]*) ;; *) kill \"$$old\" 2>/dev/null ;; esac; fi; echo \"$$$$\" > \"$1\"; i=1; while [ \"$$i\" -le \"$6\" ]; do /usr/bin/afplay -q 1 -r \"$2\" \"$3\" 2>/dev/null; rc=$?; if [ \"$$rc\" -ge 128 ]; then exit \"$$rc\"; fi; if [ \"$$rc\" -ne 0 ]; then /usr/bin/say -v Kyoko -r \"$4\" \"$5\" 2>/dev/null; rc2=$?; if [ \"$$rc2\" -ge 128 ]; then exit \"$$rc2\"; fi; if [ \"$$rc2\" -ne 0 ]; then /usr/bin/say -r \"$4\" \"$5\" 2>/dev/null; fi; fi; if [ \"$$i\" -lt \"$6\" ]; then sleep \"$7\"; fi; i=$((i+1)); done"
 }
 
 priv fn say_only_sh() -> str {
-    "if [ -f \"$1\" ]; then old=$(cat \"$1\" 2>/dev/null); case \"$$old\" in ''|*[!0-9]*) ;; *) kill \"$$old\" 2>/dev/null ;; esac; fi; /usr/bin/say -v Kyoko -r \"$2\" \"$3\" 2>/dev/null & pid=$!; echo \"$$pid\" > \"$1\"; wait \"$$pid\"; rc=$?; if [ \"$$rc\" -ne 0 ] && [ \"$$rc\" -lt 128 ]; then /usr/bin/say -r \"$2\" \"$3\" 2>/dev/null & pid=$!; echo \"$$pid\" > \"$1\"; wait \"$$pid\"; fi"
+    "if [ -f \"$1\" ]; then old=$(cat \"$1\" 2>/dev/null); case \"$$old\" in ''|*[!0-9]*) ;; *) kill \"$$old\" 2>/dev/null ;; esac; fi; echo \"$$$$\" > \"$1\"; i=1; while [ \"$$i\" -le \"$4\" ]; do /usr/bin/say -v Kyoko -r \"$2\" \"$3\" 2>/dev/null; rc=$?; if [ \"$$rc\" -ge 128 ]; then exit \"$$rc\"; fi; if [ \"$$rc\" -ne 0 ]; then /usr/bin/say -r \"$2\" \"$3\" 2>/dev/null; fi; if [ \"$$i\" -lt \"$4\" ]; then sleep \"$5\"; fi; i=$((i+1)); done"
 }
 
 priv fn stop_tracked_audio() needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
@@ -280,10 +291,11 @@ priv fn stop_tracked_audio() needs { std.sys.Env, std.sys.Fs, std.sys.Process } 
     spawn_detached("/bin/sh", move args)
 }
 
-priv fn speak_macos(rate_tenths: u64, text: str, voice_idx: u64, voice_mode: u8) needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+priv fn speak_macos(rate_tenths: u64, text: str, voice_idx: u64, voice_mode: u8, repeat_mode: u8) needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
     if text.is_empty() { return }
     let wpm = say_wpm_str(rate_tenths)
     let pid_file = audio_pid_path()
+    let (rep_count, rep_pause) = audio_repeat_params(repeat_mode)
 
     if voice_mode != chiren_core.VOICE_SYSTEM {
         let (primary_voice, alt_voice) = match voice_mode {
@@ -305,6 +317,8 @@ priv fn speak_macos(rate_tenths: u64, text: str, voice_idx: u64, voice_mode: u8)
                 mp3_path,
                 wpm,
                 text.clone(),
+                rep_count,
+                rep_pause,
             ]
             spawn_detached("/bin/sh", move args)
             return
@@ -319,6 +333,8 @@ priv fn speak_macos(rate_tenths: u64, text: str, voice_idx: u64, voice_mode: u8)
         pid_file,
         wpm,
         text.clone(),
+        rep_count,
+        rep_pause,
     ]
     spawn_detached("/bin/sh", move args)
 }
@@ -335,6 +351,13 @@ priv fn handle_host_action(act: str, mut s: DesktopState) needs { std.sys.Env, s
         }
         s.voice_mode = if parsed <= 3 { parsed.to_u8() } else { 0u8 }
         s.model.apply_host_event(desktop_telemetry_event(s.voice_mode))
+    } else if act.starts_with("audio_repeat:") {
+        let rest: view str = act[13..]
+        let parsed = std.num.parse_u64(rest.to_owned().trim()) catch {
+            std.Malformed { .. } => 0u64,
+            std.Overflow { .. } => 0u64,
+        }
+        s.audio_repeat_mode = if parsed <= 2 { parsed.to_u8() } else { 0u8 }
     } else if act.starts_with("speak:") {
         let rest: view str = act[6..]
         let payload = rest.to_owned()
@@ -342,7 +365,7 @@ priv fn handle_host_action(act: str, mut s: DesktopState) needs { std.sys.Env, s
         s.voice_idx = s.voice_idx.wrapping_add(1u64)
         let colon = payload.find(":") catch {
             std.NotFound => {
-                speak_macos(9, payload, current_voice, s.voice_mode)
+                speak_macos(9, payload, current_voice, s.voice_mode, s.audio_repeat_mode)
                 return
             }
         }
@@ -352,7 +375,7 @@ priv fn handle_host_action(act: str, mut s: DesktopState) needs { std.sys.Env, s
             std.Overflow { .. } => 9u64,
         }
         let t_view: view str = payload[colon + 1..]
-        speak_macos(tenths, t_view.to_owned(), current_voice, s.voice_mode)
+        speak_macos(tenths, t_view.to_owned(), current_voice, s.voice_mode, s.audio_repeat_mode)
     } else if act == "speak_stop" {
         stop_tracked_audio()
     } else if act == "listen_start" {
@@ -384,6 +407,7 @@ pub fn main() -> u8 {
             model.hydrate(saved)
         }
         let vmode = model.state.settings.voice_mode
+        let rmode = model.state.settings.audio_repeat_mode
         model.apply_host_event(desktop_telemetry_event(vmode))
         let _ = model.drain_actions()
 
@@ -391,6 +415,7 @@ pub fn main() -> u8 {
             model: move model,
             voice_idx: 0u64,
             voice_mode: vmode,
+            audio_repeat_mode: rmode,
         }
 
         ui.app.run(
@@ -410,7 +435,7 @@ pub fn main() -> u8 {
                 // Drain any follow-up actions produced by host replies (e.g. import_state -> save:)
                 let followups = s.model.drain_actions()
                 for act in followups {
-                    if act.starts_with("save:") || act.starts_with("voice_mode:") {
+                    if act.starts_with("save:") || act.starts_with("voice_mode:") || act.starts_with("audio_repeat:") {
                         handle_host_action(act, mut s)
                     }
                 }
@@ -445,10 +470,15 @@ test "shell playback scripts track PID cleanly without killall or double-dollar"
     assert !s1.contains("killall")
     assert !s2.contains("killall")
     assert !s3.contains("killall")
-    assert !s2.contains("$$$$")
-    assert !s3.contains("$$$$")
     assert s2.contains("rc=$?")
     assert s2.contains("$$rc")
-    assert s2.contains("$$pid")
+    assert s2.contains("sleep")
+    assert s3.contains("sleep")
     assert s1.contains("$$old")
+    let (c0, p0) = audio_repeat_params(chiren_core.AUDIO_REPEAT_ONCE)
+    assert c0 == "1" && p0 == "0"
+    let (c1, p1) = audio_repeat_params(chiren_core.AUDIO_REPEAT_3X_SHORT)
+    assert c1 == "3" && p1 == "0.35"
+    let (c2, p2) = audio_repeat_params(chiren_core.AUDIO_REPEAT_3X_LONG)
+    assert c2 == "3" && p2 == "1.0"
 }

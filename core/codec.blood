@@ -35,9 +35,50 @@ priv struct LegacyLearnerStateV1 {
     pub pending_meets: Vec<str>
 }
 
+@derive(Copy, Eq, std.Json)
+priv struct LegacySettingsV2 {
+    pub dark_mode: bool = true
+    pub include_katakana: bool = false
+    pub tts_rate: f64 = 0.95
+    pub session_length: u64 = 12
+    pub sound_effects: bool = true
+    pub voice_mode: u8 = 0
+    pub quiet_mode: bool = false
+    pub daily_goal: u64 = 12
+}
+
+@derive(Eq, std.Json)
+priv struct LegacyLearnerStateV2 {
+    pub version: u64
+    pub created_ts: i64
+    pub last_active_ts: i64
+    pub streak_days: u64
+    pub last_session_day: i64
+    pub total_reviews: u64
+    pub total_correct: u64
+    pub ms_per_mora_hira: f64
+    pub ms_per_mora_kata: f64
+    pub unlock_order: Vec<str>
+    pub units: Map<str, UnitState>
+    pub cards: Vec<Card>
+    pub learner_words: Vec<LearnerWord>
+    pub attempts: Vec<Attempt>
+    pub settings: LegacySettingsV2
+    pub unlocks_today_day: i64
+    pub unlocks_today_count: u64
+    pub last_unlock_ts: Option<i64>
+    pub pending_meets: Vec<str>
+    pub tz_offset_secs: i64 = 0
+    pub today_day: i64 = -1
+    pub today_reviews: u64 = 0
+}
+
 priv fn sanitize_state(move st: LearnerState) -> LearnerState {
     if st.settings.voice_mode > VOICE_SYSTEM {
         st.settings.voice_mode = VOICE_SHUFFLE
+    }
+    if st.settings.audio_repeat_mode > AUDIO_REPEAT_3X_LONG {
+        st.settings.audio_repeat_mode = AUDIO_REPEAT_ONCE
     }
     if st.settings.daily_goal == 0 {
         st.settings.daily_goal = 12
@@ -52,6 +93,44 @@ priv fn sanitize_state(move st: LearnerState) -> LearnerState {
         st.tz_offset_secs = 0
     }
     st
+}
+
+priv fn migrate_v2(move old: LegacyLearnerStateV2) -> LearnerState {
+    let migrated = LearnerState {
+        version: old.version,
+        created_ts: old.created_ts,
+        last_active_ts: old.last_active_ts,
+        streak_days: old.streak_days,
+        last_session_day: old.last_session_day,
+        total_reviews: old.total_reviews,
+        total_correct: old.total_correct,
+        ms_per_mora_hira: old.ms_per_mora_hira,
+        ms_per_mora_kata: old.ms_per_mora_kata,
+        unlock_order: old.unlock_order,
+        units: old.units,
+        cards: old.cards,
+        learner_words: old.learner_words,
+        attempts: old.attempts,
+        settings: Settings {
+            dark_mode: old.settings.dark_mode,
+            include_katakana: old.settings.include_katakana,
+            tts_rate: old.settings.tts_rate,
+            session_length: old.settings.session_length,
+            sound_effects: old.settings.sound_effects,
+            voice_mode: old.settings.voice_mode,
+            audio_repeat_mode: AUDIO_REPEAT_ONCE,
+            quiet_mode: old.settings.quiet_mode,
+            daily_goal: old.settings.daily_goal,
+        },
+        unlocks_today_day: old.unlocks_today_day,
+        unlocks_today_count: old.unlocks_today_count,
+        last_unlock_ts: old.last_unlock_ts,
+        pending_meets: old.pending_meets,
+        tz_offset_secs: old.tz_offset_secs,
+        today_day: old.today_day,
+        today_reviews: old.today_reviews,
+    }
+    sanitize_state(move migrated)
 }
 
 priv fn migrate_v1(move old: LegacyLearnerStateV1) -> LearnerState {
@@ -77,6 +156,7 @@ priv fn migrate_v1(move old: LegacyLearnerStateV1) -> LearnerState {
             session_length: old.settings.session_length,
             sound_effects: old.settings.sound_effects,
             voice_mode: VOICE_SHUFFLE,
+            audio_repeat_mode: AUDIO_REPEAT_ONCE,
             quiet_mode: false,
             daily_goal: 12,
         },
@@ -105,13 +185,21 @@ pub fn try_decode_state(json_str: str) -> Option<LearnerState> {
     }
     let decoded_cur = std.json.decode<LearnerState>(trimmed) catch {
         std.json.Bad { .. } => {
-            let decoded_v1 = std.json.decode<LegacyLearnerStateV1>(trimmed) catch {
-                std.json.Bad { .. } => return .None,
+            let decoded_v2 = std.json.decode<LegacyLearnerStateV2>(trimmed) catch {
+                std.json.Bad { .. } => {
+                    let decoded_v1 = std.json.decode<LegacyLearnerStateV1>(trimmed) catch {
+                        std.json.Bad { .. } => return .None,
+                    }
+                    if decoded_v1.version != STATE_VERSION || decoded_v1.unlock_order.is_empty() {
+                        return .None
+                    }
+                    return .Some(migrate_v1(move decoded_v1))
+                }
             }
-            if decoded_v1.version != STATE_VERSION || decoded_v1.unlock_order.is_empty() {
+            if decoded_v2.version != STATE_VERSION || decoded_v2.unlock_order.is_empty() {
                 return .None
             }
-            return .Some(migrate_v1(move decoded_v1))
+            return .Some(migrate_v2(move decoded_v2))
         }
     }
     if decoded_cur.version != STATE_VERSION || decoded_cur.unlock_order.is_empty() {
