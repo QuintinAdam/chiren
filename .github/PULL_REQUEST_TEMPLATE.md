@@ -18,7 +18,7 @@
 - [ ] Any new vocabulary is 100% clean-room (no Kanjium/JMdict/proprietary dictionary data)
 - [ ] No backend, tracking, analytics, or personal paths introduced
 - [ ] VOICEVOX speaker credits preserved (`VOICEVOX:春日部つむぎ · VOICEVOX:玄野武宏`)
-- [ ] If targeting a Blood version other than pre-alpha `v0.0.28`, called out clearly above
+- [ ] If targeting a Blood version other than pre-alpha `v0.0.30`, called out clearly above
 
 ## Verification
 

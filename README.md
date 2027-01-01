@@ -14,12 +14,12 @@
   <a href="https://github.com/QuintinAdam/chiren/actions/workflows/codeql.yml"><img alt="CodeQL" src="https://github.com/QuintinAdam/chiren/actions/workflows/codeql.yml/badge.svg"></a>
   <a href="https://securityscorecards.dev/viewer/?uri=github.com/QuintinAdam/chiren"><img alt="OpenSSF Scorecard" src="https://api.securityscorecards.dev/projects/github.com/QuintinAdam/chiren/badge"></a>
   <img alt="MIT License" src="https://img.shields.io/badge/license-MIT-c31c2d?style=flat-square">
-  <img alt="Blood v0.0.28 Pre-Alpha" src="https://img.shields.io/badge/Blood-v0.0.28_(pre--alpha)-a81726?style=flat-square">
+  <img alt="Blood v0.0.30 Pre-Alpha" src="https://img.shields.io/badge/Blood-v0.0.30_(pre--alpha)-a81726?style=flat-square">
   <img alt="Zero WASM Imports" src="https://img.shields.io/badge/WASM_imports-0-1a1517?style=flat-square">
 </p>
 
 <p align="center">
-  Audio-first Japanese Hiragana &amp; Katakana real-word trainer built in <a href="https://github.com/anomalyco/blood"><strong>Blood</strong></a> (<code>v0.0.28</code>, pre-alpha) and Blood UI — compiling from one shared codebase to both an offline, phone-installable WebAssembly PWA (<code>0</code> WASM imports) and a native macOS Metal/CoreText <code>.app</code> bundle.
+  Audio-first Japanese Hiragana &amp; Katakana real-word trainer built in <a href="https://github.com/anomalyco/blood"><strong>Blood</strong></a> (<code>v0.0.30</code>, pre-alpha) and Blood UI — compiling from one shared codebase to both an offline, phone-installable WebAssembly PWA (<code>0</code> WASM imports) and a native macOS Metal/CoreText <code>.app</code> bundle.
 </p>
 
 <p align="center">
@@ -32,7 +32,7 @@
 </p>
 
 > [!WARNING]
-> **Pre-Alpha Language Notice:** ChiRen is written in a **pre-alpha version of the [Blood](https://github.com/anomalyco/blood) programming language (`v0.0.28`)**. If you just want to *use* ChiRen, the compiled WebAssembly app runs directly in modern browsers with no Blood toolchain required. If you *build or fork from source*, expect Blood's syntax, standard library, `pkg/ui`, `pkg/verify`, and compiler flags to change before 1.0.
+> **Pre-Alpha Language Notice:** ChiRen is written in a **pre-alpha version of the [Blood](https://github.com/anomalyco/blood) programming language (`v0.0.30`)**. If you just want to *use* ChiRen, the compiled WebAssembly app runs directly in modern browsers with no Blood toolchain required. If you *build or fork from source*, expect Blood's syntax, standard library, `pkg/ui`, `pkg/verify`, and compiler flags to change before 1.0.
 
 ---
 
@@ -94,7 +94,7 @@
 - **Total beginners learning Hiragana** who want to read real words from Lesson 1 instead of memorizing `あいうえお / かきくけこ` chart positions.
 - **Learners fixing Katakana & modern loanword combos** — full everyday coverage of `ティ`, `ディ`, `デュ`, `シェ`, `ジェ`, `チェ`, `ウィ`, `ウォ`, `ウェ`, `ファ–フォ`, `ヴァ–ヴォ`, `トゥ`/`ドゥ`, `ツァ–ツォ`, `フュ`, `テュ`, `クァ–クォ`, `グァ`, and `ヴ`.
 - **Commuters & travelers** who want zero accounts, zero tracking, and 100% airplane-mode offline audio in one tap.
-- **Systems & WebAssembly engineers** curious about a real-world **Blood `v0.0.28`** app compiling to a 0-import WASM32 PWA and native macOS Metal/CoreText binary with `pkg/verify` property tests.
+- **Systems & WebAssembly engineers** curious about a real-world **Blood `v0.0.30`** app compiling to a 0-import WASM32 PWA and native macOS Metal/CoreText binary with `pkg/verify` property tests.
 
 ---
 
@@ -141,7 +141,7 @@ ChiRen enforces five non-negotiable learning principles — verified automatical
 - **Readable Word Bank (`Words` tab):** Filter by `All | Hira | Kata | Weak | Phrases`, sort by FSRS memory (`Weakest | Due | Recent | Mastered` — never gojūon), inspect retrievability bars, and tap any word or phrase to hear VOICEVOX audio.
 - **Kana Constellation & Confusion Radar (`Map` tab):** Archimedean spiral showing mastery rings and crimson confusion edges, tappable unlocked example words, `Preview Meet` + `Unlock` on the next Rim kana, and one-tap **Drill Weak Kana (6 words)** targeted sessions.
 - **One-Tap Offline Audio Download (`Settings` tab):** Pre-caches your active voice pack (`Takehiro`, `Tsumugi`, or `Both`) into `chiren-audio-v2` with progress bar, retries/backoff, cancel, and clear — or displays **Bundled locally** on macOS Desktop.
-- **Portable JSON Backups & Engine Inspector:** Export/import full FSRS history (`chiren-backup-YYYY-MM-DD.json`) and view live compiler version (`Blood v0.0.28`), renderer, WASM size, `0` imports, and audio pack stats.
+- **Portable JSON Backups & Engine Inspector:** Export/import full FSRS history (`chiren-backup-YYYY-MM-DD.json`) and view live compiler version (`Blood v0.0.30`), renderer, WASM size, `0` imports, and audio pack stats.
 
 ---
 
@@ -232,9 +232,9 @@ One pure-Blood learning engine and one shared Blood UI drive **two native target
 
 ### Prerequisites
 
-- **[Blood `v0.0.28` (pre-alpha)](https://github.com/anomalyco/blood)** on `PATH` (`export PATH="$HOME/.blood/bin:$PATH"`).
+- **[Blood `v0.0.30` (pre-alpha)](https://github.com/anomalyco/blood)** on `PATH` (`export PATH="$HOME/.blood/bin:$PATH"`).
 - **WebAssembly builds:** on macOS install matching `brew install llvm@22 lld@22` for `--release --opt z` LTO builds (`scripts/build-web.sh` falls back to `--dev` if `lld@22` is absent); on Ubuntu 24.04+ install `clang lld`.
-- **macOS native `.app`:** Xcode Command Line Tools (`clang` 16+) + optional `librsvg` for icon rasterization.
+- **macOS native `.app`:** Xcode Command Line Tools (Apple Clang 17+ / upstream Clang 18+) + optional `librsvg` for icon rasterization.
 
 ### Check, Lint, Test & Benchmark
 

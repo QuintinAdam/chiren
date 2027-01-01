@@ -6,12 +6,12 @@ ChiRen (血練) is released under the [MIT License](./LICENSE). It incorporates 
 
 ## 1. Blood Compiler, Standard Library & Web UI Host
 
-- **Project**: [Blood (`anomalyco/blood`)](https://github.com/anomalyco/blood) (`v0.0.28`)
+- **Project**: [Blood (`anomalyco/blood`)](https://github.com/anomalyco/blood) (`v0.0.30`)
 - **License**: MIT License
 - **Usage**:
   - ChiRen's core engine, shared UI, macOS desktop binary, and WebAssembly cdylib are built with the Blood compiler, standard library, and packages (`ui`, `ui.app`, `ui.desktop`, `ui.web`, `ui.tokens`, `abi`, `color`, `gpu`, `motion`, `verify`).
   - `web/host/` (`abi.js`, `editor.js`, `host.js`, `render.js`, `trap.js`, `ui.wgsl`, `window.js`) is adapted from `anomalyco/blood` (`v0.0.28`, `pkg/ui/web/js/`) with CJK typography, high-DPR mobile support, touch scrolling, and host-bridge extensions.
-- **Notice**: Copyright (c) Blood Contributors. Licensed under the MIT License. See <https://github.com/anomalyco/blood/blob/v0.0.28/LICENSE> and <https://github.com/anomalyco/blood/blob/v0.0.28/THIRD-PARTY-NOTICES.md>.
+- **Notice**: Copyright (c) Blood Contributors. Licensed under the MIT License. See <https://github.com/anomalyco/blood/blob/v0.0.30/LICENSE> and <https://github.com/anomalyco/blood/blob/v0.0.30/THIRD-PARTY-NOTICES.md>.
 
 ---
 

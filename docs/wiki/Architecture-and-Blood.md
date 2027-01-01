@@ -1,7 +1,7 @@
 # Architecture & Blood
 
 > [!WARNING]
-> **Pre-Alpha Language Stability Notice:** ChiRen is built on **[Blood](https://github.com/anomalyco/blood) `v0.0.28` (pre-alpha)**. Blood does not promise backward compatibility before `1.0`. Syntax, standard library APIs, `pkg/ui`, `pkg/verify`, compiler flags, and WASM LTO toolchain requirements are **expected to change** as Blood matures. Always keep `package.lock` and the pinned toolchain version (`v0.0.28`) in sync when building from source.
+> **Pre-Alpha Language Stability Notice:** ChiRen is built on **[Blood](https://github.com/anomalyco/blood) `v0.0.30` (pre-alpha)**. Blood does not promise backward compatibility before `1.0`. Syntax, standard library APIs, `pkg/ui`, `pkg/verify`, compiler flags, and WASM LTO toolchain requirements are **expected to change** as Blood matures. Always keep `package.lock` and the pinned toolchain version (`v0.0.30`) in sync when building from source.
 
 ---
 
@@ -64,12 +64,14 @@ Instead of declaring custom WASM imports, `web/frame.blood` exports three clean 
 - **`blood lint`** — static lint checks (`0` findings across the workspace).
 - **`blood test`** — **42/42** tests covering unit invariants, `pkg/verify` randomized properties, 600-state BFS model checking, `ui.FakeShell` screen/flow tests, and desktop checks.
 - **`blood bench`** — Apple Silicon `-O3` microbenchmarks for FSRS-6 reviews, distractor generation, JSON state round-trips, session composition, and full curriculum convergence.
-- **GitHub Actions CI (`.github/workflows/ci.yml`):** pins Blood `v0.0.28` with SHA-256 verification, runs `check`, `lint`, `test`, `bench`, builds `web/surface.wasm`, asserts `0` WASM imports, and syntax-checks JS/JSON/shell scripts.
+- **GitHub Actions CI (`.github/workflows/ci.yml`):** pins Blood `v0.0.30` with SHA-256 verification, runs `check`, `lint`, `test`, `bench`, builds `web/surface.wasm`, asserts `0` WASM imports, and syntax-checks JS/JSON/shell scripts.
 
 ---
 
-## Known Blood `v0.0.28` Quirks Handled in ChiRen
+## Known Blood `v0.0.30` Quirks Handled in ChiRen
 
 - **Release WASM LTO:** Requires matching LLVM & LLD major versions (`brew install llvm@22 lld@22` on macOS). `scripts/build-web.sh` auto-detects and falls back to `--dev` if `lld@22` is missing.
+- **Native AArch64 Clang floor:** Non-Windows AArch64 builds (including macOS arm64) require Apple Clang 17+ or upstream Clang 18+.
+- **FFI forwarding manifest rule:** `web/package.blood` sets `allow_ffi: true` on `ui.web` because it forwards `ui`'s FFI authority.
 - **CJK glyph measurement in `ui.web`:** `ui.OutlineText` approximates every Unicode scalar at ~`0.54 em`. ChiRen's vendored `web/host/render.js` detects wide Kana/CJK runs and expands the Canvas 2D clip box to measured glyph ink width (clamped to container bounds).
-- **Pre-alpha tracking:** If you fork ChiRen and upgrade Blood past `v0.0.28`, expect to adjust syntax, `std.*` signatures, and `pkg/ui` layout APIs.
+- **Pre-alpha tracking:** If you fork ChiRen and upgrade Blood past `v0.0.30`, expect to adjust syntax, `std.*` signatures, and `pkg/ui` layout APIs.

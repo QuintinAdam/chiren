@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting a bug! Note that ChiRen is built on **Blood `v0.0.28` (pre-alpha)**.
+        Thanks for reporting a bug! Note that ChiRen is built on **Blood `v0.0.30` (pre-alpha)**.
   - type: dropdown
     id: platform
     attributes:
@@ -22,7 +22,7 @@ body:
     id: os_browser
     attributes:
       label: OS & Browser / Blood Version
-      placeholder: "e.g., Android 16 / Chrome 145, or macOS 15.3 / Blood v0.0.28"
+      placeholder: "e.g., Android 16 / Chrome 145, or macOS 15.3 / Blood v0.0.30"
     validations:
       required: true
   - type: textarea

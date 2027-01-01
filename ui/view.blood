@@ -2332,7 +2332,7 @@ priv fn draw_settings_screen(s: AppModel, mut v: ui.View<Msg>, p: Palette) {
         // Engine & Blood Inspector card
         v.col("set_inspector", ui.Box { style: card_st, gap: 6.0 }) { mut v =>
             v.text_box("st_insp_lbl", "ENGINE & BLOOD INSPECTOR", .Fill, .Hug, lbl_st)
-            draw_prose(mut v, "insp_compiler", "COMPILER: Blood v0.0.28 · chiren_core (caps: [])", insp_max_chars, insp_line_st)
+            draw_prose(mut v, "insp_compiler", "COMPILER: Blood v0.0.30 · chiren_core (caps: [])", insp_max_chars, insp_line_st)
             draw_prose(
                 mut v,
                 "insp_runtime",

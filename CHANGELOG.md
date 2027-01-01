@@ -2,9 +2,12 @@
 
 All notable changes to ChiRen (血練) are documented in this file. The project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) conventions.
 
-> **Pre-Alpha Note:** ChiRen is built on **Blood `v0.0.28` (pre-alpha)**. Toolchain upgrades before Blood 1.0 may require source compatibility updates.
+> **Pre-Alpha Note:** ChiRen is built on **Blood `v0.0.30` (pre-alpha)**. Toolchain upgrades before Blood 1.0 may require source compatibility updates.
 
 ## [Unreleased]
+
+### Changed
+- **Blood toolchain upgrade (`v0.0.28` → `v0.0.30`):** refreshed `package.lock`, added required `allow_ffi: true` on `ui.web` in `web/package.blood`, updated CI/Pages/Release pins and SHA-256 verification, and bumped `web/sw.js` (`chiren-v18`). Zero-import `web/surface.wasm` shrunk from `1,289,417` B raw / `514,607` B gzip to `1,263,673` B raw (`-2.00%`) / `506,277` B gzip (`-1.62%`).
 
 ### Added
 - **GitHub Pages Guide & Download Hub** (`docs/guide/index.html`, staged at `/guide/` and `/docs/guide/`) in Obsidian Dark / Bone-Washi Light design.

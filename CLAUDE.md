@@ -1,8 +1,8 @@
 # ChiRen (血練) — Engineering Guide
 
-Audio-first Japanese Hiragana & Katakana real-word trainer written in **[Blood](https://github.com/anomalyco/blood) `v0.0.28` (pre-alpha)** and Blood UI (`pkg/ui`). One shared codebase compiles to both a **zero-import WebAssembly PWA** and a **native macOS Metal / CoreText `.app` bundle**, with zero backend, zero accounts, and 100% same-origin/local offline audio.
+Audio-first Japanese Hiragana & Katakana real-word trainer written in **[Blood](https://github.com/anomalyco/blood) `v0.0.30` (pre-alpha)** and Blood UI (`pkg/ui`). One shared codebase compiles to both a **zero-import WebAssembly PWA** and a **native macOS Metal / CoreText `.app` bundle**, with zero backend, zero accounts, and 100% same-origin/local offline audio.
 
-> **Pre-Alpha Toolchain Note:** Blood `v0.0.28` is pre-alpha. Syntax, standard library APIs, `pkg/ui`, `pkg/verify`, and compiler flags may change before Blood 1.0. Keep `package.lock` and the pinned Blood version intact unless explicitly upgrading the toolchain.
+> **Pre-Alpha Toolchain Note:** Blood `v0.0.30` is pre-alpha. Syntax, standard library APIs, `pkg/ui`, `pkg/verify`, and compiler flags may change before Blood 1.0. Keep `package.lock` and the pinned Blood version intact unless explicitly upgrading the toolchain.
 
 ---
 

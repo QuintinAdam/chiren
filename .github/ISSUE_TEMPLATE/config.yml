@@ -11,4 +11,4 @@ contact_links:
     about: Questions, study strategies, and ideas before opening a feature request.
   - name: Upstream Blood Language (Pre-Alpha)
     url: https://github.com/anomalyco/blood
-    about: ChiRen runs on pre-alpha Blood v0.0.28 — report compiler/language bugs upstream.
+    about: ChiRen runs on pre-alpha Blood v0.0.30 — report compiler/language bugs upstream.

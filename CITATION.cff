@@ -20,7 +20,7 @@ keywords:
   - voicevox
 abstract: >-
   ChiRen is an MIT-licensed, local-first Japanese Hiragana and Katakana trainer
-  written in pre-alpha Blood (v0.0.28) and Blood UI, compiling from one codebase
+  written in pre-alpha Blood (v0.0.30) and Blood UI, compiling from one codebase
   to both a zero-import WebAssembly PWA and a native macOS Metal/CoreText app
   with 1,975 clean-room words, 60 bridging phrases, FSRS-6 scheduling, and
   offline VOICEVOX neural audio.

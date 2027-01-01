@@ -8,7 +8,7 @@ ChiRen is a **static, local-first application** with no backend server, no user 
 - All runtime audio files are same-origin static MP3s (or bundled locally inside `ChiRen.app` on macOS).
 - Local mic recordings for Pitch / Waveform Compare stay strictly in RAM (`Blob` URL) and are never uploaded or written to disk.
 - Backup JSON imports are capped at `5 MiB` and strictly validated inside WASM (`core/codec.blood`) before touching live state.
-- Note that ChiRen is built with **Blood `v0.0.28` (pre-alpha)**; toolchain security updates will follow upstream Blood releases.
+- Note that ChiRen is built with **Blood `v0.0.30` (pre-alpha)**; toolchain security updates will follow upstream Blood releases.
 
 ## Supported Versions
 

@@ -1,7 +1,7 @@
 # ChiRen (血練) Wiki
 
 > [!WARNING]
-> **Pre-Alpha Language Notice:** ChiRen is built with a **pre-alpha version of the [Blood](https://github.com/anomalyco/blood) programming language (`v0.0.28`)**. The compiled WebAssembly web app runs reliably in modern browsers with no toolchain required, but Blood's language syntax, standard library, `pkg/ui`, and build flags are actively changing before 1.0.
+> **Pre-Alpha Language Notice:** ChiRen is built with a **pre-alpha version of the [Blood](https://github.com/anomalyco/blood) programming language (`v0.0.30`)**. The compiled WebAssembly web app runs reliably in modern browsers with no toolchain required, but Blood's language syntax, standard library, `pkg/ui`, and build flags are actively changing before 1.0.
 
 Welcome to the **ChiRen (血練)** documentation — your guide to learning Japanese Hiragana & Katakana through real words, audio-first drills, FSRS-6 scheduling, and zero-backend offline software.
 
@@ -12,7 +12,7 @@ Welcome to the **ChiRen (血練)** documentation — your guide to learning Japa
 - **[How ChiRen Works](How-ChiRen-Works)** — The 5 non-negotiable pedagogy rules, yield-based non-gojūon unlocking, empirical Bayes fluency, spiral reinforcement, progressive word-length scaling, bridging phrases, distractors, and FSRS-6.
 - **[Study Guide: Best Results](Study-Guide-Best-Results)** — Daily study cadence, how to use every drill mode (`KanaMeet`, `AudioPick`, `KanaBuild`, `SpeakCheck`, `PhraseBridge`, Voice Recording & Pitch Compare), `Quiet Mode`, `Confusion Radar`, and common mistakes to avoid.
 - **[Install & Offline Setup](Install-and-Offline-Setup)** — Web PWA, Android Chrome, iOS Safari, one-tap Offline Audio download, macOS native `.app` bundle, and cross-device JSON backup/restore.
-- **[Architecture & Blood](Architecture-and-Blood)** — Single-codebase Blood `v0.0.28` workspace, 0-import WASM32 + host bridge, `pkg/verify` property tests & model check, benchmarks, and pre-alpha Blood stability notes.
+- **[Architecture & Blood](Architecture-and-Blood)** — Single-codebase Blood `v0.0.30` workspace, 0-import WASM32 + host bridge, `pkg/verify` property tests & model check, benchmarks, and pre-alpha Blood stability notes.
 - **[Audio, Privacy & Licensing](Audio-Privacy-and-Licensing)** — Same-origin static audio verification, local RAM-only mic recording vs optional `SpeechRecognition`, Google Fonts disclosure, clean-room vocabulary policy, and VOICEVOX attribution.
 
 ---

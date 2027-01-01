@@ -10,5 +10,5 @@
 ---
 
 **Notice**
-- Built on **Blood v0.0.28** *(pre-alpha — expected to change before 1.0)*
+- Built on **Blood v0.0.30** *(pre-alpha — expected to change before 1.0)*
 - MIT License · Local-first

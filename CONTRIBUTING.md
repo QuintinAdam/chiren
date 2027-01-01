@@ -1,9 +1,9 @@
 # Contributing to ChiRen (血練)
 
-Thank you for your interest in improving ChiRen! ChiRen is an MIT-licensed, local-first Japanese Hiragana & Katakana real-word trainer written in [Blood](https://github.com/anomalyco/blood) (`v0.0.28`, **pre-alpha**) and Blood UI (`pkg/ui`), compiling from one shared codebase to both a zero-import WebAssembly PWA and a native macOS Metal/CoreText desktop app.
+Thank you for your interest in improving ChiRen! ChiRen is an MIT-licensed, local-first Japanese Hiragana & Katakana real-word trainer written in [Blood](https://github.com/anomalyco/blood) (`v0.0.30`, **pre-alpha**) and Blood UI (`pkg/ui`), compiling from one shared codebase to both a zero-import WebAssembly PWA and a native macOS Metal/CoreText desktop app.
 
 > [!WARNING]
-> **Pre-Alpha Blood Language Notice:** ChiRen targets **Blood `v0.0.28` (pre-alpha)**, whose language syntax, standard library, `pkg/ui`, `pkg/verify`, and build flags are actively evolving and expected to break before Blood 1.0. Keep `package.lock` and the pinned Blood version intact unless your PR is specifically upgrading the Blood toolchain.
+> **Pre-Alpha Blood Language Notice:** ChiRen targets **Blood `v0.0.30` (pre-alpha)**, whose language syntax, standard library, `pkg/ui`, `pkg/verify`, and build flags are actively evolving and expected to break before Blood 1.0. Keep `package.lock` and the pinned Blood version intact unless your PR is specifically upgrading the Blood toolchain.
 
 Please also review our [Code of Conduct](./CODE_OF_CONDUCT.md) and [Security Policy](./SECURITY.md) before participating.
 
@@ -25,7 +25,7 @@ Every pull request must preserve ChiRen's five core pedagogy invariants (verifie
 
 ### Prerequisites
 
-- **Blood `v0.0.28` (pre-alpha)**:
+- **Blood `v0.0.30` (pre-alpha)**:
   ```sh
   curl -fsSL https://blood-lang.org/install.sh | sh
   export PATH="$HOME/.blood/bin:$PATH"
@@ -34,7 +34,7 @@ Every pull request must preserve ChiRen's five core pedagogy invariants (verifie
 - **For WebAssembly builds** (`web/surface.wasm`):
   - **macOS**: `brew install llvm@22 lld@22` (matching LLVM/LLD majors unlock compact `--release --opt z` LTO builds).
   - **Linux (Ubuntu 24.04+)**: `sudo apt-get install -y clang lld`.
-- **For macOS native desktop builds** (`dist/chiren` / `dist/ChiRen.app`): Xcode Command Line Tools (`clang` 16+), plus optional `librsvg` (`brew install librsvg`) for SVG icon rasterization.
+- **For macOS native desktop builds** (`dist/chiren` / `dist/ChiRen.app`): Xcode Command Line Tools (Apple Clang 17+ / upstream Clang 18+), plus optional `librsvg` (`brew install librsvg`) for SVG icon rasterization.
 
 ### Workspace Structure
 

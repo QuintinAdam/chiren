@@ -37,7 +37,7 @@ Open your ChiRen GitHub Pages URL (or local server `http://127.0.0.1:4173`) in a
 
 ## Option 4: Native macOS Desktop `.app` (Apple Silicon)
 
-Requires **Blood `v0.0.28` (pre-alpha)** and Xcode Command Line Tools (`clang` 16+), plus optional `librsvg` (`brew install librsvg`) for SVG icon rasterization.
+Requires **Blood `v0.0.30` (pre-alpha)** and Xcode Command Line Tools (Apple Clang 17+ / upstream Clang 18+), plus optional `librsvg` (`brew install librsvg`) for SVG icon rasterization.
 
 ```sh
 export PATH="$HOME/.blood/bin:$PATH"
