@@ -24,7 +24,7 @@ ChiRen (知練) is released under the [MIT License](./LICENSE). It incorporates 
 - **Terms of Use**:
   - VOICEVOX general terms: <https://voicevox.hiroshiba.jp/term/>
   - 春日部つむぎ (Kasukabe Tsumugi) character & voice terms: <https://tsukushinyoki10.wixsite.com/ktsumugiofficial/利用規約>
-  - 玄野武宏 (Kurono Takehiro) character & voice terms: <https://virvoxproject.wixsite.com/official/玄野武宏の利用規約>
+  - 玄野武宏 (Kurono Takehiro) character & voice terms: <https://virvoxproject.wixsite.com/official/voicevoxの利用規約>
 - **Usage**: The pre-generated 48 kbps mono 24 kHz MP3 clips under `web/audio/{v0,v1}/` were synthesized offline with VOICEVOX for Japanese kana, word, and phrase pronunciation drills. Any redistribution, fork, or deployment that includes these audio clips **must retain the speaker credits** (`VOICEVOX:春日部つむぎ` and `VOICEVOX:玄野武宏`) and comply with each speaker's published terms of use.
 
 ---

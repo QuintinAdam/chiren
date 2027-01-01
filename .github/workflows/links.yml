@@ -35,6 +35,8 @@ jobs:
             --no-progress
             --exclude-all-private
             --accept 200,429
+            --fallback-extensions md
+            --exclude '^file://.*/favicon\.ico$'
             --exclude-path web/audio
             ./README.md ./CONTRIBUTING.md ./THIRD_PARTY_NOTICES.md ./SECURITY.md ./CODE_OF_CONDUCT.md ./CHANGELOG.md ./docs/guide/index.html ./docs/wiki
           fail: true
