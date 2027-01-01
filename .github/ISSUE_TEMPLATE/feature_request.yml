@@ -1,0 +1,29 @@
+name: Feature Request
+description: Suggest an improvement to drills, UI, offline audio, or tooling
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ideas are welcome! All core features must respect ChiRen's 5 rules: no gojūon order, no single-kana quiz, real words from Lesson 1, same-start distractors, and local-first operation.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or learning goal
+      description: What learning friction or workflow problem would this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: How should it work from a learner's or developer's perspective?
+    validations:
+      required: true
+  - type: checkboxes
+    id: alignment
+    attributes:
+      label: Alignment check
+      options:
+        - label: Respects non-gojūon ordering and real-word-only drills
+        - label: Works locally / offline without requiring cloud API keys or accounts

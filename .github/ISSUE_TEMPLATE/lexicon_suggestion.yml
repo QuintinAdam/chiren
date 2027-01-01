@@ -1,0 +1,37 @@
+name: Lexicon or Bridging Phrase Suggestion
+description: Suggest clean-room everyday Hiragana/Katakana words, combo fixes, or bridging phrases
+labels: ["lexicon"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        All vocabulary in `core/lexicon.blood` must be **clean-room, everyday modern Japanese** (no dictionary dumps or copyrighted corpora).
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Entry type
+      options:
+        - Hiragana word (add or fix)
+        - Katakana word / modern combo (add or fix)
+        - Bridging phrase (`PHRASES_TSV`)
+        - Reading / gloss / kanji correction
+    validations:
+      required: true
+  - type: textarea
+    id: entries
+    attributes:
+      label: Suggested entry or correction
+      placeholder: |
+        kana: コンビニエンスストア
+        gloss: convenience store
+        kanji: (optional for Hiragana / phrases)
+        notes: natural everyday loanword covering ...
+    validations:
+      required: true
+  - type: checkboxes
+    id: clean_room
+    attributes:
+      label: Clean-room confirmation
+      options:
+        - label: This is standard everyday Japanese authored directly (not copied from Kanjium, JMdict, or another proprietary corpus)
+          required: true

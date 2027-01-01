@@ -1,0 +1,49 @@
+name: Bug Report
+description: Report a bug in the ChiRen web PWA, audio playback, or native macOS app
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! Note that ChiRen is built on **Blood `v0.0.28` (pre-alpha)**.
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - Web PWA — Android Chrome
+        - Web PWA — iOS Safari
+        - Web PWA — Desktop Browser (Chrome/Firefox/Safari/Edge)
+        - Native macOS App (ChiRen.app)
+        - Build from source (Blood CLI / CI)
+    validations:
+      required: true
+  - type: input
+    id: os_browser
+    attributes:
+      label: OS & Browser / Blood Version
+      placeholder: "e.g., Android 16 / Chrome 145, or macOS 15.3 / Blood v0.0.28"
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Settings → Offline Audio
+        2. Tap Download Takehiro audio for offline
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Console errors / screenshots (optional)
+      description: Paste any console errors or drag-and-drop screenshots. Please do not include personal data.

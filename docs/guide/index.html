@@ -1,0 +1,719 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0e0c0d">
+  <meta name="description" content="ChiRen (血練) — Install, offline setup, and study guide for the audio-first Japanese Hiragana & Katakana real-word trainer written in Blood and WebAssembly.">
+  <title>ChiRen (血練) — Guide, Install &amp; Download Hub</title>
+  <link rel="icon" href="../../favicon.ico" sizes="any">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=Noto+Serif+JP:wght@600;700&display=swap" rel="stylesheet">
+  <script>
+    try {
+      if (localStorage.getItem('chiren.theme.v1') === 'light') {
+        document.documentElement.dataset.theme = 'light';
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.setAttribute('content', '#f6efe5');
+      }
+    } catch (e) {}
+  </script>
+  <style>
+    :root {
+      --bg: #f6efe5;
+      --surface: #efe6d9;
+      --card: #fcf9f3;
+      --ink: #140f10;
+      --muted: #625457;
+      --border: #ddd2c3;
+      --accent: #a81726;
+      --accent-soft: rgba(168, 23, 38, 0.10);
+      --accent-ink: #ffffff;
+      --warn-bg: rgba(168, 23, 38, 0.08);
+      --warn-border: rgba(168, 23, 38, 0.35);
+      --shadow: 0 12px 34px rgba(20, 15, 16, 0.07);
+    }
+    html[data-theme="dark"] {
+      --bg: #0e0c0d;
+      --surface: #151113;
+      --card: #1a1517;
+      --ink: #f6efe5;
+      --muted: #a2958f;
+      --border: #2f2428;
+      --accent: #c31c2d;
+      --accent-soft: rgba(195, 28, 45, 0.16);
+      --accent-ink: #fbf7f0;
+      --warn-bg: rgba(195, 28, 45, 0.12);
+      --warn-border: rgba(244, 91, 105, 0.42);
+      --shadow: 0 16px 40px rgba(0, 0, 0, 0.38);
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Inter", system-ui, -apple-system, sans-serif;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    html[data-theme="dark"] a { color: #f45b69; }
+    a:hover { text-decoration: underline; }
+    code, pre {
+      font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    code {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 0.12em 0.4em;
+      font-size: 0.87em;
+    }
+    pre {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      overflow-x: auto;
+      font-size: 13px;
+      line-height: 1.55;
+      margin: 12px 0 0;
+    }
+    pre code {
+      background: none;
+      border: none;
+      padding: 0;
+      font-size: inherit;
+    }
+    .wrap {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 0 20px;
+    }
+    header.topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 64px;
+      flex-wrap: wrap;
+      padding-top: 10px;
+      padding-bottom: 10px;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--ink) !important;
+      text-decoration: none !important;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      font-size: 15px;
+    }
+    .hanko {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      background: var(--accent);
+      border: 1.5px solid rgba(246, 239, 229, 0.85);
+      outline: 2px solid var(--accent);
+      color: #fbf7f0;
+      display: grid;
+      place-items: center;
+      font-family: "Noto Serif JP", serif;
+      font-size: 18px;
+      font-weight: 700;
+      line-height: 1;
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 12px;
+    }
+    .nav-links a {
+      color: var(--muted);
+    }
+    .nav-links a:hover {
+      color: var(--ink);
+      text-decoration: none;
+    }
+    .theme-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--ink);
+      font: 500 11px/1 "IBM Plex Mono", monospace;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding: 8px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .hero {
+      padding: 46px 0 32px;
+      text-align: center;
+    }
+    .pill-row {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--muted);
+      font: 500 11px/1.2 "IBM Plex Mono", monospace;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    .badge.warn {
+      border-color: var(--warn-border);
+      background: var(--warn-bg);
+      color: var(--ink);
+    }
+    .hero h1 {
+      font-family: "Instrument Serif", Georgia, serif;
+      font-size: clamp(44px, 7vw, 72px);
+      font-weight: 400;
+      line-height: 1.05;
+      margin: 0 0 10px;
+      letter-spacing: -0.02em;
+    }
+    .hero .tagline {
+      font-family: "Instrument Serif", Georgia, serif;
+      font-style: italic;
+      font-size: clamp(20px, 3vw, 28px);
+      color: var(--muted);
+      margin: 0 auto 20px;
+      max-width: 680px;
+    }
+    .hero .lead {
+      max-width: 720px;
+      margin: 0 auto 28px;
+      color: var(--muted);
+      font-size: 16px;
+    }
+    .cta-row {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 30px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 46px;
+      padding: 11px 22px;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 14px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--ink) !important;
+      text-decoration: none !important;
+      transition: transform 120ms ease, border-color 120ms ease;
+    }
+    .btn:hover { transform: translateY(-1px); border-color: var(--accent); }
+    .btn.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--accent-ink) !important;
+      box-shadow: 0 10px 24px rgba(195, 28, 45, 0.25);
+    }
+    .banner {
+      width: 100%;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      display: block;
+    }
+    .callout {
+      margin: 28px 0;
+      padding: 18px 20px;
+      border-radius: 12px;
+      border: 1px solid var(--warn-border);
+      background: var(--warn-bg);
+      font-size: 14.5px;
+    }
+    .callout strong { display: block; margin-bottom: 4px; font-family: "IBM Plex Mono", monospace; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); }
+    html[data-theme="dark"] .callout strong { color: #f45b69; }
+    section {
+      padding: 40px 0;
+      border-top: 1px solid var(--border);
+    }
+    section h2 {
+      font-family: "Instrument Serif", Georgia, serif;
+      font-size: clamp(30px, 4.5vw, 42px);
+      font-weight: 400;
+      margin: 0 0 8px;
+      line-height: 1.1;
+    }
+    .section-sub {
+      color: var(--muted);
+      margin: 0 0 24px;
+      max-width: 720px;
+      font-size: 15.5px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(235px, 1fr));
+      gap: 16px;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 16px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      box-shadow: var(--shadow);
+    }
+    .card h3 {
+      margin: 0 0 8px;
+      font-size: 16px;
+      font-weight: 600;
+    }
+    .card p, .card li {
+      margin: 0;
+      color: var(--muted);
+      font-size: 14px;
+    }
+    .card ol, .card ul {
+      margin: 8px 0 0;
+      padding-left: 18px;
+      display: grid;
+      gap: 6px;
+    }
+    .kicker {
+      font: 500 11px/1 "IBM Plex Mono", monospace;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 8px;
+      display: block;
+    }
+    html[data-theme="dark"] .kicker { color: #f45b69; }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px;
+      margin: 22px 0 0;
+    }
+    .stat {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      text-align: center;
+    }
+    .stat .num {
+      font-family: "Instrument Serif", Georgia, serif;
+      font-size: 34px;
+      line-height: 1.05;
+      display: block;
+    }
+    .stat .lbl {
+      font: 500 11px/1.3 "IBM Plex Mono", monospace;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      margin-top: 4px;
+      display: block;
+    }
+    .rules {
+      display: grid;
+      gap: 12px;
+      margin-top: 16px;
+    }
+    .rule {
+      display: grid;
+      grid-template-columns: 38px 1fr;
+      gap: 14px;
+      align-items: start;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 18px;
+    }
+    .rule-num {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font: 600 14px/1 "IBM Plex Mono", monospace;
+      display: grid;
+      place-items: center;
+    }
+    html[data-theme="dark"] .rule-num { color: #f45b69; }
+    .rule h3 { margin: 0 0 4px; font-size: 15.5px; }
+    .rule p { margin: 0; color: var(--muted); font-size: 14px; }
+    .preview-box {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 20px;
+      text-align: center;
+    }
+    .preview-box img {
+      max-width: 100%;
+      width: 760px;
+      border-radius: 10px;
+      display: block;
+      margin: 0 auto 10px;
+      border: 1px solid var(--border);
+    }
+    .shots {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px;
+    }
+    figure.shot {
+      margin: 0;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+      text-align: center;
+    }
+    figure.shot img {
+      width: 100%;
+      height: auto;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      display: block;
+    }
+    figure.shot figcaption {
+      margin-top: 8px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 32px 0 48px;
+      color: var(--muted);
+      font-size: 13.5px;
+    }
+    .footer-grid {
+      display: flex;
+      justify-content: space-between;
+      align-items: start;
+      flex-wrap: wrap;
+      gap: 20px;
+    }
+    @media (max-width: 560px) {
+      .hero { padding: 28px 0 22px; }
+      .cta-row .btn { width: 100%; }
+      .nav-links { gap: 10px; font-size: 11px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <a class="brand" href="../../">
+        <span class="hanko" lang="ja">血</span>
+        <span>CHIREN · 血練</span>
+      </a>
+      <nav class="nav-links" aria-label="Guide navigation">
+        <a href="#who">Who It's For</a>
+        <a href="#install">Install</a>
+        <a href="#how">How It Works</a>
+        <a href="#best-results">Study Guide</a>
+        <a href="#privacy">Privacy</a>
+        <button id="theme-toggle" class="theme-btn" type="button">Light</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="hero">
+      <div class="pill-row">
+        <span class="badge warn">Pre-Alpha Blood v0.0.28</span>
+        <span class="badge">MIT License</span>
+        <span class="badge">0 WASM Imports</span>
+        <span class="badge">100% Local-First</span>
+      </div>
+      <h1>ChiRen (血練)</h1>
+      <p class="tagline">Your Japanese kana training, written in Blood.</p>
+      <p class="lead">
+        An audio-first Hiragana &amp; Katakana trainer built around <strong>real everyday Japanese words</strong>,
+        non-gojūon yield unlocking, same-start distractors, FSRS-6 scheduling, and offline VOICEVOX neural audio.
+      </p>
+      <div class="cta-row">
+        <a class="btn primary" href="../../">Launch Web App →</a>
+        <a class="btn" href="#install">Install &amp; Offline Setup</a>
+        <a class="btn" href="#best-results">Study Guide</a>
+      </div>
+      <img class="banner" src="../hero-banner.png" alt="ChiRen (血練) — Crimson lacquer hero banner">
+      <div class="stats">
+        <div class="stat"><span class="num">1,975</span><span class="lbl">Real Hira &amp; Kata Words</span></div>
+        <div class="stat"><span class="num">234</span><span class="lbl">Kana &amp; Combo Units</span></div>
+        <div class="stat"><span class="num">60</span><span class="lbl">Bridging Phrases</span></div>
+        <div class="stat"><span class="num">4,538</span><span class="lbl">Offline VOICEVOX Clips</span></div>
+      </div>
+    </div>
+
+    <div class="callout" role="note">
+      <strong>Pre-Alpha Language Notice — Blood v0.0.28</strong>
+      ChiRen is written in a <strong>pre-alpha version of the <a href="https://github.com/anomalyco/blood">Blood</a> programming language (<code>v0.0.28</code>)</strong>.
+      The compiled WebAssembly app runs directly in modern browsers with no Blood toolchain required, but if you build from source, expect language syntax, stdlib APIs, <code>pkg/ui</code>, and compiler flags to change before Blood 1.0.
+    </div>
+
+    <section id="who">
+      <h2>Who ChiRen Is For</h2>
+      <p class="section-sub">Designed for learners who want lasting reading and listening reflexes — not chart memorization.</p>
+      <div class="grid">
+        <div class="card">
+          <span class="kicker">01 · Beginners</span>
+          <h3>Starting Hiragana From Zero</h3>
+          <p>Avoid the trap of memorizing <code>あいうえお / かきくけこ</code> chart positions. You start reading 23 real words in Lesson 1 with only 5 kana.</p>
+        </div>
+        <div class="card">
+          <span class="kicker">02 · Katakana Fix</span>
+          <h3>Mastering Modern Loanwords</h3>
+          <p>Covers Katakana yōon and everyday foreign-sound combos like <code>ティ</code>, <code>ディ</code>, <code>デュ</code>, <code>シェ</code>, <code>ジェ</code>, <code>チェ</code>, <code>ウィ</code>, <code>ウォ</code>, <code>ファ–フォ</code>, and <code>ヴァ–ヴォ</code>.</p>
+        </div>
+        <div class="card">
+          <span class="kicker">03 · Commuters &amp; Travelers</span>
+          <h3>100% Airplane-Mode Study</h3>
+          <p>Zero backend, zero accounts, zero logins. Cache a full VOICEVOX voice pack in one tap (~8.6 MB) and practice anywhere without Wi-Fi.</p>
+        </div>
+        <div class="card">
+          <span class="kicker">04 · Engineers</span>
+          <h3>Blood &amp; Zero-Import WASM</h3>
+          <p>One pure-Blood codebase compiles to a 0-import WASM32 PWA and a native macOS Metal/CoreText app, backed by <code>pkg/verify</code> property tests.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="install">
+      <h2>Easy Download &amp; Install</h2>
+      <p class="section-sub">No account, no subscription, and no server required. Pick your platform below.</p>
+      <div class="grid-2">
+        <div class="card">
+          <span class="kicker">Fastest · Any Browser</span>
+          <h3>Instant Web App (Zero Install)</h3>
+          <p>Open the live app directly in Chrome, Safari, Edge, or Firefox. Progress saves automatically in your browser.</p>
+          <p style="margin-top: 12px;"><a class="btn primary" href="../../">Open ChiRen Now →</a></p>
+        </div>
+        <div class="card">
+          <span class="kicker">Android · Recommended Mobile</span>
+          <h3>Install as Offline PWA (Chrome)</h3>
+          <ol>
+            <li>Open the <a href="../../">web app</a> in Android Chrome.</li>
+            <li>Tap <strong>⋮ → Install app</strong> (or <em>Add to Home screen</em>).</li>
+            <li>Open <strong>Settings → Offline Audio</strong> and tap <strong>Download Takehiro audio for offline</strong> (~8.6 MB, 2,269 clips).</li>
+          </ol>
+        </div>
+        <div class="card">
+          <span class="kicker">iPhone / iPad · Safari</span>
+          <h3>Add to Home Screen (iOS)</h3>
+          <ol>
+            <li>Open the <a href="../../">web app</a> in Safari.</li>
+            <li>Tap <strong>Share → Add to Home Screen</strong>.</li>
+            <li>Open ChiRen from your Home Screen and tap <strong>Settings → Offline Audio → Download</strong>.</li>
+          </ol>
+        </div>
+        <div class="card">
+          <span class="kicker">macOS · Apple Silicon</span>
+          <h3>Native Metal / CoreText <code>.app</code></h3>
+          <p>Builds a standalone signed <code>dist/ChiRen.app</code> with all 4,538 VOICEVOX MP3 clips bundled inside (zero network required):</p>
+          <pre><code>export PATH="$HOME/.blood/bin:$PATH"
+./scripts/bundle-macos-app.sh
+open dist/ChiRen.app</code></pre>
+        </div>
+      </div>
+      <div class="card" style="margin-top: 16px;">
+        <span class="kicker">Cross-Device Progress</span>
+        <h3>Portable JSON Backups (No Account Needed)</h3>
+        <p>Moving from your laptop to your phone? Open <strong>Settings → Export Backup JSON</strong> to download <code>chiren-backup-YYYY-MM-DD.json</code>, then use <strong>Import Backup</strong> on the new device. Backups are strictly validated in WASM before replacing live state.</p>
+      </div>
+    </section>
+
+    <section id="how">
+      <h2>How ChiRen Works</h2>
+      <p class="section-sub">Five non-negotiable pedagogy rules — checked automatically by randomized property tests and a 600-state BFS model checker.</p>
+      <div class="rules">
+        <div class="rule">
+          <div class="rule-num">1</div>
+          <div>
+            <h3>Never Gojūon Row Order</h3>
+            <p>Unlock order, drills, word banks, and your Archimedean spiral <strong>Constellation</strong> never group kana by chart row. You recognize shapes for what they sound like inside words, not where they sit in a grid.</p>
+          </div>
+        </div>
+        <div class="rule">
+          <div class="rule-num">2</div>
+          <div>
+            <h3>Never a Single-Kana Quiz</h3>
+            <p>A lone kana appears only in the brief, ungraded <code>KanaMeet</code> warm-up right after unlocking it — immediately paired with 3 real words showing it at the start, middle, and end.</p>
+          </div>
+        </div>
+        <div class="rule">
+          <div class="rule-num">3</div>
+          <div>
+            <h3>Real Words, Spiral Reinforcement &amp; Length Scaling</h3>
+            <p>Each new kana is picked by unlock yield (with row/confusable clash penalties). Newly unlocked kana bring a spiral cluster of mixed words combining old + new kana, scaling gradually from <strong>2–3 mora</strong> early → <strong>3–5 mora</strong> mid → <strong>5–8+ mora</strong> compounds and loanwords, plus <strong>60 short bridging phrases</strong> once you know 12–15+ Hiragana kana.</p>
+          </div>
+        </div>
+        <div class="rule">
+          <div class="rule-num">4</div>
+          <div>
+            <h3>Defeat Guessing</h3>
+            <p>Every multiple-choice distractor is a real readable word sharing the target's starting kana, differing in the middle or end. Options shuffle, 5 Japanese fonts rotate (<code>Noto Sans JP</code>, <code>Noto Serif JP</code>, <code>Klee One</code>, <code>Zen Maru Gothic</code>, <code>Yomogi</code>), and <em>"None of these"</em> enters once your pool grows.</p>
+          </div>
+        </div>
+        <div class="rule">
+          <div class="rule-num">5</div>
+          <div>
+            <h3>FSRS-6 Memory &amp; Local Neural Audio</h3>
+            <p>Scheduling uses the 21-parameter FSRS-6 model with a 4:00 AM local-time rollover and empirical Bayes fluency gating. Two distinct VOICEVOX voices (Takehiro &amp; Tsumugi) ship pre-generated as compact 48 kbps MP3s with OS/browser TTS fallback.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="gallery">
+      <h2>Interface &amp; Walkthrough</h2>
+      <p class="section-sub">Instrument typography across Obsidian Dark and Bone-Washi Light themes — shared natively between WebAssembly and macOS Metal.</p>
+      <div class="preview-box">
+        <img src="../promo/chiren-preview.gif" alt="ChiRen 30-second walkthrough preview">
+        <span style="font-size: 13px; color: var(--muted);">AudioPick with DiffWord · KanaBuild tile builder · SpeakCheck &amp; pitch compare · Constellation spiral · Blood Inspector</span>
+      </div>
+      <div class="shots">
+        <figure class="shot"><img src="../screenshots/home-dark.png" alt="Home Obsidian Dark"><figcaption><strong>Home (Dark)</strong> · Daily Goal &amp; Confusion Radar</figcaption></figure>
+        <figure class="shot"><img src="../screenshots/drill-audio-diff.png" alt="AudioPick Drill DiffWord"><figcaption><strong>AudioPick</strong> · Unit-by-Unit DiffWord</figcaption></figure>
+        <figure class="shot"><img src="../screenshots/drill-build.png" alt="KanaBuild Tile Builder"><figcaption><strong>KanaBuild</strong> · Confusion-Biased Tiles</figcaption></figure>
+        <figure class="shot"><img src="../screenshots/constellation.png" alt="Kana Constellation"><figcaption><strong>Constellation</strong> · Non-Gojūon Spiral</figcaption></figure>
+        <figure class="shot"><img src="../screenshots/words.png" alt="Readable Word Bank"><figcaption><strong>Word Bank</strong> · FSRS Memory + Phrases</figcaption></figure>
+        <figure class="shot"><img src="../screenshots/home-light.png" alt="Home Bone-Washi Light"><figcaption><strong>Home (Light)</strong> · Bone-Washi Theme</figcaption></figure>
+        <figure class="shot"><img src="../screenshots/settings-inspector.png" alt="Settings and Engine Inspector"><figcaption><strong>Inspector</strong> · Offline Audio &amp; WASM Stats</figcaption></figure>
+        <figure class="shot"><img src="../screenshots/desktop-home.png" alt="Desktop Home Layout"><figcaption><strong>Desktop</strong> · PWA &amp; Native macOS</figcaption></figure>
+      </div>
+    </section>
+
+    <section id="best-results">
+      <h2>How to Get the Best Results</h2>
+      <p class="section-sub">A simple daily rhythm beats marathon cramming every time.</p>
+      <div class="grid">
+        <div class="card">
+          <span class="kicker">Habit 1</span>
+          <h3>Aim for 10–15 Minutes Daily</h3>
+          <p>Keep your Daily Goal at <code>12</code> reviews (or <code>8</code> on busy days). Short daily reps let FSRS-6 catch kana right before you forget them.</p>
+        </div>
+        <div class="card">
+          <span class="kicker">Habit 2</span>
+          <h3>Say Every Word Aloud</h3>
+          <p>In <code>SpeakCheck</code>, speak before tapping reveal. Use the optional <strong>Record → Compare (You → Native)</strong> pitch graph to spot rhythm and long-vowel mistakes.</p>
+        </div>
+        <div class="card">
+          <span class="kicker">Habit 3</span>
+          <h3>Use Quiet Mode on Commutes</h3>
+          <p>Toggle <strong>Quiet Mode</strong> in Settings to run <code>AudioPick</code> + <code>KanaBuild</code> only on trains or in offices without breaking your streak.</p>
+        </div>
+        <div class="card">
+          <span class="kicker">Habit 4</span>
+          <h3>Clear Confusion Radar Pairs</h3>
+          <p>When the Map tab flags pairs like <code>ぬ ↔ め</code> or <code>シ ↔ ツ</code>, run a 6-word targeted drill immediately so errors don't fossilize.</p>
+        </div>
+        <div class="card">
+          <span class="kicker">Habit 5</span>
+          <h3>Enable Katakana Early Enough</h3>
+          <p>Once your first ~20 Hiragana feel steady, switch Katakana on. Seeing both scripts interleave keeps foreign loanword combos fresh.</p>
+        </div>
+        <div class="card">
+          <span class="kicker">Habit 6</span>
+          <h3>Use Bridging Phrases &amp; Kanji Passively</h3>
+          <p>Check <strong>Words → Phrases</strong> once 12+ Hiragana unlock, and optionally toggle <em>Kanji after answering</em> for low-pressure kanji exposure.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="privacy">
+      <h2>Privacy, Audio Source &amp; Licensing</h2>
+      <div class="grid-2">
+        <div class="card">
+          <span class="kicker">100% Same-Origin Audio</span>
+          <h3>Zero Backend, Zero Personal Servers</h3>
+          <ul>
+            <li>All 4,538 MP3 clips are static files served from the same host as the app (<code>./audio/{v0,v1}/&lt;hash&gt;.mp3</code>), or bundled inside <code>ChiRen.app</code> on macOS.</li>
+            <li>Zero accounts, cookies, analytics, telemetry beacons, or API keys.</li>
+            <li><strong>Pitch Compare recordings stay in RAM only</strong> — never uploaded or saved to disk.</li>
+            <li>Optional browser <em>SpeechRecognition</em> sends audio to your browser vendor's speech service only if you explicitly enable transcript checking.</li>
+            <li>Google Fonts loads webfonts on first visit and caches them offline via the service worker.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <span class="kicker">MIT + Required Credits</span>
+          <h3>Open-Source &amp; VOICEVOX Attribution</h3>
+          <ul>
+            <li>Code and clean-room 1,975-word + 60-phrase vocabulary are <strong>MIT licensed</strong> (no Kanjium/JMdict data bundled).</li>
+            <li>Pre-generated neural audio credits: <strong>VOICEVOX:春日部つむぎ</strong> (<code>v0</code>) and <strong>VOICEVOX:玄野武宏</strong> (<code>v1</code>).</li>
+            <li>Scheduling implements the published open-source <strong>FSRS-6</strong> 21-parameter model.</li>
+            <li>Built with <strong>Blood v0.0.28 (pre-alpha)</strong> — expect breaking changes as Blood approaches 1.0.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap footer-grid">
+      <div>
+        <strong>ChiRen (血練)</strong> · Written in Blood (<code>v0.0.28</code>, pre-alpha) · MIT License<br>
+        Audio credits: VOICEVOX:春日部つむぎ · VOICEVOX:玄野武宏
+      </div>
+      <div class="nav-links">
+        <a href="../../">Launch Web App</a>
+        <a href="#install">Install</a>
+        <a href="#best-results">Study Guide</a>
+        <a href="#privacy">Privacy</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      var btn = document.getElementById('theme-toggle');
+      function sync() {
+        var dark = document.documentElement.dataset.theme !== 'light';
+        btn.textContent = dark ? 'Light' : 'Dark';
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.setAttribute('content', dark ? '#0e0c0d' : '#f6efe5');
+      }
+      sync();
+      btn.addEventListener('click', function () {
+        var next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+        document.documentElement.dataset.theme = next;
+        try { localStorage.setItem('chiren.theme.v1', next); } catch (e) {}
+        sync();
+      });
+    })();
+  </script>
+</body>
+</html>
