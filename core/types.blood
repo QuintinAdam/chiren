@@ -33,6 +33,7 @@ pub enum Exercise {
     ReadingPick
     MeaningPick
     SpeakCheck
+    PhraseBridge
 }
 
 @derive(Copy, Eq, Ord, Hash, Show, std.Json)
@@ -83,9 +84,22 @@ pub struct Word {
     pub kanji: str = ""
 }
 
+@derive(Eq)
+pub struct Phrase {
+    pub id: u64
+    pub script: str
+    pub freq: u64
+    pub kana: str
+    pub gloss: str
+    pub kanji: str
+    pub min_hira_units: u64
+    pub units: Vec<str>
+}
+
 pub struct Lexicon {
     pub words: Vec<Word>
     pub units: Vec<KanaUnit>
+    pub phrases: Vec<Phrase>
     pub unit_by_symbol: Map<str, u64>
     pub word_by_id: Map<u64, u64>
 }

@@ -33,6 +33,35 @@ pub fn kata_seed_symbols() -> Vec<str> {
     ["イ", "カ", "ス", "ト", "ー"]
 }
 
+priv fn seed_word_count_for(lex: Lexicon, script: Script, seed: [str]) -> u64 {
+    let count: u64 = 0
+    for w in lex.words {
+        if w.script != script { continue }
+        let ok = for u in w.units {
+            let found = for s in seed {
+                if s == u { break true }
+            } else {
+                false
+            }
+            if !found { break false }
+        } else {
+            true
+        }
+        if ok { count += 1 }
+    }
+    count
+}
+
+pub fn hira_seed_word_count(lex: Lexicon) -> u64 {
+    let seed = hira_seed_symbols()
+    seed_word_count_for(lex, .Hira, seed)
+}
+
+pub fn kata_seed_word_count(lex: Lexicon) -> u64 {
+    let seed = kata_seed_symbols()
+    seed_word_count_for(lex, .Kata, seed)
+}
+
 pub fn fresh_unit_state(symbol: str, status: UnitStatus, unlocked_at: Option<i64>) -> UnitState {
     UnitState {
         symbol: symbol.clone(),
@@ -417,6 +446,15 @@ priv fn clash_penalty(lex: Lexicon, state: LearnerState, candidate: KanaUnit) ->
     pen
 }
 
+priv fn unit_has_any_word(lex: Lexicon, symbol: str) -> bool {
+    for w in lex.words {
+        if w.units.contains(symbol) {
+            return true
+        }
+    }
+    false
+}
+
 priv fn best_candidate_for_script(lex: Lexicon, state: LearnerState, script: Script) -> Option<(str, u64)> {
     // Score all eligible locked units in this script by unlock payoff (descending), then lowest clash penalty
     let eligible: Vec<(u64, u64, str)> = []
@@ -430,12 +468,13 @@ priv fn best_candidate_for_script(lex: Lexicon, state: LearnerState, script: Scr
         eligible.push((gain, pen, u.symbol.clone()))
     }
     if eligible.is_empty() {
-        // Fallback: if all remaining locked units require a pair/prereq not yet unlocked, pick the first locked eligible unit with lowest row clash
+        // Fallback: if all remaining locked units require a pair/prereq not yet unlocked, pick the first locked eligible unit with words and lowest row clash
         let fallback: Option<(u64, str)> = .None
         for u in lex.units {
             if u.script != script || is_unit_unlocked(state, u.symbol) { continue }
             if script == .Kata && !katakana_unit_open(lex, state, u) { continue }
             if !prereqs_met(lex, state, u) { continue }
+            if !unit_has_any_word(lex, u.symbol) { continue }
             let pen = clash_penalty(lex, state, u)
             let replace_it = match fallback {
                 .None => true,
@@ -485,7 +524,7 @@ pub fn kata_seed_ready(lex: Lexicon, state: LearnerState) -> bool {
     unlocked_count_script(lex, state, .Hira) >= KATAKANA_AFTER_HIRA
 }
 
-/// Unlocks the 5-unit non-gojuon Katakana seed ['イ','カ','ス','ト','ー'] (13 real loanwords immediately).
+/// Unlocks the 5-unit non-gojuon Katakana seed ['イ','カ','ス','ト','ー'].
 pub fn unlock_katakana_seed(lex: Lexicon, mut state: LearnerState, now_ts: i64) -> bool {
     if unlocked_count_script(lex, state, .Kata) > 0 {
         return false
@@ -505,18 +544,7 @@ pub fn unlock_katakana_seed(lex: Lexicon, mut state: LearnerState, now_ts: i64) 
 /// Predicts the next kana unit to unlock and how many newly readable words it yields.
 pub fn next_unlock_candidate(lex: Lexicon, state: LearnerState) -> Option<(str, u64)> {
     if kata_seed_ready(lex, state) && state.settings.include_katakana {
-        let seed = kata_seed_symbols()
-        let gain: u64 = 0
-        for w in lex.words {
-            if w.script != .Kata { continue }
-            let ok = for u in w.units {
-                if !seed.contains(u) { break false }
-            } else {
-                true
-            }
-            if ok { gain += 1 }
-        }
-        return .Some(("イ", gain))
+        return .Some(("イ", kata_seed_word_count(lex)))
     }
     let hira = best_candidate_for_script(lex, state, .Hira)
     let kata: Option<(str, u64)> = if state.settings.include_katakana && unlocked_count_script(lex, state, .Kata) > 0 {
@@ -577,8 +605,9 @@ pub fn try_unlock_next(lex: Lexicon, mut state: LearnerState, now_ts: i64, force
         return .None
     }
     if kata_seed_ready(lex, state) && unlocked_count_script(lex, state, .Kata) == 0 && state.settings.include_katakana {
+        let gain = kata_seed_word_count(lex)
         if unlock_katakana_seed(lex, mut state, now_ts) {
-            return .Some(("イ", 13))
+            return .Some(("イ", gain))
         }
     }
     let .Some((sym, gain)) = next_unlock_candidate(lex, state) else { return .None }
@@ -974,6 +1003,52 @@ pub fn list_readable_words(
     let out: Vec<WordStrength> = []
     for row in rows {
         out.push(row.0.clone())
+    }
+    out
+}
+
+/// Checks whether a bridging phrase is readable given the learner's unlocked kana.
+/// Allows object particle "を" iff "お" is unlocked, and gates Katakana units on `include_katakana`.
+pub fn is_phrase_readable(phrase: Phrase, state: LearnerState) -> bool {
+    let unlocked_hira: u64 = 0
+    state.units.for_each { sym, st =>
+        if st.status != .Locked && !is_kata_symbol(sym) {
+            unlocked_hira += 1
+        }
+    }
+    if unlocked_hira < phrase.min_hira_units {
+        return false
+    }
+    for u in phrase.units {
+        if u == "を" {
+            if !is_unit_unlocked(state, "お") {
+                return false
+            }
+        } else if is_kata_symbol(u) {
+            if !state.settings.include_katakana || !is_unit_unlocked(state, u) {
+                return false
+            }
+        } else if !is_unit_unlocked(state, u) {
+            return false
+        }
+    }
+    true
+}
+
+/// Lists all currently readable bridging phrases sorted by frequency desc, then id asc.
+pub fn list_readable_phrases(lex: Lexicon, state: LearnerState) -> Vec<Phrase> {
+    let out: Vec<Phrase> = []
+    for p in lex.phrases {
+        if is_phrase_readable(p, state) {
+            out.push(p.clone())
+        }
+    }
+    out.sort_by { a, b =>
+        if a.freq != b.freq {
+            if a.freq > b.freq { .Less } else { .Greater }
+        } else {
+            a.id.cmp(b.id)
+        }
     }
     out
 }

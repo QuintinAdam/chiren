@@ -9,9 +9,13 @@ priv const BASE_TS: i64 = 1_700_000_000
 // 1. Unit Tests
 // ============================================================================
 
-test "lexicon loads 916 clean-room words covering all base hiragana and katakana" {
+test "lexicon loads 1975 clean-room words, 234 units, and 60 bridging phrases with full DAG integrity" {
     let lex = build_lexicon()
-    assert lex.words.len() == 916
+    assert lex.words.len() == 1975
+    assert lex.units.len() == 234
+    assert lex.phrases.len() == 60
+    assert hira_seed_word_count(lex) == 23
+    assert kata_seed_word_count(lex) == 13
     let hira_words: u64 = 0
     let kata_words: u64 = 0
     for w in lex.words {
@@ -19,10 +23,56 @@ test "lexicon loads 916 clean-room words covering all base hiragana and katakana
         assert w.units.len() == w.mora
         assert !w.gloss.is_empty()
         assert !w.kana.is_empty()
+        for u in w.units {
+            assert lex.find_unit(u).is_some()
+        }
         if w.script == .Hira { hira_words += 1 } else { kata_words += 1 }
     }
-    assert hira_words == 643
-    assert kata_words == 273
+    assert hira_words == 1123
+    assert kata_words == 852
+
+    // Verify prereq_ids and twin_ids resolve and form an acyclic DAG
+    for u in lex.units {
+        for pid in u.prereq_ids {
+            assert pid != u.id
+            assert lex.find_unit_by_id(pid).is_some()
+        }
+        if u.twin_id is .Some(tid) {
+            assert lex.find_unit_by_id(tid).is_some()
+        }
+    }
+    // Kahn topological check ensures zero prereq cycles
+    let resolved: Set<u64> = Set.new()
+    loop {
+        let added = false
+        for u in lex.units {
+            if resolved.contains(u.id) { continue }
+            let ready = for pid in u.prereq_ids {
+                if !resolved.contains(pid) { break false }
+            } else {
+                true
+            }
+            if ready {
+                resolved.insert(u.id)
+                added = true
+            }
+        }
+        if !added { break }
+    }
+    assert resolved.len() == lex.units.len()
+
+    // Verify bridging phrases parse cleanly; "を" stays out of UNITS_TSV
+    assert lex.find_unit("を").is_none()
+    for p in lex.phrases {
+        assert p.id >= 2001 && p.id <= 2060
+        assert p.script == "h" || p.script == "m"
+        assert !p.kana.is_empty()
+        assert !p.gloss.is_empty()
+        assert !p.units.is_empty()
+        for u in p.units {
+            assert u == "を" || lex.find_unit(u).is_some()
+        }
+    }
 
     // Verify all 45 word-forming base hiragana and 45 base katakana are present in units
     let base_hira: [str; 45] = [
@@ -621,17 +671,22 @@ test "full unlock convergence reaches 100 percent of hiragana and katakana with 
     let state = LearnerState.new(BASE_TS, 1)
     state.settings.include_katakana = true
 
-    // Unlock every unit step-by-step using try_unlock_next(..., force: true)
+    // Unlock every word-bearing unit step-by-step using try_unlock_next(..., force: true)
     let step: u64 = 0
     loop {
-        if step > 250 { break }
+        if step > 260 { break }
         let res = try_unlock_next(lex, mut state, BASE_TS + step.to_i64() * DAY_SECS, true)
         if res.is_none() { break }
         step += 1
     }
 
-    // 100% convergence: every single word in the 916-word lexicon must now be readable!
+    // 100% convergence: every single word in the 1975-word lexicon must now be readable!
     assert readable_count(lex, state) == lex.words.len()
+    // Zero-word units must never be picked by the unlock planner
+    assert !state.unlock_order.contains("リョ")
+    assert !state.unlock_order.contains("ピャ")
+    assert !is_unit_unlocked(state, "リョ")
+    assert !is_unit_unlocked(state, "ピャ")
 
     // Non-negotiable: NO 4 consecutive base kana in unlock_order (per script) ever share the same gojuon row!
     let hira_rows: Vec<u8> = []
@@ -655,6 +710,209 @@ test "full unlock convergence reaches 100 percent of hiragana and katakana with 
             && kata_rows[i + 2] == kata_rows[i + 3]
         assert !same4
     }
+}
+
+test "spiral reinforcement clusters unseen words combining previous and newly unlocked kana" {
+    let lex = build_lexicon()
+    let state = LearnerState.new(BASE_TS, 1)
+    // Mark the initial 5 seed units Fluent and unlock 1 new unit
+    for sym in hira_seed_symbols() {
+        if state.units.get_view(sym) is .Some(v) {
+            let st = v.to_owned()
+            st.status = .Fluent
+            state.units.insert(sym.clone(), move st)
+        }
+    }
+    let .Some((new_sym, _)) = try_unlock_next(lex, mut state, BASE_TS + DAY_SECS, true) else {
+        assert false
+        return
+    }
+    let sess = start_session(lex, mut state, BASE_TS + DAY_SECS, 73)
+    let spiral_hits: u64 = 0
+    let pos_mask: u8 = 0
+    for item in sess.items {
+        if !item.is_graded { continue }
+        if item.units.contains(new_sym) {
+            let has_prev = for u in item.units {
+                if u != new_sym && is_unit_unlocked(state, u) { break true }
+            } else {
+                false
+            }
+            assert has_prev
+            spiral_hits += 1
+            for i in 0u64..item.units.len() {
+                if item.units[i] == new_sym {
+                    if i == 0 { pos_mask |= 1 }
+                    else if i + 1 == item.units.len() { pos_mask |= 4 }
+                    else { pos_mask |= 2 }
+                }
+            }
+        }
+    }
+    assert spiral_hits >= 3
+    // Should cover >= 2 positions (Start/Middle/End)
+    let pos_count: u64 = 0
+    if (pos_mask & 1) != 0 { pos_count += 1 }
+    if (pos_mask & 2) != 0 { pos_count += 1 }
+    if (pos_mask & 4) != 0 { pos_count += 1 }
+    assert pos_count >= 2
+}
+
+priv fn avg_mora_for(lex: Lexicon, target_unlocks: u64, fluent_n: u64, seed: u64) -> f64 {
+    let st = LearnerState.new(BASE_TS, 1)
+    st.settings.include_katakana = false
+    for k in 0u64..target_unlocks {
+        let _ = try_unlock_next(lex, mut st, BASE_TS + k.to_i64() * DAY_SECS, true)
+    }
+    let marked: u64 = 0
+    for sym in st.unlock_order {
+        if marked >= fluent_n { break }
+        if st.units.get_view(sym) is .Some(uv) {
+            let updated = uv.to_owned()
+            updated.status = .Fluent
+            st.units.insert(sym.clone(), move updated)
+            marked += 1
+        }
+    }
+    st.pending_meets = []
+    let sess = start_session(lex, mut st, BASE_TS + 60 * DAY_SECS, seed)
+    let sum_m: u64 = 0
+    let cnt: u64 = 0
+    for item in sess.items {
+        if item.is_graded {
+            sum_m += item.units.len()
+            cnt += 1
+        }
+    }
+    if cnt == 0 { 0.0 } else { sum_m.to_f64() / cnt.to_f64() }
+}
+
+test "progressive word-length scaling shifts average chosen mora upward across early mid advanced" {
+    let lex = build_lexicon()
+    let early_avg = avg_mora_for(lex, 0, 0, 101)
+    let mid_avg = avg_mora_for(lex, 16, 12, 202)
+    let adv_avg = avg_mora_for(lex, 45, 35, 303)
+    assert early_avg < mid_avg
+    assert mid_avg < adv_avg
+}
+
+test "words with 7 or more mora never receive KanaBuild in normal or quiet sessions" {
+    let lex = build_lexicon()
+    let state = LearnerState.new(BASE_TS, 1)
+    state.settings.include_katakana = true
+    for step in 0u64..260 {
+        if try_unlock_next(lex, mut state, BASE_TS + step.to_i64() * DAY_SECS, true).is_none() {
+            break
+        }
+    }
+    for sym in state.unlock_order {
+        if state.units.get_view(sym) is .Some(v) {
+            let st = v.to_owned()
+            st.status = .Fluent
+            state.units.insert(sym.clone(), move st)
+        }
+    }
+    state.pending_meets = []
+
+    // Seed overdue .Read cards specifically on 7+ mora words
+    let long_seeded: u64 = 0
+    for w in lex.words {
+        if w.mora >= 7 && long_seeded < 4 {
+            state.cards.push(fresh_card(w.id, .Read, BASE_TS - DAY_SECS))
+            long_seeded += 1
+        }
+    }
+    assert long_seeded == 4
+
+    let sess_normal = start_session(lex, mut state, BASE_TS + 300 * DAY_SECS, 505)
+    for item in sess_normal.items {
+        if item.is_graded && item.units.len() >= 7 {
+            assert item.exercise != .KanaBuild
+        }
+    }
+
+    state.settings.quiet_mode = true
+    let sess_quiet = start_session(lex, mut state, BASE_TS + 300 * DAY_SECS, 606)
+    for item in sess_quiet.items {
+        if item.is_graded && item.units.len() >= 7 {
+            assert item.exercise != .KanaBuild
+            assert item.exercise != .SpeakCheck
+        }
+    }
+}
+
+test "bridging phrases gate on threshold and を via お and never mutate learner state" {
+    let lex = build_lexicon()
+    let early = LearnerState.new(BASE_TS, 1)
+    assert list_readable_phrases(lex, early).is_empty()
+    let early_sess = start_session(lex, mut early, BASE_TS + DAY_SECS, 11)
+    for item in early_sess.items {
+        assert item.exercise != .PhraseBridge
+    }
+
+    // Unlock enough Hiragana units to cross 15 and include お + み/ず/の/む
+    let state = LearnerState.new(BASE_TS, 1)
+    let needed: [str; 10] = ["お", "み", "ず", "の", "む", "え", "き", "へ", "く", "う"]
+    for sym in needed {
+        state.units.insert(sym.clone(), fresh_unit_state(sym, .Fluent, .Some(BASE_TS)))
+        state.unlock_order.push(sym.clone())
+    }
+    assert unlocked_count_script(lex, state, .Hira) == 15
+
+    let readable = list_readable_phrases(lex, state)
+    assert !readable.is_empty()
+    // Ensure a "を" phrase is readable while "お" is unlocked, and locked if "お" is removed
+    let saw_wo = false
+    for p in readable {
+        if p.units.contains("を") {
+            saw_wo = true
+            let without_o = state.clone()
+            let _ = without_o.units.remove("お")
+            assert !is_phrase_readable(p, without_o)
+            break
+        }
+    }
+    assert saw_wo
+
+    // Ensure mixed "m" phrase stays locked when include_katakana is false
+    let kata_state = state.clone()
+    kata_state.settings.include_katakana = false
+    for p in list_readable_phrases(lex, kata_state) {
+        assert p.script == "h"
+    }
+
+    // Session appends 1 non-graded .PhraseBridge at the end
+    let sess = start_session(lex, mut state, BASE_TS + 2 * DAY_SECS, 404)
+    let last = sess.items[sess.items.len() - 1].clone()
+    assert last.exercise == .PhraseBridge
+    assert !last.is_graded
+    assert last.skill == .Read
+    assert last.word_id >= 2001 && last.word_id <= 2060
+    if last.units.contains("を") {
+        assert !last.meet_rule.is_empty()
+    }
+
+    let before_cards = state.cards.len()
+    let before_attempts = state.attempts.len()
+    let before_reviews = state.total_reviews
+    let before_streak = state.streak_days
+    let before_units = state.units.len()
+    let fb = submit_answer(lex, mut state, last.clone(), 0, .None, 2000, BASE_TS + 2 * DAY_SECS)
+    assert fb.correct
+    assert !fb.counted_as_review
+    assert state.cards.len() == before_cards
+    assert state.attempts.len() == before_attempts
+    assert state.total_reviews == before_reviews
+    assert state.streak_days == before_streak
+    assert state.units.len() == before_units
+
+    let fb2 = submit_build_answer(lex, mut state, last, [], 2000, BASE_TS + 2 * DAY_SECS)
+    assert !fb2.counted_as_review
+    assert state.cards.len() == before_cards
+    assert state.attempts.len() == before_attempts
+    assert state.total_reviews == before_reviews
+    assert state.streak_days == before_streak
+    assert state.units.len() == before_units
 }
 
 // ============================================================================
@@ -727,6 +985,7 @@ test "property: review-vs-exposure gating and deterministic replay invariance" {
                 .MeaningPick => .Meaning,
                 .SpeakCheck => .Speak,
                 .KanaMeet => .Read,
+                .PhraseBridge => .Read,
             }
             let is_graded = t.pick(4) != 0
             let item = SessionItem {
@@ -858,6 +1117,9 @@ test "property: sessions never build single-kana quizzes and always rotate optio
             if item.exercise == .KanaMeet {
                 // Single kana allowed ONLY in KanaMeet, and must show real words
                 if item.is_graded || item.meet_words.is_empty() { return false }
+            } else if item.exercise == .PhraseBridge {
+                // Bridging phrases are non-graded multi-mora exposures
+                if item.is_graded || item.units.len() < 2 { return false }
             } else {
                 if item.exercise != .AudioPick && item.exercise != .KanaBuild && item.exercise != .SpeakCheck { return false }
                 // Every quiz/drill item MUST be a real word (>= 2 mora)

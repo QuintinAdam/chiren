@@ -246,6 +246,7 @@ pub fn onset_base_ms(exercise: Exercise) -> u64 {
         .MeaningPick => 1000,
         .KanaBuild => 1400,
         .KanaMeet => 600,
+        .PhraseBridge => 600,
     }
 }
 
@@ -281,7 +282,7 @@ pub fn grade_response(correct: bool, hint_level: u8, actual_ms: u64, expected: u
 pub fn replay_attempts_tz(attempts: [Attempt], tz_offset_secs: i64) -> Vec<Card> {
     let cards: Vec<Card> = []
     for att in attempts {
-        if att.is_exposure || att.exercise == .KanaMeet {
+        if att.is_exposure || att.exercise == .KanaMeet || att.exercise == .PhraseBridge {
             continue
         }
         let idx_opt = find_card_index(cards, att.word_id, att.skill)

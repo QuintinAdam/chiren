@@ -199,7 +199,215 @@ priv fn skill_for_exercise(ex: Exercise) -> Skill {
         .MeaningPick => .Meaning,
         .SpeakCheck => .Speak,
         .KanaMeet => .Read,
+        .PhraseBridge => .Read,
     }
+}
+
+priv fn active_unit_counts(state: LearnerState) -> (u64, u64) {
+    let unlocked: u64 = 0
+    let fluent: u64 = 0
+    state.units.for_each { sym, st =>
+        if !state.settings.include_katakana && is_kata_symbol(sym) {
+            return
+        }
+        if st.status != .Locked {
+            unlocked += 1
+            if st.status == .Fluent {
+                fluent += 1
+            }
+        }
+    }
+    (unlocked, fluent)
+}
+
+priv fn target_mora_band(unlocked_active: u64, fluent_active: u64) -> (u64, u64) {
+    if unlocked_active < 15 || fluent_active < 10 {
+        (2, 3)
+    } else if unlocked_active < 30 || fluent_active < 22 {
+        (3, 5)
+    } else {
+        (5, 8)
+    }
+}
+
+priv fn mora_band_bonus(mora: u64, min_m: u64, max_m: u64) -> u64 {
+    if mora >= min_m && mora <= max_m {
+        120
+    } else if (min_m > 0 && mora + 1 == min_m) || mora == max_m + 1 {
+        40
+    } else {
+        0
+    }
+}
+
+priv fn resolve_exercise(pool: [Word], w: Word, ex: Exercise, quiet: bool) -> Exercise {
+    if ex == .KanaBuild && w.mora >= 7 {
+        if is_pickable(pool, w, false) || quiet {
+            return .AudioPick
+        }
+        return .SpeakCheck
+    }
+    if ex == .AudioPick && !is_pickable(pool, w, false) {
+        if w.mora >= 7 {
+            return if quiet { .AudioPick } else { .SpeakCheck }
+        }
+        return .KanaBuild
+    }
+    ex
+}
+
+priv fn unit_pos_bit(units: [str], sym: str) -> u8 {
+    let mask: u8 = 0
+    for i in 0u64..units.len() {
+        if units[i] == sym {
+            if i == 0 {
+                mask |= 1
+            } else if i + 1 == units.len() {
+                mask |= 4
+            } else {
+                mask |= 2
+            }
+        }
+    }
+    mask
+}
+
+priv fn mask_bit_count(m: u8) -> u64 {
+    let c: u64 = 0
+    if (m & 1) != 0 { c += 1 }
+    if (m & 2) != 0 { c += 1 }
+    if (m & 4) != 0 { c += 1 }
+    c
+}
+
+priv fn recent_spiral_units(state: LearnerState) -> Vec<str> {
+    let out: Vec<str> = []
+    for sym in state.pending_meets {
+        if out.len() >= 2 { break }
+        if !state.settings.include_katakana && is_kata_symbol(sym) { continue }
+        if !out.contains(sym) {
+            out.push(sym.clone())
+        }
+    }
+    let idx = state.unlock_order.len()
+    loop {
+        if idx == 0 || out.len() >= 2 { break }
+        idx -= 1
+        let sym = state.unlock_order[idx].clone()
+        if !state.settings.include_katakana && is_kata_symbol(sym) { continue }
+        if out.contains(sym) { continue }
+        if state.units.get_view(sym) is .Some(st) && (st.status == .Meeting || st.status == .Learning) {
+            out.push(move sym)
+        }
+    }
+    out
+}
+
+priv fn pick_spiral_words(
+    pool: [Word],
+    state: LearnerState,
+    used_word_ids: Set<u64>,
+    quiet: bool,
+    min_m: u64,
+    max_m: u64,
+    max_total: u64,
+    mut rng: std.rand.Rng
+) -> Vec<Word> {
+    let picked: Vec<Word> = []
+    if max_total == 0 { return picked }
+    let targets = recent_spiral_units(state)
+    if targets.is_empty() { return picked }
+
+    let chosen_ids: Set<u64> = Set.new()
+    for t_idx in 0u64..targets.len() {
+        if picked.len() >= max_total { break }
+        let sym = targets[t_idx].clone()
+        // Collect candidates combining sym + >= 1 previously learned active unit (exp <= 2, unseen first)
+        let cands: Vec<(u64, u64, u8, u64)> = []
+        let unseen_count: u64 = 0
+        for i in 0u64..pool.len() {
+            let w = pool[i].clone()
+            if used_word_ids.contains(w.id) || chosen_ids.contains(w.id) { continue }
+            if quiet && w.mora >= 7 && !is_pickable(pool, w, false) { continue }
+            let pos_m = unit_pos_bit(w.units, sym)
+            if pos_m == 0 { continue }
+            let exp = match find_learner_word_idx(state.learner_words, w.id) {
+                .Some(idx) => state.learner_words[idx].exposure_count,
+                .None => 0,
+            }
+            if exp > 2 { continue }
+            let others: Set<str> = Set.new()
+            let fluent_others: Set<str> = Set.new()
+            for u in w.units {
+                if u == sym { continue }
+                if state.units.get_view(u) is .Some(st) && st.status != .Locked {
+                    others.insert(u.clone())
+                    if st.status == .Fluent {
+                        fluent_others.insert(u.clone())
+                    }
+                }
+            }
+            if others.is_empty() { continue }
+            if exp == 0 { unseen_count += 1 }
+            let score = w.freq + (others.len() * 15) + (fluent_others.len() * 10) + mora_band_bonus(w.mora, min_m, max_m) + rng.below(15)
+            cands.push((exp, score, pos_m, i))
+        }
+        if cands.is_empty() { continue }
+        cands.sort_by { a, b =>
+            if a.0 != b.0 {
+                a.0.cmp(b.0)
+            } else if a.1 != b.1 {
+                if a.1 > b.1 { .Less } else { .Greater }
+            } else {
+                a.3.cmp(b.3)
+            }
+        }
+        // Only fall back to exp 1..2 when fewer than 3 unseen words exist for this unit
+        let allow_seen = unseen_count < 3
+        let rem = max_total - picked.len()
+        let per_unit_cap: u64 = if targets.len() == 1 || t_idx == 0 {
+            if rem < 3 { rem } else { 3 }
+        } else {
+            if rem < 2 { rem } else { 2 }
+        }
+        let unit_picked: u64 = 0
+        let covered_mask: u8 = 0
+        let taken: Vec<bool> = []
+        for _ in 0u64..cands.len() { taken.push(false) }
+
+        // First pass: cover distinct positions (Start/Middle/End) matching UNIT_MIN_POSITIONS
+        while unit_picked < per_unit_cap && mask_bit_count(covered_mask) < UNIT_MIN_POSITIONS {
+            let best_k: Option<u64> = .None
+            for k in 0u64..cands.len() {
+                if taken[k] { continue }
+                if !allow_seen && cands[k].0 > 0 { continue }
+                if (cands[k].2 & (covered_mask ^ 7)) != 0 {
+                    best_k = .Some(k)
+                    break
+                }
+            }
+            let .Some(bk) = best_k else { break }
+            taken[bk] = true
+            covered_mask |= cands[bk].2
+            let w = pool[cands[bk].3].clone()
+            chosen_ids.insert(w.id)
+            picked.push(move w)
+            unit_picked += 1
+        }
+        // Second pass: top up remaining spiral slots for this unit
+        for k in 0u64..cands.len() {
+            if unit_picked >= per_unit_cap || picked.len() >= max_total { break }
+            if taken[k] { continue }
+            if !allow_seen && cands[k].0 > 0 { continue }
+            taken[k] = true
+            covered_mask |= cands[k].2
+            let w = pool[cands[k].3].clone()
+            chosen_ids.insert(w.id)
+            picked.push(move w)
+            unit_picked += 1
+        }
+    }
+    picked
 }
 
 priv fn make_drill_item(
@@ -472,11 +680,7 @@ pub fn start_session(lex: Lexicon, mut state: LearnerState, now_ts: i64, seed: u
             .Read => .KanaBuild,
             .Speak => if quiet { .KanaBuild } else { .SpeakCheck },
         }
-        let actual_ex: Exercise = if ex == .AudioPick && !is_pickable(pool, w, false) {
-            .KanaBuild
-        } else {
-            ex
-        }
+        let actual_ex: Exercise = resolve_exercise(pool, w, ex, quiet)
         let item = make_drill_item(lex, next_id, w, actual_ex, pool, state, true, mut rng)
         drill_items.push(move item)
         used_word_ids.insert(card.word_id)
@@ -486,11 +690,37 @@ pub fn start_session(lex: Lexicon, mut state: LearnerState, now_ts: i64, seed: u
     // 3. Fill remaining session slots with real-word kana drills:
     // Normal: ~50% AudioPick, ~25% KanaBuild, ~25% SpeakCheck
     // Quiet Mode: 50% AudioPick, 50% KanaBuild (zero speaking required)
+    let (unlocked_active, fluent_active) = active_unit_counts(state)
+    let (min_mora, max_mora) = target_mora_band(unlocked_active, fluent_active)
+    let normal_cycle: [Exercise; 4] = [.AudioPick, .KanaBuild, .SpeakCheck, .AudioPick]
+    let quiet_cycle: [Exercise; 2] = [.AudioPick, .KanaBuild]
+    let cycle_pos: u64 = 0
+
+    // 3a. Spiral reinforcement cluster (up to 4 words combining previously learned + newest unlocked kana)
+    let slots_left = if target_len > drill_items.len() { target_len - drill_items.len() } else { 0 }
+    let spiral_cap: u64 = if slots_left < 4 { slots_left } else { 4 }
+    let spiral_words = pick_spiral_words(pool, state, used_word_ids, quiet, min_mora, max_mora, spiral_cap, mut rng)
+    for sw in spiral_words {
+        if drill_items.len() >= target_len { break }
+        if used_word_ids.contains(sw.id) { continue }
+        let ex: Exercise = if quiet {
+            quiet_cycle[cycle_pos % 2]
+        } else {
+            normal_cycle[cycle_pos % 4]
+        }
+        cycle_pos += 1
+        let actual_ex = resolve_exercise(pool, sw, ex, quiet)
+        used_word_ids.insert(sw.id)
+        let item = make_drill_item(lex, next_id, sw, actual_ex, pool, state, true, mut rng)
+        drill_items.push(move item)
+        next_id += 1
+    }
+
+    // 3b. Remaining real-word drills ranked by exposure, learning priority, soft mora band, and freq
     let cand_words: Vec<Word> = []
     for w in pool {
         cand_words.push(w.clone())
     }
-    // Sort candidates: unseen / low exposure first, then higher frequency, with small rng tie-break
     let scored_words: Vec<(u64, u64, u64)> = []
     for i in 0u64..cand_words.len() {
         let w = cand_words[i].clone()
@@ -505,7 +735,7 @@ pub fn start_session(lex: Lexicon, mut state: LearnerState, now_ts: i64, seed: u
                 break
             }
         }
-        let priority: u64 = (has_learning * 200) + w.freq + rng.below(25)
+        let priority: u64 = (has_learning * 200) + mora_band_bonus(w.mora, min_mora, max_mora) + w.freq + rng.below(25)
         scored_words.push((exp, priority, i))
     }
     scored_words.sort_by { a, b =>
@@ -518,24 +748,18 @@ pub fn start_session(lex: Lexicon, mut state: LearnerState, now_ts: i64, seed: u
         }
     }
 
-    let normal_cycle: [Exercise; 4] = [.AudioPick, .KanaBuild, .SpeakCheck, .AudioPick]
-    let quiet_cycle: [Exercise; 2] = [.AudioPick, .KanaBuild]
-    let cycle_pos: u64 = 0
     for idx in 0u64..scored_words.len() {
         if drill_items.len() >= target_len { break }
         let w = cand_words[scored_words[idx].2].clone()
         if used_word_ids.contains(w.id) { continue }
+        if quiet && w.mora >= 7 && !is_pickable(pool, w, false) { continue }
         let ex: Exercise = if quiet {
             quiet_cycle[cycle_pos % 2]
         } else {
             normal_cycle[cycle_pos % 4]
         }
         cycle_pos += 1
-        let actual_ex: Exercise = if ex == .AudioPick && !is_pickable(pool, w, false) {
-            .KanaBuild
-        } else {
-            ex
-        }
+        let actual_ex = resolve_exercise(pool, w, ex, quiet)
         used_word_ids.insert(w.id)
         let item = make_drill_item(lex, next_id, w, actual_ex, pool, state, true, mut rng)
         drill_items.push(move item)
@@ -549,6 +773,42 @@ pub fn start_session(lex: Lexicon, mut state: LearnerState, now_ts: i64, seed: u
     }
     for di in ordered_drills {
         all_items.push(di.clone())
+    }
+
+    // 4. Optional non-graded bridging phrase once >= 15 Hiragana units are unlocked
+    if unlocked_count_script(lex, state, .Hira) >= 15 {
+        let bridge_phrases = list_readable_phrases(lex, state)
+        if !bridge_phrases.is_empty() {
+            let pick_idx = (state.total_reviews + rng.below(bridge_phrases.len())) % bridge_phrases.len()
+            let ph = bridge_phrases[pick_idx].clone()
+            let ph_script: Script = if ph.script == "m" { .Kata } else { .Hira }
+            let note = if ph.units.contains("を") {
+                "を marks the object (pronounced o)"
+            } else {
+                ""
+            }
+            let f_idx = rng.below(FONT_COUNT.to_u64()).to_u8()
+            all_items.push(SessionItem {
+                id: next_id,
+                exercise: .PhraseBridge,
+                skill: .Read,
+                word_id: ph.id,
+                kana: ph.kana.clone(),
+                gloss: ph.gloss.clone(),
+                units: ph.units.clone(),
+                script: ph_script,
+                scaffold_level: 0,
+                font_idx: f_idx,
+                option_font_idx: (f_idx + 1) % FONT_COUNT,
+                options: [],
+                correct_option_idx: 0,
+                tiles: [],
+                is_graded: false,
+                meet_symbol: ph.kanji.clone(),
+                meet_rule: note,
+                meet_words: [],
+            })
+        }
     }
 
     Session {
@@ -648,11 +908,7 @@ pub fn start_targeted_session(
             normal_cycle[cycle_pos % 3]
         }
         cycle_pos += 1
-        let actual_ex: Exercise = if ex == .AudioPick && !is_pickable(pool, w, false) {
-            .KanaBuild
-        } else {
-            ex
-        }
+        let actual_ex = resolve_exercise(pool, w, ex, quiet)
         used_word_ids.insert(w.id)
         let item = make_drill_item(lex, next_id, w, actual_ex, pool, state, true, mut rng)
         drill_items.push(move item)
@@ -789,6 +1045,22 @@ pub fn submit_answer(
     response_ms: u64,
     now_ts: i64
 ) -> AnswerFeedback {
+    // PhraseBridge is optional non-graded reading exposure: never mutates learner state.
+    if item.exercise == .PhraseBridge {
+        return AnswerFeedback {
+            correct: true,
+            rating: .Good,
+            counted_as_review: false,
+            next_due_days: 0,
+            diff: .None,
+            unlocked_symbol: .None,
+            unlocked_gain: 0,
+            target_kana: item.kana.clone(),
+            target_gloss: item.gloss.clone(),
+            target_kanji: item.meet_symbol.clone(),
+        }
+    }
+
     update_streak(mut state, now_ts)
 
     // KanaMeet: transition unit Meeting -> Learning and remove from pending_meets
@@ -960,6 +1232,21 @@ pub fn submit_build_answer(
     response_ms: u64,
     now_ts: i64
 ) -> AnswerFeedback {
+    if item.exercise == .PhraseBridge {
+        return AnswerFeedback {
+            correct: true,
+            rating: .Good,
+            counted_as_review: false,
+            next_due_days: 0,
+            diff: .None,
+            unlocked_symbol: .None,
+            unlocked_gain: 0,
+            target_kana: item.kana.clone(),
+            target_gloss: item.gloss.clone(),
+            target_kanji: item.meet_symbol.clone(),
+        }
+    }
+
     update_streak(mut state, now_ts)
 
     let .Some(word) = lex.find_word(item.word_id) else {
