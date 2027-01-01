@@ -46,7 +46,7 @@ jobs:
             install -y -qq --no-install-recommends clang lld zip
 
       - name: Cache Blood toolchain & package store
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ~/.cache/blood
