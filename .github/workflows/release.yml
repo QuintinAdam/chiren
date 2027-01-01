@@ -1,0 +1,177 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build & publish (e.g. v0.2.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  BLOOD_VERSION: "0.0.28"
+  BLOOD_SHA256: "6722f48ec0407017595c0539682077132385607710f1657e3766884a6483365b"
+
+jobs:
+  release:
+    name: Build PWA bundle & publish GitHub Release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install Clang, lld, and zip
+        run: |
+          set -euo pipefail
+          sudo DEBIAN_FRONTEND=noninteractive apt-get \
+            -o Acquire::Retries=3 \
+            -o Acquire::http::Timeout=30 \
+            -o Acquire::https::Timeout=30 \
+            update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get \
+            -o Acquire::Retries=3 \
+            -o Acquire::http::Timeout=30 \
+            -o Acquire::https::Timeout=30 \
+            install -y -qq --no-install-recommends clang lld zip
+
+      - name: Cache Blood toolchain & package store
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/blood
+            ~/.blood/toolchains/v0.0.28
+          key: blood-${{ env.BLOOD_VERSION }}-linux-x86_64-${{ hashFiles('package.lock') }}
+          restore-keys: |
+            blood-${{ env.BLOOD_VERSION }}-linux-x86_64-
+
+      - name: Install Blood v${{ env.BLOOD_VERSION }}
+        run: |
+          set -euo pipefail
+          tc_dir="$HOME/.blood/toolchains/v${BLOOD_VERSION}"
+          if [[ ! -x "$tc_dir/blood" ]]; then
+            archive="$RUNNER_TEMP/blood-${BLOOD_VERSION}-linux-x86_64.tar.gz"
+            curl --fail --location --retry 3 --max-time 180 \
+              "https://github.com/anomalyco/blood/releases/download/v${BLOOD_VERSION}/blood-${BLOOD_VERSION}-linux-x86_64.tar.gz" \
+              -o "$archive"
+            echo "${BLOOD_SHA256}  ${archive}" | sha256sum -c -
+            mkdir -p "$tc_dir"
+            tar -xzf "$archive" -C "$tc_dir"
+            chmod 755 "$tc_dir/blood"
+          fi
+          echo "$tc_dir" >> "$GITHUB_PATH"
+          {
+            echo "BLOOD_CC=$(command -v clang)"
+            echo "BLOOD_WASM_LD=$(command -v wasm-ld)"
+            echo "BLOOD_CACHE_DIR=$HOME/.cache/blood"
+            echo "BLOOD_DB=$RUNNER_TEMP/blood-store"
+          } >> "$GITHUB_ENV"
+
+      - name: Build & verify 0-import web/surface.wasm
+        run: |
+          set -euo pipefail
+          blood pkg fetch --frozen
+          ./scripts/build-web.sh
+          python3 - <<'PY'
+          import pathlib, sys
+          data = pathlib.Path("web/surface.wasm").read_bytes()
+          assert data[:4] == b"\x00asm", "invalid WASM magic"
+          pos = 8
+          while pos < len(data):
+              sec = data[pos]; pos += 1
+              size = 0; shift = 0
+              while True:
+                  b = data[pos]; pos += 1
+                  size |= (b & 0x7f) << shift
+                  if not (b & 0x80):
+                      break
+                  shift += 7
+              if sec == 2:
+                  sys.exit("expected 0 WASM imports in web/surface.wasm")
+              pos += size
+          print(f"Verified 0-import web/surface.wasm ({len(data)} bytes)")
+          PY
+
+      - name: Package self-hostable PWA zip & checksums
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          stage="release_dist/chiren-web-pwa-${TAG}"
+          rm -rf release_dist
+          mkdir -p "$stage/docs/promo" "$stage/guide"
+          for f in index.html app.js audio-compare.js manifest.json sw.js surface.wasm og-card.png favicon.ico; do
+            cp "web/$f" "$stage/$f"
+          done
+          cp -R web/host "$stage/host"
+          cp -R web/icons "$stage/icons"
+          cp -R web/audio "$stage/audio"
+          if [[ -d web/screenshots ]]; then
+            cp -R web/screenshots "$stage/screenshots"
+          fi
+          cp -R docs/guide "$stage/docs/guide"
+          cp docs/hero-banner.png "$stage/docs/hero-banner.png"
+          cp -R docs/screenshots "$stage/docs/screenshots"
+          cp docs/promo/chiren-preview.gif "$stage/docs/promo/chiren-preview.gif"
+          cp LICENSE THIRD_PARTY_NOTICES.md "$stage/"
+          cat > "$stage/guide/index.html" <<'HTML'
+          <!doctype html>
+          <html lang="en">
+          <head>
+            <meta charset="utf-8">
+            <meta http-equiv="refresh" content="0; url=../docs/guide/">
+            <link rel="canonical" href="../docs/guide/">
+            <title>ChiRen Guide &amp; Download Hub</title>
+          </head>
+          <body>
+            <p>Redirecting to <a href="../docs/guide/">ChiRen Guide &amp; Download Hub</a>…</p>
+          </body>
+          </html>
+          HTML
+          (cd release_dist && zip -qr "chiren-web-pwa-${TAG}.zip" "chiren-web-pwa-${TAG}")
+          cp web/surface.wasm release_dist/surface.wasm
+          (cd release_dist && sha256sum "chiren-web-pwa-${TAG}.zip" surface.wasm > SHA256SUMS.txt)
+          ls -lh release_dist/
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          notes=$(cat <<EOF
+          > **Pre-Alpha Language Notice:** Built with **Blood \`v${BLOOD_VERSION}\` (pre-alpha)**. The compiled WebAssembly PWA runs directly in modern browsers with no Blood toolchain required; source builds may require updates as Blood evolves toward 1.0.
+
+          ### Included Assets
+          - \`chiren-web-pwa-${TAG}.zip\` — complete self-hostable static PWA (includes all 4,538 offline VOICEVOX MP3 clips, \`LICENSE\`, \`THIRD_PARTY_NOTICES.md\`, and the Guide & Download Hub).
+          - \`surface.wasm\` — standalone 0-import WebAssembly binary.
+          - \`SHA256SUMS.txt\` — SHA-256 verification checksums.
+
+          Audio credits: **VOICEVOX:春日部つむぎ** · **VOICEVOX:玄野武宏**
+          EOF
+          )
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" \
+              "release_dist/chiren-web-pwa-${TAG}.zip" \
+              "release_dist/surface.wasm" \
+              "release_dist/SHA256SUMS.txt" \
+              --clobber
+          else
+            gh release create "$TAG" \
+              "release_dist/chiren-web-pwa-${TAG}.zip" \
+              "release_dist/surface.wasm" \
+              "release_dist/SHA256SUMS.txt" \
+              --title "ChiRen ${TAG}" \
+              --notes "$notes" \
+              --generate-notes
+          fi

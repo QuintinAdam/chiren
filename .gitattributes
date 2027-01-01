@@ -1,0 +1,18 @@
+* text=auto eol=lf
+
+# Binary assets
+*.mp3 binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.mp4 binary
+*.ico binary
+*.icns binary
+*.wasm binary
+
+# Keep GitHub language stats focused on Blood
+web/host/** linguist-vendored
+web/audio/** linguist-generated
+docs/guide/** linguist-documentation
+docs/wiki/** linguist-documentation

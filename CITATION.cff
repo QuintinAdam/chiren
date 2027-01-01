@@ -1,0 +1,26 @@
+cff-version: 1.2.0
+message: "If you use or reference ChiRen in your work, please cite it using this metadata."
+title: "ChiRen (血練): Audio-First Japanese Kana Trainer in Blood and WebAssembly"
+type: software
+authors:
+  - given-names: Quintin
+    family-names: Adam
+license: MIT
+repository-code: "https://github.com/QuintinAdam/chiren"
+url: "https://quintinadam.github.io/chiren/"
+keywords:
+  - japanese
+  - hiragana
+  - katakana
+  - fsrs
+  - spaced-repetition
+  - webassembly
+  - pwa
+  - blood-lang
+  - voicevox
+abstract: >-
+  ChiRen is an MIT-licensed, local-first Japanese Hiragana and Katakana trainer
+  written in pre-alpha Blood (v0.0.28) and Blood UI, compiling from one codebase
+  to both a zero-import WebAssembly PWA and a native macOS Metal/CoreText app
+  with 1,975 clean-room words, 60 bridging phrases, FSRS-6 scheduling, and
+  offline VOICEVOX neural audio.

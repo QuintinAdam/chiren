@@ -1,5 +1,14 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Study Guide & Wiki
+  - name: Guide & Download Hub
+    url: https://quintinadam.github.io/chiren/guide/
+    about: Install instructions for Android, iOS, desktop, and offline audio setup.
+  - name: ChiRen Wiki
+    url: https://github.com/QuintinAdam/chiren/wiki
+    about: How ChiRen works, study tips for best results, architecture, and privacy details.
+  - name: GitHub Discussions
+    url: https://github.com/QuintinAdam/chiren/discussions
+    about: Questions, study strategies, and ideas before opening a feature request.
+  - name: Upstream Blood Language (Pre-Alpha)
     url: https://github.com/anomalyco/blood
-    about: ChiRen runs on pre-alpha Blood v0.0.28 — for Blood compiler/language bugs, check upstream Blood.
+    about: ChiRen runs on pre-alpha Blood v0.0.28 — report compiler/language bugs upstream.

@@ -1,0 +1,6 @@
+# Local dev server & audio generator URLs
+^http://127\.0\.0\.1
+^http://localhost
+
+# Font CDN root returns 404 without a font file path
+^https://fonts\.gstatic\.com/?$

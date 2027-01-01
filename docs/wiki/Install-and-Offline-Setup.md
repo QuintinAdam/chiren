@@ -41,7 +41,7 @@ Requires **Blood `v0.0.28` (pre-alpha)** and Xcode Command Line Tools (`clang` 1
 
 ```sh
 export PATH="$HOME/.blood/bin:$PATH"
-git clone https://github.com/<your-org>/chiren.git
+git clone https://github.com/QuintinAdam/chiren.git
 cd chiren
 blood pkg fetch --frozen
 

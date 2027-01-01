@@ -9,11 +9,13 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/QuintinAdam/chiren/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/QuintinAdam/chiren/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/QuintinAdam/chiren/actions/workflows/pages.yml"><img alt="Pages" src="https://github.com/QuintinAdam/chiren/actions/workflows/pages.yml/badge.svg"></a>
+  <a href="https://github.com/QuintinAdam/chiren/actions/workflows/codeql.yml"><img alt="CodeQL" src="https://github.com/QuintinAdam/chiren/actions/workflows/codeql.yml/badge.svg"></a>
+  <a href="https://securityscorecards.dev/viewer/?uri=github.com/QuintinAdam/chiren"><img alt="OpenSSF Scorecard" src="https://api.securityscorecards.dev/projects/github.com/QuintinAdam/chiren/badge"></a>
   <img alt="MIT License" src="https://img.shields.io/badge/license-MIT-c31c2d?style=flat-square">
   <img alt="Blood v0.0.28 Pre-Alpha" src="https://img.shields.io/badge/Blood-v0.0.28_(pre--alpha)-a81726?style=flat-square">
   <img alt="Zero WASM Imports" src="https://img.shields.io/badge/WASM_imports-0-1a1517?style=flat-square">
-  <img alt="Clean-Room Lexicon" src="https://img.shields.io/badge/lexicon-1%2C975_words_%2B_60_phrases-1a1517?style=flat-square">
-  <img alt="Offline VOICEVOX Audio" src="https://img.shields.io/badge/offline_audio-4%2C538_VOICEVOX_clips-1a1517?style=flat-square">
 </p>
 
 <p align="center">
@@ -21,12 +23,11 @@
 </p>
 
 <p align="center">
-  <a href="docs/guide/index.html"><strong>Guide &amp; Download Hub</strong></a> ·
+  <a href="https://quintinadam.github.io/chiren/"><strong>Launch Live Web App</strong></a> ·
+  <a href="https://quintinadam.github.io/chiren/guide/"><strong>Guide &amp; Download Hub</strong></a> ·
   <a href="docs/wiki/Home.md"><strong>Wiki</strong></a> ·
   <a href="#download--use-no-coding-required">Install</a> ·
-  <a href="#who-chiren-is-for">Who It's For</a> ·
   <a href="#how-to-get-the-best-results">Study Guide</a> ·
-  <a href="#benchmarks-blood-bench--o3">Benchmarks</a> ·
   <a href="#build-from-source">Build</a>
 </p>
 
